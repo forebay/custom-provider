@@ -36,13 +36,13 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@intisy/bayonet": "^1.8.0",
-    "@types/node": "^22.0.0",
-    "esbuild": "^0.21.5",
-    "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
+    "@intisy/bayonet": "1.8.0",
+    "@types/node": "22.20.1",
+    "esbuild": "0.21.5",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9"
   },
   "dependencies": {
-    "@intisy-ai/basekit": "^5.0.0"
+    "@intisy-ai/basekit": "5.0.0"
   }
 }
