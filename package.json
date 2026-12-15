@@ -6,10 +6,6 @@
   "main": "dist/index.js",
   "license": "MIT",
   "author": "intisy",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/forebay/custom-provider.git"
-  },
   "keywords": [
     "ai",
     "intisy",
