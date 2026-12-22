@@ -1,5 +1,6 @@
 #include "named_wait.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -50,36 +51,49 @@ const char *const *named_wait_header_names(size_t *count) {
     return NAMES;
 }
 
-static const char *header_of(const wait_source *source, const char *name) {
+static const forebay_pair *header_named(const wait_source *source, const char *name) {
     for (size_t index = 0; index < source->header_count; index++) {
         if (text_equals_ignoring_case(source->headers[index].name, name)) {
-            return source->headers[index].value;
+            return &source->headers[index];
         }
     }
     return NULL;
 }
 
 static int read_header(const wait_source *source, const char *name, time_reader read, double *milliseconds) {
-    const char *value = header_of(source, name);
-    return value != NULL && read(value, milliseconds);
+    const forebay_pair *header = header_named(source, name);
+    return header != NULL && read(header->value, milliseconds);
 }
 
 /** @implNote No refusal is asked for: every header has a name and a value and `now` is a clock's, so none can come. */
-static spisor_status read_retry_after(const wire_services *formats, const wait_source *source, double now,
-                                      double *until) {
+static spisor_status read_reset(const wire_services *formats, const forebay_pair *headers, size_t count, double now,
+                                double *until) {
     const forebay_anthropic_definition *anthropic = formats->anthropic;
     forebay_anthropic_reset_argument argument = SPISOR_INIT(forebay_anthropic_reset_argument);
     forebay_anthropic_reset_answer answer = SPISOR_INIT(forebay_anthropic_reset_answer);
-    double wait = 0;
-    argument.headers = source->headers;
-    argument.header_count = source->header_count;
+    argument.headers = headers;
+    argument.header_count = count;
     argument.now = now;
     if (anthropic->reset_time(anthropic->context, &argument, &answer, NULL) == SPISOR_OUT_OF_MEMORY) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    if (answer.has_reset_at == 1) {
-        *until = answer.reset_at;
-    } else if (read_header(source, "retry-after-ms", vendor_time_read_milliseconds, &wait)) {
+    *until = answer.has_reset_at == 1 ? answer.reset_at : *until;
+    return SPISOR_OK;
+}
+
+/** @implNote `retry-after` is read again alone, since a subscription's reset is read before it also when gone by. */
+static spisor_status read_retry_after(const wire_services *formats, const wait_source *source, double now,
+                                      double *until) {
+    const forebay_pair *retry_after = header_named(source, "retry-after");
+    double wait = 0;
+    spisor_status status = read_reset(formats, source->headers, source->header_count, now, until);
+    if (status == SPISOR_OK && *until <= now && retry_after != NULL) {
+        status = read_reset(formats, retry_after, 1, now, until);
+    }
+    if (status != SPISOR_OK || *until > now) {
+        return status;
+    }
+    if (read_header(source, "retry-after-ms", vendor_time_read_milliseconds, &wait)) {
         *until = now + wait;
     } else {
         read_header(source, "retry-after", vendor_time_read_http_date, until);
@@ -89,21 +103,34 @@ static spisor_status read_retry_after(const wire_services *formats, const wait_s
 
 /** Whether something is left of the limit, by a number above 0; one that says nothing of it may be used up. */
 static int has_room(const wait_source *source, const vendor_limit *limit) {
-    const char *remaining = header_of(source, limit->remaining);
     double left = 0;
-    return remaining != NULL && vendor_time_read_milliseconds(remaining, &left) && left > 0;
+    return read_header(source, limit->remaining, vendor_time_read_milliseconds, &left) && left > 0;
 }
 
-/** The latest reset of the limits that are used up, or with `any` 1 of every one. */
-static void read_limits(const wait_source *source, double now, int any, double *until) {
-    for (size_t index = 0; index < LIMIT_COUNT; index++) {
-        const vendor_limit *limit = &LIMITS[index];
-        double reset = 0;
-        if ((any || !has_room(source, limit)) && read_header(source, limit->reset, limit->read, &reset)) {
-            reset += limit->is_wait ? now : 0;
-            *until = reset > *until ? reset : *until;
-        }
+/** Reads when the limit gives more; 0 when it does not say or that has passed. */
+static int read_limit(const wait_source *source, const vendor_limit *limit, double now, double *reset) {
+    if (!read_header(source, limit->reset, limit->read, reset)) {
+        return 0;
     }
+    *reset += limit->is_wait ? now : 0;
+    return *reset > now;
+}
+
+/** The latest reset of the limits that are used up, else the soonest of all: each then had room for the request. */
+static void read_limits(const wait_source *source, double now, double *until) {
+    double latest_used_up = 0;
+    double soonest = 0;
+    for (size_t index = 0; index < LIMIT_COUNT; index++) {
+        double reset = 0;
+        if (!read_limit(source, &LIMITS[index], now, &reset)) {
+            continue;
+        }
+        if (!has_room(source, &LIMITS[index])) {
+            latest_used_up = fmax(latest_used_up, reset);
+        }
+        soonest = soonest == 0 ? reset : fmin(soonest, reset);
+    }
+    *until = latest_used_up > 0 ? latest_used_up : soonest;
 }
 
 static void read_openrouter(const wait_source *source, double *until) {
@@ -151,8 +178,8 @@ static void read_rest(const wait_source *source, const cJSON *body, double now, 
     const cJSON *error = error_of(body);
     if (source->status == RATE_LIMITED_STATUS) {
         read_spend_cap(error, now, until);
-        for (int any = 0; *until <= now && any <= 1; any++) {
-            read_limits(source, now, any, until);
+        if (*until <= now) {
+            read_limits(source, now, until);
         }
         if (*until <= now) {
             read_openrouter(source, until);

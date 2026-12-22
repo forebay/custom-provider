@@ -54,8 +54,8 @@ spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const c
                                       endpoint_claim *claim, spisor_refusal *refusal);
 
 /**
- * Records how a request went: a rate limit cools the key until its reset, a refused key for under a second, and neither
- * shortens a cooldown that runs.
+ * Records how a request went: a rate limit cools the key until its reset, but a day at most, since a limit may be
+ * raised long before the time it names; a refused key for under a second; and neither shortens a cooldown that runs.
  *
  * @implNote A success is not recorded: a key is asked only while it does not cool, so a cooldown a success finds began
  * after its request did, and clearing it would send the next request into the limit.

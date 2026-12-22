@@ -124,20 +124,21 @@ answer. The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_
 
 ### How long a key cools
 
-A 429 cools the endpoint's key until the time it names, at most 31 days, or for 7.5 seconds when it names none; a 401 or
-a 403 for under a second. Read, whatever the endpoint's format, the first of:
+A 429 cools the endpoint's key until the time it names, or for 7.5 seconds when it names none; a 401 or a 403 for under a
+second. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
+raised long before the time it names, so the endpoint is asked once a day, and a request before that is told the wait
+until then. Read, whatever the endpoint's format, the first of these that lies ahead:
 
 1. `retry-after` in seconds or as an HTTP date, `anthropic-ratelimit-unified-reset` and `-5h-reset`, and
    `retry-after-ms`;
 2. Anthropic's monthly spend cap, `error_code` `enforced_spend_limit_reached`, which its documentation ends at 00:00 UTC
-   on the first day of the next month. A limit raised before that is seen only after `set-key`, which forgets the
-   cooldown;
+   on the first day of the next month;
 3. the latest reset among OpenAI's `x-ratelimit-reset-*` and Anthropic's `anthropic-ratelimit-*-reset` whose limit has
-   nothing left, or among all of them when each still has some;
+   nothing left, or the soonest of all of them when each still has some;
 4. OpenRouter's `x-ratelimit-reset`, a time in milliseconds;
 5. Google's `RetryInfo` in the body.
 
-A wait told only in a sentence is not read, such as the 400 at a spend limit an organization set itself.
+`set-key` forgets the cooldown, so it also ends one early. A wait told only in a sentence is not read, such as the 400 at a spend limit an organization set itself.
 
 A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
 again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,

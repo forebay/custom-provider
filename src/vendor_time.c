@@ -45,10 +45,24 @@ static long *member_of(civil_time *time, char letter) {
     }
 }
 
+static char lower(char character) {
+    return character >= 'A' && character <= 'Z' ? (char)(character + ('a' - 'A')) : character;
+}
+
+/** The text after `name`, its letters in either case, NULL when it does not begin with it. */
+static const char *after_name(const char *text, const char *name, size_t length) {
+    for (size_t index = 0; index < length; index++) {
+        if (lower(text[index]) != lower(name[index])) {
+            return NULL;
+        }
+    }
+    return text + length;
+}
+
 /** Reads a month's name, 0 for none. */
 static long month_named(const char *text) {
     for (long month = 1; month <= 12; month++) {
-        if (strncmp(text, &MONTHS[(month - 1) * MONTH_LETTERS], MONTH_LETTERS) == 0) {
+        if (after_name(text, &MONTHS[(month - 1) * MONTH_LETTERS], MONTH_LETTERS) != NULL) {
             return month;
         }
     }
@@ -108,29 +122,59 @@ static double milliseconds_of(const civil_time *time) {
            (double)time->second * MILLISECONDS_PER_SECOND;
 }
 
-/** The text after the day's name and the first character that is no letter, itself where there is no name. */
+static const char *after_spaces(const char *text) {
+    while (*text == ' ' || *text == '\t') {
+        text++;
+    }
+    return text;
+}
+
+/** The text after the day's name and the comma behind it. */
 static const char *after_day_name(const char *text) {
-    while ((*text >= 'A' && *text <= 'Z') || (*text >= 'a' && *text <= 'z')) {
+    text = after_spaces(text);
+    while (lower(*text) >= 'a' && lower(*text) <= 'z') {
         text++;
     }
     return *text == ',' ? text + 1 : text;
 }
 
+/** Whether the text names UTC and nothing more, in one of the ways servers write it. */
+static int is_utc(const char *text) {
+    static const char *const ZONES[] = {" GMT", " UTC", " +0000", " -0000"};
+    for (size_t index = 0; index < sizeof ZONES / sizeof ZONES[0]; index++) {
+        const char *rest = after_name(text, ZONES[index], strlen(ZONES[index]));
+        if (rest != NULL && *after_spaces(rest) == '\0') {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** A form of an HTTP date after the day's name, whether a zone follows it and whether its year has two digits. */
+typedef struct date_form {
+    const char *form;
+    int has_zone;
+    int has_short_year;
+} date_form;
+
 int vendor_time_read_http_date(const char *text, double *milliseconds) {
-    static const char *const FORMS[] = {" DD-N-YY hh:mm:ss GMT", " DD N YYYY hh:mm:ss GMT", " N DD hh:mm:ss YYYY",
-                                        " N  D hh:mm:ss YYYY"};
+    static const date_form FORMS[] = {{" DD-N-YY hh:mm:ss", 1, 1},
+                                      {" DD N YYYY hh:mm:ss", 1, 0},
+                                      {" N DD hh:mm:ss YYYY", 0, 0},
+                                      {" N  D hh:mm:ss YYYY", 0, 0}};
     const char *date = after_day_name(text);
     for (size_t index = 0; index < sizeof FORMS / sizeof FORMS[0]; index++) {
         civil_time time = {0, 0, 0, 0, 0, 0};
-        const char *rest = read_form(date, FORMS[index], &time);
-        if (rest != NULL && *rest == '\0') {
-            if (index == 0) {
-                time.year += time.year < FIRST_YEAR_OF_THE_1900S ? 2000 : 1900;
-            }
-            if (is_real(&time)) {
-                *milliseconds = milliseconds_of(&time);
-                return 1;
-            }
+        const char *rest = read_form(date, FORMS[index].form, &time);
+        if (rest == NULL || !(FORMS[index].has_zone ? is_utc(rest) : *after_spaces(rest) == '\0')) {
+            continue;
+        }
+        if (FORMS[index].has_short_year) {
+            time.year += time.year < FIRST_YEAR_OF_THE_1900S ? 2000 : 1900;
+        }
+        if (is_real(&time)) {
+            *milliseconds = milliseconds_of(&time);
+            return 1;
         }
     }
     return 0;
