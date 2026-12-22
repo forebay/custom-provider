@@ -38,12 +38,17 @@ static spisor_status send_request(upstream_call *call, const upstream_request *r
     sent.header_line_count = request->header_line_count;
     sent.secret_header_lines = secret_lines;
     sent.secret_header_line_count = 1;
-    sent.response_header_names = failure_header_names(&sent.response_header_name_count);
     sent.idle_milliseconds = sending->idle_milliseconds;
     sent.cancel = call->cancel;
     sent.route_key = sending->route_key;
     call->response.size = (uint32_t)sizeof call->response;
+    const char **names = failure_header_names(&sent.response_header_name_count);
+    if (names == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    sent.response_header_names = names;
     spisor_status status = call->http->open(call->http->context, &sent, &call->response, &given);
+    spisor_memory_release((void *)names);
     return relayed(call->http, status, &given, refusal);
 }
 

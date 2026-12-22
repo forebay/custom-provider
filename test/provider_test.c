@@ -6,8 +6,6 @@
 
 #include "answers.h"
 
-#include "forebay/routing.h"
-
 static void expect_text_response(const forebay_provider_handle_answer *answer, const char *model) {
     const forebay_ir_response *response = answer->response;
     if (answer->kind != FOREBAY_PROVIDER_HANDLE_RESPONSE || response == NULL || response->content_count != 1 ||
@@ -129,12 +127,12 @@ static void answers_400_when_the_format_cannot_hold_the_request(void) {
     asked_request asked;
     world_open(&world);
     ask_for(&asked, "ant/opus", 0);
-    asked.request.has_max_tokens = 0;
+    asked.message.role = NULL;
     forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
     forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
     argument.request = &asked.request;
     CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
-    expect_own_failure(&answer, 400, "FOREBAY_REPLY_INVALID_REQUEST", "max_tokens");
+    expect_own_failure(&answer, 400, "FOREBAY_REPLY_INVALID_REQUEST", "role");
     CHECK(world.http.opened == 0);
     world_release(&world, &answer);
     world_close(&world);
@@ -212,33 +210,6 @@ static void answers_502_for_an_answer_it_cannot_use(const char *settings, const 
     world_close(&world);
 }
 
-/** Whether routing, which falls back to a proxy's next provider on a rate limit alone, reads the failure as one. */
-static int routing_falls_back_on(const forebay_ir_failure *failure) {
-    const forebay_routing_definition *routing = forebay_routing_definition_of();
-    forebay_outcome_argument argument = SPISOR_INIT(forebay_outcome_argument);
-    forebay_outcome_answer answer = SPISOR_INIT(forebay_outcome_answer);
-    argument.status = failure->status;
-    argument.headers = failure->headers;
-    argument.header_count = failure->header_count;
-    argument.now = world_clock;
-    argument.has_retry_after = failure->has_retry_after;
-    argument.retry_after_milliseconds = failure->retry_after_milliseconds;
-    CHECK(routing->outcome(routing->context, &argument, &answer, NULL) == SPISOR_OK);
-    return answer.rate_limited == 1;
-}
-
-/** Expects the next request on open/small to be answered 429 without being sent, its key freeing in `wait`. */
-static void expect_cooling(provider_world *world, double wait) {
-    forebay_provider_handle_answer answer;
-    int opened = world->http.opened;
-    CHECK(world_handle(world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_own_failure(&answer, 429, "FOREBAY_REPLY_RATE_LIMITED", "endpoint open is cooling down");
-    expect_wait(&answer, wait);
-    CHECK(world->http.opened == opened);
-    CHECK(answer.failure != NULL && routing_falls_back_on(answer.failure));
-    world_release(world, &answer);
-}
-
 static void a_429_is_handed_on_and_cools_the_endpoint_until_its_reset(void) {
     provider_world world;
     forebay_provider_handle_answer answer;
@@ -257,7 +228,7 @@ static void a_429_is_handed_on_and_cools_the_endpoint_until_its_reset(void) {
     expect_wait(&answer, 30000);
     world_release(&world, &answer);
     world_clock += 10000;
-    expect_cooling(&world, 20000);
+    expect_cooling(&world, "open/small", 20000);
     expect_served(&world, "ant/opus", ANTHROPIC_WHOLE);
     world_clock += 20000;
     expect_served(&world, "open/small", OPENAI_WHOLE);
@@ -274,11 +245,11 @@ static void a_429_without_a_reset_cools_the_endpoint_for_a_while(void) {
     CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->has_retry_after == 0);
     CHECK(answer.failure != NULL && strcmp(answer.failure->body, "") == 0);
     world_release(&world, &answer);
-    expect_cooling(&world, 7500);
+    expect_cooling(&world, "open/small", 7500);
     world_close(&world);
 }
 
-static void a_refused_key_is_handed_on_with_the_key_hidden_and_cools_briefly(void) {
+static void a_refused_key_is_handed_on_with_the_key_hidden(void) {
     provider_world world;
     forebay_provider_handle_answer answer;
     const char *chunks[] = {"no such key: " WORLD_KEY "\xff."};
@@ -288,7 +259,6 @@ static void a_refused_key_is_handed_on_with_the_key_hidden_and_cools_briefly(voi
     CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 401);
     CHECK(answer.failure != NULL && strcmp(answer.failure->body, "no such key: *****************?.") == 0);
     world_release(&world, &answer);
-    expect_cooling(&world, 750);
     world_close(&world);
 }
 
@@ -409,7 +379,7 @@ int main(void) {
     answers_what_it_cannot_serve();
     a_429_is_handed_on_and_cools_the_endpoint_until_its_reset();
     a_429_without_a_reset_cools_the_endpoint_for_a_while();
-    a_refused_key_is_handed_on_with_the_key_hidden_and_cools_briefly();
+    a_refused_key_is_handed_on_with_the_key_hidden();
     another_failure_is_handed_on_whole_or_not_and_cools_nothing();
     a_failure_s_body_is_cut_at_the_limit();
     a_disabled_key_answers_503_and_the_store_never_holds_the_key();

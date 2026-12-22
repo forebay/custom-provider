@@ -103,9 +103,7 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
         spisor_memory_release(failure->body);
         return SPISOR_OUT_OF_MEMORY;
     }
-    if (verdict.outcome != 0) {
-        serving_report(request, &verdict);
-    }
+    serving_report(request, &verdict);
     text_hide(failure->body, request->key);
     request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
     request->answer->failure =
@@ -140,7 +138,5 @@ spisor_status upstream_answer(serving *request) {
     if (status < 200 || status > 299) {
         return answer_refused(request);
     }
-    endpoint_report success = {FOREBAY_ACCOUNTS_SUCCESS, request->provider->hooks.now(), 0, 0};
-    serving_report(request, &success);
     return request->argument->request->stream == 1 ? answer_stream(request) : answer_whole(request);
 }
