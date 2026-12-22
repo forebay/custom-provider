@@ -39,6 +39,7 @@ static spisor_status send_request(upstream_call *call, const upstream_request *r
     sent.secret_header_lines = secret_lines;
     sent.secret_header_line_count = 1;
     sent.idle_milliseconds = sending->idle_milliseconds;
+    sent.deadline_milliseconds = sending->deadline_milliseconds;
     sent.cancel = call->cancel;
     sent.route_key = sending->route_key;
     call->response.size = (uint32_t)sizeof call->response;

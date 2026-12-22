@@ -5,6 +5,8 @@
 
 #include "endpoint_list.h"
 
+#define PROVIDER_NUMBER_SETTINGS 3
+
 /** Where the settings are read from: the host's config in the plugin, a JSON record in a test. */
 typedef struct setting_source {
     void *data;
@@ -20,11 +22,16 @@ typedef struct provider_settings {
     endpoint_list endpoints;
     /** How long an upstream may send nothing before a request to it is given up. */
     uint32_t idle_milliseconds;
+    /** How long a request may take in all, so an endpoint sending a byte now and then does not hold it for good. */
+    uint32_t request_milliseconds;
     /** The most bytes of a whole answer that are read, and of a stream that yield no event. */
     size_t body_limit;
+    /** What is wrong with the numbers a default stands in for. */
+    char *problems[PROVIDER_NUMBER_SETTINGS];
+    size_t problem_count;
 } provider_settings;
 
-/** OK with `settings` freed by provider_settings_release; REFUSED naming the setting to repair; OUT_OF_MEMORY. */
+/** OK; REFUSED naming a setting that cannot be read; OUT_OF_MEMORY. `settings` is released whatever it answers. */
 spisor_status provider_settings_read(const setting_source *source, provider_settings *settings,
                                      spisor_refusal *refusal);
 

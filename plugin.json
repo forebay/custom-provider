@@ -42,6 +42,7 @@
     "defaults": {
       "endpoints": [],
       "idle_seconds": 600,
+      "request_seconds": 3600,
       "body_limit_bytes": 33554432
     }
   },
@@ -64,6 +65,7 @@
       }
     },
     "idle_seconds": {"type": "number", "layer": "portable", "label": "Seconds an endpoint may send nothing before a request to it is given up"},
+    "request_seconds": {"type": "number", "layer": "portable", "label": "Seconds a request to an endpoint may take in all"},
     "body_limit_bytes": {"type": "number", "layer": "portable", "label": "The most bytes read of an endpoint's whole answer"}
   },
   "access": [

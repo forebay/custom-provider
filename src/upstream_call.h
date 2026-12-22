@@ -19,6 +19,7 @@ typedef struct upstream_call {
 typedef struct upstream_sending {
     const wire_body *body;
     uint32_t idle_milliseconds;
+    uint32_t deadline_milliseconds;
     /** The endpoint's id, which a route plugin keeps its choice under. */
     const char *route_key;
     uint64_t token;

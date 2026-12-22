@@ -22,7 +22,7 @@ void endpoint_key_release(char *key);
 spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const endpoint *asked, const char *key,
                                  spisor_refusal *refusal);
 
-/** Removes the key of the endpoint `id`. OK, also when it has none; REFUSED when the secrets cannot be written; OUT_OF_MEMORY. */
+/** Removes the key of the endpoint `id`; OK, also when it has none, REFUSED when it cannot be, or OUT_OF_MEMORY. */
 spisor_status endpoint_key_remove(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal);
 
 #endif
