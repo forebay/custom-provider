@@ -181,6 +181,21 @@ static void a_cancel_ends_a_whole_answer_being_read(int64_t status) {
     world_close(&world);
 }
 
+/** The call answered once it handed the stream back, which its release ends, so its token names nothing any more. */
+static void a_cancel_leaves_a_stream_handed_back_alone(void) {
+    provider_world world;
+    read_reply reply;
+    world_open(&world);
+    world_script(&world, 200, OPENAI_STREAM, 3);
+    forebay_provider_stream *stream = open_stream(&world, "open/small", 7);
+    world_cancel(&world, 7);
+    read_stream(&world, stream, &reply);
+    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
+    world_cancel(&world, 7);
+    end_stream(&world, stream);
+    world_close(&world);
+}
+
 typedef struct reading {
     provider_world *world;
     forebay_provider_stream *stream;
@@ -192,7 +207,7 @@ static void read_on_thread(void *data) {
     read_stream(call->world, call->stream, &call->reply);
 }
 
-static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
+static void ending_the_provider_ends_a_stream_waiting_for_its_next_bytes(void) {
     provider_world world;
     test_thread thread;
     world_open(&world);
@@ -201,7 +216,7 @@ static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
     reading call = {&world, open_stream(&world, "open/small", 7), {0}};
     CHECK(start_test_thread(&thread, read_on_thread, &call));
     fake_wait_until_held(&world.http);
-    world_cancel(&world, 7);
+    custom_provider_end(world.provider);
     join_test_thread(&thread);
     CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(call.reply.text, "Hi there") == 0);
     CHECK(strcmp(call.reply.failure, CANCELLED) == 0);
@@ -272,7 +287,8 @@ int main(void) {
     a_cancel_ends_a_request_waiting_for_its_answer();
     a_cancel_ends_a_whole_answer_being_read(200);
     a_cancel_ends_a_whole_answer_being_read(500);
-    a_cancel_ends_a_stream_waiting_for_its_next_bytes();
+    a_cancel_leaves_a_stream_handed_back_alone();
+    ending_the_provider_ends_a_stream_waiting_for_its_next_bytes();
     a_cancel_racing_a_request_leaves_it_whole_or_cancelled();
     a_cancel_of_an_unknown_or_answered_token_changes_nothing();
     return check_summary("stream_test");

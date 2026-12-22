@@ -3,7 +3,8 @@
  * A test-only C plugin consuming `forebay.provider`, as a proxy does, so the proof calls the provider across the real
  * host. Each service its manifest provides is registered as methods whose answers are one line of text: `models` the
  * first implementation's catalog, `handle` one request for the text argument `model` (`stream` "yes" to ask for a
- * stream) summarised, and `cancel-stream` a stream for `model` cancelled from another thread while it is read.
+ * stream) summarised, `cancel` one cancelled from another thread while it waits, and `leave-stream` a stream for `model`
+ * whose token is cancelled once it was handed back, read to its first text and then released.
  */
 
 #if !defined(_WIN32)
@@ -34,7 +35,7 @@ static void pause_milliseconds(long milliseconds) {
 #endif
 
 #define CAPABILITY "forebay.provider"
-#define OPERATION_COUNT 3
+#define OPERATION_COUNT 4
 #define MOST_ACTIVATIONS 8
 #define LINE_BYTES 8192
 #define SAID_BYTES 4096
@@ -175,38 +176,62 @@ static void ask_for(asked_request *asked, const char *model, uint32_t stream) {
     asked->request.max_tokens = 64;
 }
 
-/** Cancels CANCELLED_TOKEN a while after it starts, so a stream answered before it is being read by then. */
-static void cancel_on_thread(void *data) {
-    const forebay_provider_definition *provider = data;
+static void cancel_token(const forebay_provider_definition *provider) {
     forebay_provider_cancel_argument cancel = SPISOR_INIT(forebay_provider_cancel_argument);
     cancel.token = CANCELLED_TOKEN;
-    pause_milliseconds(CANCEL_AFTER_MILLISECONDS);
     provider->cancel(provider->context, &cancel, NULL);
 }
 
-/** One request for the arguments' model, summarised into `text`, its token cancelled once it answered if so asked. */
+/** Cancels CANCELLED_TOKEN a while after it starts, so the request is waiting for its answer by then. */
+static void cancel_on_thread(void *data) {
+    pause_milliseconds(CANCEL_AFTER_MILLISECONDS);
+    cancel_token(data);
+}
+
+/** Reads the stream to its first text and releases it, which ends it upstream though the vendor holds it open. */
+static void leave_stream(const forebay_provider_definition *provider, forebay_provider_stream *stream, char *text) {
+    forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+    snprintf(text, LINE_BYTES, "stream: nothing");
+    while (provider->next(provider->context, stream, &next) == SPISOR_OK && next.kind == FOREBAY_PROVIDER_NEXT_EVENT) {
+        if (next.event->text != NULL) {
+            snprintf(text, LINE_BYTES, "stream: %.2000s, left", next.event->text);
+            break;
+        }
+    }
+    provider->release_stream(provider->context, stream);
+}
+
+/** What is done with a request beside asking it. */
+typedef enum request_fate { REQUEST_READ, REQUEST_CANCELLED, REQUEST_LEFT } request_fate;
+
+/** One request for the arguments' model, summarised into `text`. */
 static void request_once(const forebay_provider_definition *provider, const weivel_standard_value *arguments,
-                         int cancelled, char *text) {
+                         request_fate fate, char *text) {
     asked_request asked;
     test_thread thread;
-    int streams = cancelled || strcmp(text_argument(arguments, "stream"), "yes") == 0;
+    int streams = fate == REQUEST_LEFT || strcmp(text_argument(arguments, "stream"), "yes") == 0;
     ask_for(&asked, text_argument(arguments, "model"), (uint32_t)streams);
     forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
     argument.request = &asked.request;
     argument.token = CANCELLED_TOKEN;
     forebay_provider_handle_answer served = SPISOR_INIT(forebay_provider_handle_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    int cancelling = fate == REQUEST_CANCELLED && start_test_thread(&thread, cancel_on_thread, (void *)provider);
     spisor_status status = provider->handle(provider->context, &argument, &served, &refusal);
-    int cancelling = cancelled && start_test_thread(&thread, cancel_on_thread, (void *)provider);
-    summarise(provider, status, &served, text);
     if (cancelling) {
         join_test_thread(&thread);
+    }
+    if (fate == REQUEST_LEFT && status == SPISOR_OK && served.kind == FOREBAY_PROVIDER_HANDLE_STREAM) {
+        cancel_token(provider);
+        leave_stream(provider, served.stream, text);
+    } else {
+        summarise(provider, status, &served, text);
     }
     provider->release_handle_answer(provider->context, &served);
     provider->release_refusal(provider->context, &refusal);
 }
 
-static weivel_c_status answer_request(void *data, const weivel_standard_value *arguments, int cancelled,
+static weivel_c_status answer_request(void *data, const weivel_standard_value *arguments, request_fate fate,
                                       weivel_c_operation_answer *answer) {
     weivel_c_implementations list;
     const forebay_provider_definition *provider = NULL;
@@ -215,23 +240,26 @@ static weivel_c_status answer_request(void *data, const weivel_standard_value *a
         return fail(answer, "no provider is verified");
     }
     char *text = malloc(LINE_BYTES);
-    request_once(provider, arguments, cancelled, text);
+    request_once(provider, arguments, fate, text);
     weivel_c_implementations_release(&list);
     return answer_text(answer, text);
 }
 
 static weivel_c_status handle(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
-    return answer_request(data, arguments, 0, answer);
+    return answer_request(data, arguments, REQUEST_READ, answer);
 }
 
-static weivel_c_status cancel_stream(void *data, const weivel_standard_value *arguments,
-                                     weivel_c_operation_answer *answer) {
-    return answer_request(data, arguments, 1, answer);
+static weivel_c_status cancel(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answer_request(data, arguments, REQUEST_CANCELLED, answer);
+}
+
+static weivel_c_status leave(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answer_request(data, arguments, REQUEST_LEFT, answer);
 }
 
 static void describe_methods(activation *self) {
-    static const char *const NAMES[OPERATION_COUNT] = {"models", "handle", "cancel-stream"};
-    static const weivel_c_operation_function CALLS[OPERATION_COUNT] = {models, handle, cancel_stream};
+    static const char *const NAMES[OPERATION_COUNT] = {"models", "handle", "cancel", "leave-stream"};
+    static const weivel_c_operation_function CALLS[OPERATION_COUNT] = {models, handle, cancel, leave};
     for (size_t index = 0; index < OPERATION_COUNT; index++) {
         self->operations[index].size = (uint32_t)sizeof self->operations[index];
         self->operations[index].name = NAMES[index];

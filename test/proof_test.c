@@ -108,7 +108,8 @@ static void list_caller(host_world *world) {
              "\"actions\": {"
              "\"models\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"models\"}}, "
              "\"handle\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"handle\"}}, "
-             "\"cancel-stream\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"cancel-stream\"}}}}",
+             "\"cancel\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"cancel\"}}, "
+             "\"leave-stream\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"leave-stream\"}}}}",
              file_name_of(CALLER_PLUGIN_PATH));
     char *folder = runtime_joined(world->base.root, "inputs/" CALLER);
     write_in(folder, "plugin.json", manifest);
@@ -237,11 +238,27 @@ static void a_429_cools_the_endpoint_across_runs(host_world *world, vendor_serve
     expect_asked(vendor, "POST /limited/chat/completions ", 1);
 }
 
-static void a_cancel_ends_a_stream_the_vendor_holds_open(host_world *world) {
+/** The vendor never ends this answer, so only a cancel ends a request reading it whole, and only a release a stream. */
+static void an_answer_the_vendor_holds_open_is_ended(host_world *world) {
     static const char *const HELD[] = {"model=held/m", NULL};
     set_key(world, "held");
-    expect_run(world, CALLER, "cancel-stream", HELD, 1,
-               "stream: Only this, failed: custom-provider: the request was cancelled");
+    expect_run(world, CALLER, "cancel", HELD, 1, "thrown: custom-provider: the request was cancelled");
+    expect_run(world, CALLER, "leave-stream", HELD, 1, "stream: Only this, left");
+}
+
+/** The endpoints changed between two runs of the host: the key of one that is gone is in no file any more. */
+static void a_key_leaves_with_its_endpoint(host_world *world, vendor_server *vendor) {
+    char settings[SETTINGS_BYTES];
+    snprintf(settings, sizeof settings,
+             "{\"proof_origin\": \"http://127.0.0.1:%u\", \"endpoints\": [{\"id\": \"open\", \"baseUrl\": "
+             "\"http://localhost:%u/v1\", \"format\": \"openai\", \"models\": [\"small\"]}]}",
+             (unsigned)vendor_server_port(vendor), (unsigned)vendor_server_port(vendor));
+    write_access_store(world, PROVIDER, settings);
+    expect_reply(world, "open/small", 1, "failure 401");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
+    write_endpoints(world, vendor_server_port(vendor));
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"gem\",\"hasKey\":false");
+    expect_reply(world, "open/small", 1, "stream: Hi from openai, ended");
 }
 
 static void the_provider_serves_every_format_through_the_host(vendor_server *vendor) {
@@ -250,7 +267,8 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     a_key_is_asked_for_set_and_used(&world, vendor);
     each_format_is_served(&world, vendor);
     a_429_cools_the_endpoint_across_runs(&world, vendor);
-    a_cancel_ends_a_stream_the_vendor_holds_open(&world);
+    an_answer_the_vendor_holds_open_is_ended(&world);
+    a_key_leaves_with_its_endpoint(&world, vendor);
     finish_world(&world);
 }
 
