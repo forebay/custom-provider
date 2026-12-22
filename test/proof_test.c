@@ -241,9 +241,9 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
     write_access_store(world, PROVIDER,
                        "{\"endpoints\": [{\"id\": \"nas\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
                        "\"format\": \"openai\", \"models\": [\"small\"]}]}");
-    expect_run(world, PROVIDER, "set-key", NAS, 1, "\"hasKey\":true,\"warning\":\"other devices in your network");
+    expect_run(world, PROVIDER, "set-key", NAS, 1, "\"hasKey\":true,\"warning\":\"plain http to an address in your network");
     expect_run(world, PROVIDER, "endpoints", NULL, 1,
-               "\"models\":[\"small\"],\"warning\":\"other devices in your network");
+               "\"models\":[\"small\"],\"warning\":\"plain http to an address in your network");
 }
 
 static void the_provider_serves_every_format_through_the_host(vendor_server *vendor) {

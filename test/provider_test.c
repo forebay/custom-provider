@@ -61,8 +61,7 @@ static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(vo
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
     CHECK(answer.provider.model_count == 3);
     world.definition->release_models_answer(world.definition->context, &answer);
-    CHECK(strstr(world.log, "warn custom-provider warns of the endpoint open: other devices in your network can read "
-                            "its key and every prompt") != NULL);
+    CHECK(strstr(world.log, "warn custom-provider warns of the endpoint open: " FAKE_CLEAR_NOTE) != NULL);
     CHECK(strstr(world.log, "endpoint ant") == NULL);
     expect_served(&world, "open/small", OPENAI_WHOLE);
     CHECK(strcmp(world.http.url, "POST http://192.168.0.2:8080/v1/chat/completions") == 0);
@@ -74,7 +73,7 @@ static void refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear(v
     provider_world world;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     world_open(&world);
-    world.http.refuse_in_clear = 1;
+    world.http.refuse_clear_note = 1;
     forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
     CHECK(world.definition->models(world.definition->context, &answer, &refusal) == SPISOR_REFUSED);
     CHECK(answer.storage == NULL && refusal.detail != NULL && strstr(refusal.detail, "in clear") != NULL);

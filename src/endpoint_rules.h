@@ -20,7 +20,7 @@ typedef struct endpoint_resolution {
  */
 int endpoint_check(const endpoint_list *list, size_t index, char **problem);
 
-/** What the user should know of an endpoint that is served, a static text, NULL when there is nothing. */
+/** What the user should know of an endpoint that is served, `http`'s own text, NULL when there is nothing. */
 const char *endpoint_warning(const endpoint *item);
 
 /** Why an upstream cannot be asked for `model` on the endpoint, a static text, NULL when it can. */

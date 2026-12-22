@@ -29,9 +29,11 @@ static int read_models(const spisor_value *models, endpoint *item) {
 }
 
 /** An endpoint it cannot be told of fails the whole list, since none may pass for a safe one. */
-static spisor_status read_in_clear(const runtime_http *http, endpoint *item, spisor_refusal *refusal) {
-    if (item->base_url == NULL || http->travels_in_clear(http->context, item->base_url, &item->in_clear, NULL) ==
-                                      SPISOR_OK) {
+static spisor_status read_clear_note(const runtime_http *http, endpoint *item, spisor_refusal *refusal) {
+    spisor_status status = item->base_url == NULL
+                               ? SPISOR_NONE
+                               : http->clear_note(http->context, item->base_url, &item->clear_note, NULL);
+    if (status == SPISOR_OK || status == SPISOR_NONE) {
         return SPISOR_OK;
     }
     return spisor_refuse(refusal, "the host cannot tell which endpoints are reached in clear", NULL);
@@ -60,7 +62,7 @@ static spisor_status read_items(const runtime_http *http, const spisor_value *va
     spisor_status status = SPISOR_OK;
     for (size_t index = 0; status == SPISOR_OK && index < list->count; index++) {
         endpoint *item = &list->items[index];
-        status = read_endpoint(&values->items[index], item) ? read_in_clear(http, item, refusal)
+        status = read_endpoint(&values->items[index], item) ? read_clear_note(http, item, refusal)
                                                             : SPISOR_OUT_OF_MEMORY;
         if (status == SPISOR_OK && !endpoint_check(list, index, &item->problem)) {
             status = SPISOR_OUT_OF_MEMORY;

@@ -33,9 +33,11 @@ program can hold the same port and be handed the key and the prompts.
 
 **A server on another machine of your own network may take plain `http`, written as its address**, such as
 `http://192.168.1.5:8080/v1`. Which addresses are private the host's `http` decides. A name such as `nas.local` is
-`https` only, since it can lead elsewhere. Plain http is not encrypted, so **other devices in the network can read the
-endpoint's key and every prompt sent to it**: the log says so each time the models are listed, and `set-key` and
-`endpoints` answer it as the endpoint's `warning`.
+`https` only, since it can lead elsewhere. The four addresses where a cloud machine hands out its own credentials
+(169.254.169.254, 169.254.170.2, `fd00:ec2::254` and `fd20:ce::254`) are refused by any scheme, listed or not. Plain http
+is not encrypted, so **other devices in the network can read the endpoint's key and every prompt sent to it**: the log
+says so each time the models are listed, and `set-key` and `endpoints` answer it as the endpoint's `warning`, in the
+words of `http`'s `clear_note`, which the host shows beside the setting too.
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
 because it decides where the plugin may send requests. An endpoint that breaks a rule is skipped, not the whole list;
