@@ -18,8 +18,9 @@ const char *const *named_wait_header_names(size_t *count);
 /**
  * When the answer says to ask again, into `*until` as milliseconds since the epoch, after `now` and at most 31 days
  * after it; `*named` 0 when it says nothing. The first of these that names one: `retry-after` in seconds or as an HTTP
- * date and Anthropic's subscription reset, `retry-after-ms`, for a 429 Anthropic's monthly spend cap, the resets of
- * the limits that are used up and OpenRouter's `x-ratelimit-reset`, and Google's `RetryInfo` in the body.
+ * date and Anthropic's subscription reset, `retry-after-ms`, for a 429 Anthropic's monthly spend cap, the latest reset of
+ * the limits that are used up or else the soonest of all, and OpenRouter's `x-ratelimit-reset`, and Google's
+ * `RetryInfo` in the body.
  *
  * @return OK or OUT_OF_MEMORY.
  */

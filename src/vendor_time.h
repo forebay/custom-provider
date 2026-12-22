@@ -7,7 +7,10 @@
  * answers 0, with nothing written, for a text that is not wholly in its form.
  */
 
-/** An HTTP date in the three forms RFC 9110 has every recipient accept: IMF-fixdate, RFC 850's and asctime's. */
+/**
+ * An HTTP date in the three forms RFC 9110 has every recipient accept, IMF-fixdate, RFC 850's and asctime's, its
+ * letters in either case, spaces around it, and UTC written as `GMT`, `UTC`, `+0000` or `-0000`.
+ */
 int vendor_time_read_http_date(const char *text, double *milliseconds);
 
 /** An RFC 3339 time, a fraction of any length and an offset or `Z` with it. */

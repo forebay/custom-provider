@@ -13,6 +13,7 @@
 #define REASON_MEMBER "cooldownReason"
 #define KEY_REFUSED_COOLDOWN_MILLISECONDS 1000
 #define RATE_LIMIT_WITHOUT_RESET_MILLISECONDS 10000
+#define MOST_COOLDOWN_MILLISECONDS 86400000.0
 
 /** The reason a refused key cools for, which keeps the status it was refused with. */
 typedef struct key_refusal {
@@ -195,7 +196,7 @@ static spisor_status report_cooldown(const endpoint_accounts *accounts, const ch
     argument.now = report->now;
     argument.reason = refused_key ? refusal_reason(report->status) : NULL;
     argument.has_reset_at = (uint32_t)report->has_reset_at;
-    argument.reset_at = report->reset_at;
+    argument.reset_at = fmin(report->reset_at, report->now + MOST_COOLDOWN_MILLISECONDS);
     argument.base_milliseconds =
         refused_key ? KEY_REFUSED_COOLDOWN_MILLISECONDS : RATE_LIMIT_WITHOUT_RESET_MILLISECONDS;
     argument.max_milliseconds = argument.base_milliseconds;

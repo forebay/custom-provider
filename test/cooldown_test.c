@@ -6,6 +6,8 @@
 
 #include "answers.h"
 
+#include <math.h>
+
 #define WAIT_LIMIT_MILLISECONDS (31 * 86400000.0)
 #define ONE_DAY_MILLISECONDS 86400000.0
 #define RETRY_INFO "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\""
@@ -24,6 +26,10 @@ static const named_wait NAMED[] = {
     {"an http date", "open/small", {"retry-after", "Tue, 14 Nov 2023 23:13:20 GMT"}, "{}", 3600000},
     {"an rfc 850 date", "open/small", {"retry-after", "Tuesday, 14-Nov-23 23:13:20 GMT"}, "{}", 3600000},
     {"an asctime date", "open/small", {"retry-after", "Tue Nov 14 23:13:20 2023"}, "{}", 3600000},
+    {"an http date in another zone's name", "open/small", {"retry-after", "Tue, 14 Nov 2023 23:13:20 UTC"}, "{}",
+     3600000},
+    {"an http date by its offset", "open/small", {"retry-after", "Tue, 14 Nov 2023 23:13:20 +0000"}, "{}", 3600000},
+    {"an http date in lower case", "open/small", {"retry-after", " tue, 14 nov 2023 23:13:20 gmt "}, "{}", 3600000},
     {"milliseconds", "open/small", {"retry-after-ms", "1500"}, "{}", 1500},
     {"a request limit", "open/small", {"x-ratelimit-reset-requests", "6m0s"}, "{}", 360000},
     {"a token limit", "open/small", {"x-ratelimit-reset-tokens", "1h2m59.56s"}, "{}", 3779560},
@@ -40,6 +46,8 @@ static const named_wait NAMED[] = {
     {"anthropic's spend cap", "ant/opus", {NULL},
      "{\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"m\",\"details\":"
      "{\"error_code\":\"enforced_spend_limit_reached\"}}}", 1388800000.0},
+    {"seconds beside a subscription's reset gone by", "ant/opus",
+     {"anthropic-ratelimit-unified-reset", "1699999000", "retry-after", "30"}, "{}", 30000},
     {"google's retry info", "gem/flash", {NULL}, "{\"error\":{\"code\":429,\"details\":[{\"@type\":\"x\"},"
      RETRY_INFO "45s\"}]}}", 45000},
     {"google's fraction", "gem/flash", {NULL}, "[{\"error\":{\"code\":429,\"details\":[" RETRY_INFO "3.5s\"}]}}]",
@@ -55,6 +63,7 @@ static const named_wait UNNAMED[] = {
     {"a negative", "open/small", {"retry-after", "-5"}, "{}", 0},
     {"a date gone by", "open/small", {"retry-after", "Tue, 14 Nov 2023 21:13:20 GMT"}, "{}", 0},
     {"a day no month has", "open/small", {"retry-after", "Tue, 31 Nov 2023 23:13:20 GMT"}, "{}", 0},
+    {"a date in a zone of its own", "open/small", {"retry-after", "Tue, 14 Nov 2023 23:13:20 CET"}, "{}", 0},
     {"no date", "open/small", {"retry-after", "tomorrow"}, "{}", 0},
     {"no unit", "open/small", {"x-ratelimit-reset-requests", "6"}, "{}", 0},
     {"another unit", "open/small", {"x-ratelimit-reset-requests", "6w"}, "{}", 0},
@@ -75,7 +84,8 @@ static void limit_with(provider_world *world, const named_wait *named, int64_t s
     CHECK(world_handle(world, named->model, 0, 1, answer) == SPISOR_OK);
 }
 
-static void a_named_wait_is_told_and_kept(void) {
+/** A limit may be raised long before the time it names, so the endpoint is asked again after a day. */
+static void a_named_wait_is_told_and_kept_for_a_day_at_most(void) {
     for (size_t index = 0; index < sizeof NAMED / sizeof NAMED[0]; index++) {
         provider_world world;
         forebay_provider_handle_answer answer;
@@ -84,7 +94,7 @@ static void a_named_wait_is_told_and_kept(void) {
         limit_with(&world, &NAMED[index], 429, &answer);
         expect_wait(&answer, NAMED[index].wait);
         world_release(&world, &answer);
-        expect_cooling(&world, NAMED[index].model, NAMED[index].wait);
+        expect_cooling(&world, NAMED[index].model, fmin(NAMED[index].wait, ONE_DAY_MILLISECONDS));
         world_close(&world);
         if (check_failures != failures) {
             check_fail(NAMED[index].label, "is not the wait that was kept");
@@ -107,8 +117,8 @@ static void what_names_no_wait_cools_briefly(void) {
     }
 }
 
-/** The limits that still have room did not end the request, so only the exhausted one's reset is waited for. */
-static void a_limit_with_room_left_is_not_waited_for(void) {
+/** A 429 that says what is left of two limits, `requests_left` until 6m0s and `tokens_left` until 4s from now. */
+static void expect_wait_with_left(const char *requests_left, const char *tokens_left, double wait) {
     provider_world world;
     forebay_provider_handle_answer answer;
     world_open(&world);
@@ -117,15 +127,23 @@ static void a_limit_with_room_left_is_not_waited_for(void) {
     script->header_names[0] = "x-ratelimit-reset-requests";
     script->header_values[0] = "6m0s";
     script->header_names[1] = "x-ratelimit-remaining-requests";
-    script->header_values[1] = "59";
+    script->header_values[1] = requests_left;
     script->header_names[2] = "x-ratelimit-reset-tokens";
     script->header_values[2] = "4s";
     script->header_names[3] = "x-ratelimit-remaining-tokens";
-    script->header_values[3] = "0";
+    script->header_values[3] = tokens_left;
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_wait(&answer, 4000);
+    expect_wait(&answer, wait);
     world_release(&world, &answer);
     world_close(&world);
+}
+
+/** With room left in every limit none of them ended the request, so the first to give more is as good as any. */
+static void a_limit_with_room_left_is_waited_for_only_when_none_is_used_up(void) {
+    expect_wait_with_left("59", "0", 4000);
+    expect_wait_with_left("0", "59", 360000);
+    expect_wait_with_left("0", "0", 360000);
+    expect_wait_with_left("59", "59", 4000);
 }
 
 static void a_limit_s_reset_is_no_wait_of_another_failure(void) {
@@ -254,9 +272,9 @@ static void a_limit_during_a_refusal_s_cooldown_answers_as_a_limit(void) {
 
 int main(void) {
     spisor_json_use_library_allocator();
-    a_named_wait_is_told_and_kept();
+    a_named_wait_is_told_and_kept_for_a_day_at_most();
     what_names_no_wait_cools_briefly();
-    a_limit_with_room_left_is_not_waited_for();
+    a_limit_with_room_left_is_waited_for_only_when_none_is_used_up();
     a_limit_s_reset_is_no_wait_of_another_failure();
     a_clock_set_back_neither_lengthens_nor_clears_a_cooldown();
     a_clock_set_back_revives_no_cooldown_that_ended();
