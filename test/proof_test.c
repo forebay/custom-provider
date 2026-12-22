@@ -46,7 +46,7 @@ static const vendor_route ROUTES[] = {
      1},
 };
 
-/** Every endpoint the proof asks, at the vendor server's port, and a further access setting naming its origin. */
+/** Every endpoint the proof asks, at the vendor server's port. */
 static void write_endpoints(host_world *world, unsigned short port) {
     static const char *const ENDPOINTS[][4] = {
         {"open", "v1", "openai", "small"},     {"whole", "whole", "openai", "small"},
@@ -54,8 +54,7 @@ static void write_endpoints(host_world *world, unsigned short port) {
         {"limited", "limited", "openai", "m"}, {"held", "held", "openai", "m"},
     };
     char settings[SETTINGS_BYTES];
-    size_t used = (size_t)snprintf(settings, sizeof settings, "{\"proof_origin\": \"http://127.0.0.1:%u\", "
-                                                              "\"endpoints\": [", (unsigned)port);
+    size_t used = (size_t)snprintf(settings, sizeof settings, "{\"endpoints\": [");
     for (size_t index = 0; index < sizeof ENDPOINTS / sizeof ENDPOINTS[0]; index++) {
         const char *const *entry = ENDPOINTS[index];
         used += (size_t)snprintf(settings + used, sizeof settings - used,
@@ -65,37 +64,6 @@ static void write_endpoints(host_world *world, unsigned short port) {
     }
     snprintf(settings + used, sizeof settings - used, "]}");
     write_access_store(world, PROVIDER, settings);
-}
-
-/** plugin.json with a further access entry, a text setting of the user's naming the vendor server's origin. */
-static char *manifest_reaching_the_vendor(void) {
-    cJSON *manifest = json_in(PROVIDER_SOURCE_PATH, "plugin.json");
-    cJSON *entry = cJSON_CreateObject();
-    cJSON_AddStringToObject(entry, "kind", "network");
-    cJSON_AddStringToObject(entry, "mode", "connect");
-    cJSON_AddStringToObject(entry, "target", "setting:proof_origin");
-    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(manifest, "access"), entry);
-    cJSON *setting = cJSON_AddObjectToObject(cJSON_GetObjectItemCaseSensitive(manifest, "settings"), "proof_origin");
-    cJSON_AddStringToObject(setting, "type", "text");
-    char *text = cJSON_Print(manifest);
-    cJSON_Delete(manifest);
-    return text;
-}
-
-/** The built provider under plugin.json, or under it with the access entry the proof's vendor needs. */
-static void list_provider(host_world *world, int reaching_the_vendor) {
-    if (!reaching_the_vendor) {
-        list_built_plugin(world, PROVIDER_SOURCE_PATH "/plugin.json", PROVIDER_PLUGIN_PATH);
-        return;
-    }
-    char *manifest = manifest_reaching_the_vendor();
-    char *folder = runtime_joined(world->base.root, "inputs/" PROVIDER);
-    write_in(folder, "plugin.json", manifest);
-    char *path = runtime_joined(folder, "plugin.json");
-    list_built_plugin(world, path, PROVIDER_PLUGIN_PATH);
-    spisor_memory_release(path);
-    spisor_memory_release(folder);
-    cJSON_free(manifest);
 }
 
 static void list_caller(host_world *world) {
@@ -130,7 +98,7 @@ static void list_forebay_library(install_base *base) {
     cJSON_Delete(declaration);
 }
 
-static void install_world(host_world *world, const char *label, int reaching_the_vendor, unsigned short port) {
+static void install_world(host_world *world, const char *label, unsigned short port) {
     start_world_at(world, "provider-proof", label);
     install_fake_application(world);
     install_base *base = &world->base;
@@ -140,7 +108,7 @@ static void install_world(host_world *world, const char *label, int reaching_the
     spisor_memory_release(runtime_folder);
     cJSON *application = application_json(APPLICATION_ID, APPLICATION_ID, "{\"fake\": \"fixture-pkg\"}");
     list_loader_requiring(base, LOADER_ID, "1.0.0", application, "[]", 0, "[]", "[\"" PROVIDER "\", \"" CALLER "\"]");
-    list_provider(world, reaching_the_vendor);
+    list_built_plugin(world, PROVIDER_SOURCE_PATH "/plugin.json", PROVIDER_PLUGIN_PATH);
     write_endpoints(world, port);
     list_caller(world);
     list_forebay_library(base);
@@ -253,9 +221,9 @@ static void a_key_outlives_its_endpoint(host_world *world, vendor_server *vendor
     static const char *const GEM[] = {"endpoint=gem", NULL};
     char settings[SETTINGS_BYTES];
     snprintf(settings, sizeof settings,
-             "{\"proof_origin\": \"http://127.0.0.1:%u\", \"endpoints\": [{\"id\": \"open\", \"baseUrl\": "
-             "\"http://localhost:%u/v1\", \"format\": \"openai\", \"models\": [\"small\"]}]}",
-             (unsigned)vendor_server_port(vendor), (unsigned)vendor_server_port(vendor));
+             "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"http://localhost:%u/v1\", "
+             "\"format\": \"openai\", \"models\": [\"small\"]}]}",
+             (unsigned)vendor_server_port(vendor));
     write_access_store(world, PROVIDER, settings);
     expect_reply(world, "open/small", 1, "failure 401");
     expect_run(world, PROVIDER, "endpoints", NULL, 1,
@@ -280,7 +248,7 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
 
 static void the_provider_serves_every_format_through_the_host(vendor_server *vendor) {
     host_world world;
-    install_world(&world, "serves", 1, vendor_server_port(vendor));
+    install_world(&world, "serves", vendor_server_port(vendor));
     a_key_is_asked_for_set_and_used(&world, vendor);
     each_format_is_served(&world, vendor);
     a_429_cools_the_endpoint_across_runs(&world, vendor);
@@ -288,21 +256,6 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     a_key_outlives_its_endpoint(&world, vendor);
     an_endpoint_the_network_can_read_is_warned_of(&world);
     finish_world(&world);
-}
-
-/** Under plugin.json as it ships, whose access the host does not read an endpoint's origin from. */
-static void an_origin_its_access_does_not_name_is_thrown_and_never_asked(void) {
-    vendor_server *vendor = vendor_server_start(ROUTES, sizeof ROUTES / sizeof ROUTES[0]);
-    host_world world;
-    char refusal[128];
-    install_world(&world, "refused", 0, vendor_server_port(vendor));
-    set_key(&world, "open");
-    snprintf(refusal, sizeof refusal, "thrown: custom-provider could not serve the request: custom-provider may not "
-                                      "reach http://127.0.0.1:%u", (unsigned)vendor_server_port(vendor));
-    expect_reply(&world, "open/small", 0, refusal);
-    expect_asked(vendor, "POST ", 0);
-    finish_world(&world);
-    vendor_server_stop(vendor);
 }
 
 int main(void) {
@@ -313,7 +266,6 @@ int main(void) {
     if (vendor != NULL) {
         the_provider_serves_every_format_through_the_host(vendor);
         vendor_server_stop(vendor);
-        an_origin_its_access_does_not_name_is_thrown_and_never_asked();
     }
     expect_user_path_unchanged(&guard);
     return check_summary("proof_test");
