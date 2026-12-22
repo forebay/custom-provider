@@ -63,7 +63,26 @@ static void release_peeked(upstream_call *call) {
     call->http->release_chunk(call->http->context, &call->peeked);
 }
 
+/** How far a reading of an answer's first bytes is, before the first that means something. */
+typedef struct preamble {
+    size_t marked;
+    int in_comment;
+} preamble;
+
+/** Whether the next byte of the answer means nothing. */
+static int is_preamble(preamble *before, char byte) {
+    static const char MARK[] = "\xEF\xBB\xBF";
+    if (before->marked < sizeof MARK - 1 && byte == MARK[before->marked]) {
+        before->marked++;
+        return 1;
+    }
+    before->marked = sizeof MARK - 1;
+    before->in_comment = before->in_comment ? byte != '\n' : byte == ':';
+    return before->in_comment || byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n';
+}
+
 spisor_status upstream_call_peek(upstream_call *call, char *character, spisor_refusal *refusal) {
+    preamble before = {0, 0};
     *character = '\0';
     call->peeked.size = (uint32_t)sizeof call->peeked;
     for (;;) {
@@ -72,9 +91,9 @@ spisor_status upstream_call_peek(upstream_call *call, char *character, spisor_re
             return status == SPISOR_NONE ? SPISOR_OK : status;
         }
         for (size_t index = 0; index < call->peeked.length; index++) {
-            char read = (char)call->peeked.bytes[index];
-            if (strchr(" \t\r\n", read) == NULL) {
-                *character = read;
+            if (!is_preamble(&before, (char)call->peeked.bytes[index])) {
+                *character = (char)call->peeked.bytes[index];
+                call->peeked_from = index;
                 return SPISOR_OK;
             }
         }
@@ -85,6 +104,8 @@ spisor_status upstream_call_peek(upstream_call *call, char *character, spisor_re
 spisor_status upstream_call_read(upstream_call *call, runtime_http_chunk *chunk, spisor_refusal *refusal) {
     if (call->peeked.storage != NULL) {
         *chunk = call->peeked;
+        chunk->bytes += call->peeked_from;
+        chunk->length -= call->peeked_from;
         memset(&call->peeked, 0, sizeof call->peeked);
         return SPISOR_OK;
     }

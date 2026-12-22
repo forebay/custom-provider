@@ -13,8 +13,9 @@ typedef struct upstream_call {
     token_entry *entry;
     runtime_http_cancel *cancel;
     runtime_http_response response;
-    /** The bytes upstream_call_peek read and no read answered yet. */
+    /** The bytes upstream_call_peek read and no read answered yet, from `peeked_from` on. */
     runtime_http_chunk peeked;
+    size_t peeked_from;
 } upstream_call;
 
 /** What a request is sent with beside its url and headers. */
@@ -50,8 +51,9 @@ spisor_status upstream_call_open(upstream_call *call, const upstream_request *re
                                  const upstream_sending *sending, spisor_refusal *refusal);
 
 /**
- * Waits for the first character of the answer that is no white space, which leaves it to be read. What comes before it
- * is dropped, since it means nothing in JSON or at a stream's beginning.
+ * Waits for the first character of the answer that is no byte order mark, no white space and in no comment line of an
+ * event stream, one that begins with a colon, and leaves it to be read. What comes before it is dropped, since it means
+ * nothing at a stream's beginning, and before JSON only a server that keeps the connection awake writes it.
  *
  * @param character set to it, or to 0 when the answer ends without one.
  */

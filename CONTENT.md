@@ -114,16 +114,18 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 | the key's account is disabled in its store | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
 | a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
-| a 2xx whose body is not the format's answer (`choices`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
+| a 2xx whose body is not the format's answer (a choice with a `message`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | a setting, the secrets or the accounts cannot be read, the host's `http` refuses, the connection breaks, a cancel | THROWN, saying why |
 | otherwise | STREAM when the request asks for one, else RESPONSE |
 
 **An answer to a request for a stream is known by its first character**, not by its content type, since some servers
-send events as `application/json`: `{`, `[`, `<` or nothing at all is a whole body, anything else a stream. So `handle`
+send events as `application/json`: `{`, `[`, `<` or nothing at all is a whole body, anything else a stream. A byte order
+mark, blanks and an event stream's comment lines before it are passed over, before a stream as before a body. So `handle`
 answers once that character came, and a page or an error in place of the stream is still a FAILURE with a status. A
 whole answer, as a server sends that ignores `stream`, is handed on as the events a stream of it would have been: both
-proxies write a RESPONSE as plain JSON, which a client waiting for a stream cannot read. The events leave out what the
-format keeps beside the message, such as `system_fingerprint`.
+proxies write a RESPONSE as plain JSON, which a client waiting for a stream cannot read. The events keep the stop
+sequence and what a tool call carries beside its input, such as Gemini's `thoughtSignature`, and leave out what the format
+keeps beside the message, such as `system_fingerprint`.
 
 A stream that is cut ends in an error event of its format's decoder, never as a complete answer. The provider's own
 failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>", "message": "..."}`.

@@ -1,5 +1,7 @@
 #include "response_events.h"
 
+#include <string.h>
+
 #include "cJSON.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
@@ -7,6 +9,7 @@
 
 /** The message's start, its delta and its stop. */
 #define MESSAGE_EVENTS 3
+#define STOP_SEQUENCE_NOTE "$anthropic.stopSequenceRaw"
 /** A block's start, its delta, a thinking's signature and the block's stop. */
 #define MOST_BLOCK_EVENTS 4
 
@@ -28,6 +31,7 @@ static void add_block_start(response_events *made, const forebay_ir_block *block
     start->tool_use_id = block->id;
     start->tool_name = block->name;
     start->block = arrives_whole(block) ? block : NULL;
+    start->extensions = block->kind == FOREBAY_IR_BLOCK_TOOL_USE ? block->extensions : NULL;
 }
 
 /** Adds a tool's input as the one text response_events_release frees. */
@@ -72,11 +76,29 @@ static spisor_status add_blocks(response_events *made, const forebay_ir_response
     return status;
 }
 
+/** Keeps of the response's notes the one a stream tells at its end and no member holds: which stop sequence ended it. */
+static void add_stop_sequence(response_events *made, const spisor_value *extensions, forebay_ir_event *delta) {
+    const spisor_value *told =
+        extensions == NULL ? NULL : spisor_value_member(extensions, STOP_SEQUENCE_NOTE, strlen(STOP_SEQUENCE_NOTE));
+    if (told == NULL) {
+        return;
+    }
+    made->note->entry.key = STOP_SEQUENCE_NOTE;
+    made->note->entry.key_length = strlen(STOP_SEQUENCE_NOTE);
+    made->note->entry.value = *told;
+    made->note->extensions.kind = SPISOR_VALUE_RECORD;
+    made->note->extensions.entries = &made->note->entry;
+    made->note->extensions.count = 1;
+    delta->extensions = &made->note->extensions;
+}
+
 spisor_status response_events_make(const forebay_ir_response *response, response_events *made) {
     size_t most = MESSAGE_EVENTS + MOST_BLOCK_EVENTS * response->content_count;
     made->count = 0;
     made->events = spisor_memory_allocate_zeroed(most, sizeof *made->events);
-    if (made->events == NULL) {
+    made->note = spisor_memory_allocate_zeroed(1, sizeof *made->note);
+    if (made->events == NULL || made->note == NULL) {
+        response_events_release(made);
         return SPISOR_OUT_OF_MEMORY;
     }
     forebay_ir_event *start = add_event(made, FOREBAY_IR_EVENT_MESSAGE_START, 0);
@@ -91,6 +113,7 @@ spisor_status response_events_make(const forebay_ir_response *response, response
     forebay_ir_event *delta = add_event(made, FOREBAY_IR_EVENT_MESSAGE_DELTA, 0);
     delta->stop_reason = response->stop_reason;
     delta->usage = response->usage;
+    add_stop_sequence(made, response->extensions, delta);
     add_event(made, FOREBAY_IR_EVENT_MESSAGE_STOP, 0);
     return SPISOR_OK;
 }
@@ -102,6 +125,8 @@ void response_events_release(response_events *made) {
         }
     }
     spisor_memory_release(made->events);
+    spisor_memory_release(made->note);
+    made->note = NULL;
     made->events = NULL;
     made->count = 0;
 }

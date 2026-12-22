@@ -81,7 +81,10 @@ static int is_error(const cJSON *error) {
     return cJSON_IsObject(error) || cJSON_IsString(error);
 }
 
-/** Whether the body holds what the format's answer is in; a prompt Gemini blocked has feedback and no candidate. */
+/**
+ * Whether the body holds what the format's answer is in; a prompt Gemini blocked has feedback and no candidate, and an
+ * OpenAI choice without a message is a piece of a stream.
+ */
 static int fits(const wire_format *format, const cJSON *body) {
     if (strcmp(format->name, "anthropic") == 0) {
         return cJSON_IsArray(member(body, "content"));
@@ -90,7 +93,7 @@ static int fits(const wire_format *format, const cJSON *body) {
         return cJSON_IsObject(cJSON_GetArrayItem(member(body, "candidates"), 0)) ||
                cJSON_IsObject(member(body, "promptFeedback"));
     }
-    return cJSON_IsObject(cJSON_GetArrayItem(member(body, "choices"), 0));
+    return cJSON_IsObject(member(cJSON_GetArrayItem(member(body, "choices"), 0), "message"));
 }
 
 static answer_shape shape_of(const wire_format *format, const cJSON *body) {
