@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "endpoint_keys.h"
+#include "response_events.h"
 #include "secret_text.h"
 #include "spisor/allocation.h"
 #include "text.h"
@@ -25,7 +26,21 @@ struct forebay_provider_stream {
     size_t silent_bytes;
     size_t body_limit;
     char *failure;
+    /** The whole answer the events were made from, both empty for one that is streamed. */
+    wire_response answer;
+    response_events made;
 };
+
+/** Moves what the source names into the stream. */
+static void take_source(forebay_provider_stream *stream, const reply_source *source) {
+    stream->call = *source->call;
+    memset(source->call, 0, sizeof *source->call);
+    stream->key = *source->key;
+    *source->key = NULL;
+    stream->codec = source->codec;
+    stream->chunk.size = (uint32_t)sizeof stream->chunk;
+    stream->body_limit = source->body_limit;
+}
 
 spisor_status reply_stream_open(const reply_source *source, forebay_provider_stream **stream,
                                 spisor_refusal *refusal) {
@@ -38,13 +53,28 @@ spisor_status reply_stream_open(const reply_source *source, forebay_provider_str
         spisor_memory_release(opened);
         return status;
     }
-    opened->call = *source->call;
-    memset(source->call, 0, sizeof *source->call);
-    opened->key = *source->key;
-    *source->key = NULL;
-    opened->codec = source->codec;
-    opened->chunk.size = (uint32_t)sizeof opened->chunk;
-    opened->body_limit = source->body_limit;
+    take_source(opened, source);
+    *stream = opened;
+    return SPISOR_OK;
+}
+
+spisor_status reply_stream_of_answer(const reply_source *source, wire_response *answer,
+                                     forebay_provider_stream **stream) {
+    forebay_provider_stream *opened = spisor_memory_allocate_zeroed(1, sizeof *opened);
+    if (opened == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    spisor_status status = response_events_make(answer->response, &opened->made);
+    if (status != SPISOR_OK) {
+        spisor_memory_release(opened);
+        return status;
+    }
+    take_source(opened, source);
+    opened->answer = *answer;
+    memset(answer, 0, sizeof *answer);
+    opened->events.events = opened->made.events;
+    opened->events.count = opened->made.count;
+    opened->finished = 1;
     *stream = opened;
     return SPISOR_OK;
 }
@@ -191,6 +221,8 @@ void reply_stream_release(forebay_provider_stream *stream) {
     release_chunk(stream);
     stream->codec.format->release_events(stream->codec.service, &stream->events);
     stream->codec.format->release_decoder(stream->codec.service, stream->decoder);
+    stream->codec.format->release_response(stream->codec.service, &stream->answer);
+    response_events_release(&stream->made);
     upstream_call_close(&stream->call);
     endpoint_key_release(stream->key);
     release_shown_error(stream);

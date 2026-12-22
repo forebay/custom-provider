@@ -6,7 +6,6 @@
 #include "forebay/reply.h"
 #include "reply_stream.h"
 #include "spisor/allocation.h"
-#include "text.h"
 
 #define BAD_ANSWER_STATUS 502
 
@@ -30,17 +29,27 @@ static spisor_status answer_unusable(serving *request, const char *why) {
     return serving_answer_about_endpoint(request, failure, "custom-provider: the answer of endpoint ", why);
 }
 
+static reply_source source_of(serving *request) {
+    const reply_source source = {&request->call, request->codec, &request->key, request->settings.body_limit};
+    return source;
+}
+
+/** Answers with the stream when it opened, else saying why it did not. */
+static spisor_status answer_opened(serving *request, spisor_status opened, forebay_provider_stream *stream,
+                                   const char *why) {
+    if (opened == SPISOR_OK) {
+        request->answer->kind = FOREBAY_PROVIDER_HANDLE_STREAM;
+        request->answer->stream = stream;
+    }
+    return serving_is_refusal(opened) ? serving_answer_thrown(request, why) : opened;
+}
+
 static spisor_status answer_stream(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     forebay_provider_stream *stream = NULL;
-    const reply_source source = {&request->call, request->codec, &request->key, request->settings.body_limit};
+    const reply_source source = source_of(request);
     spisor_status status = reply_stream_open(&source, &stream, &refusal);
-    if (status == SPISOR_OK) {
-        request->answer->kind = FOREBAY_PROVIDER_HANDLE_STREAM;
-        request->answer->stream = stream;
-    } else if (serving_is_refusal(status)) {
-        status = serving_answer_thrown(request, refusal.detail);
-    }
+    status = answer_opened(request, status, stream, refusal.detail);
     spisor_refusal_release(&refusal);
     return status;
 }
@@ -72,24 +81,47 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
     return request->answer->failure == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 
-/** Answers with what the body decodes to, or as not in its format. */
-static spisor_status answer_decoded(serving *request, const upstream_body *body) {
+static spisor_status answer_response(serving *request, wire_response *decoded) {
     served_response *served = spisor_memory_allocate_zeroed(1, sizeof *served);
     if (served == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    wire_piece whole = {(const uint8_t *)body->bytes, body->length, 1};
     served->codec = request->codec;
-    spisor_status status =
-        served->codec.format->decode_response(served->codec.service, &whole, &served->decoded, NULL);
-    if (status == SPISOR_OK) {
-        served->response = *served->decoded.response;
-        request->answer->kind = FOREBAY_PROVIDER_HANDLE_RESPONSE;
-        request->answer->response = &served->response;
-        return SPISOR_OK;
+    served->decoded = *decoded;
+    memset(decoded, 0, sizeof *decoded);
+    served->response = *served->decoded.response;
+    request->answer->kind = FOREBAY_PROVIDER_HANDLE_RESPONSE;
+    request->answer->response = &served->response;
+    return SPISOR_OK;
+}
+
+/** @implNote Events, since a proxy writes a RESPONSE as plain JSON, which a client waiting for a stream cannot read. */
+static spisor_status answer_as_stream(serving *request, wire_response *decoded) {
+    forebay_provider_stream *stream = NULL;
+    const reply_source source = source_of(request);
+    spisor_status status = reply_stream_of_answer(&source, decoded, &stream);
+    return answer_opened(request, status, stream, "its whole answer cannot be told as a stream");
+}
+
+static int asks_for_stream(const serving *request) {
+    return request->argument->request->stream == 1;
+}
+
+/** Answers with what the body decodes to, or as not in its format. */
+static spisor_status answer_decoded(serving *request, const upstream_body *body) {
+    const wire_codec codec = request->codec;
+    wire_piece whole = {(const uint8_t *)body->bytes, body->length, 1};
+    wire_response decoded;
+    memset(&decoded, 0, sizeof decoded);
+    spisor_status status = codec.format->decode_response(codec.service, &whole, &decoded, NULL);
+    if (serving_is_refusal(status)) {
+        return answer_unusable(request, " is not in its format");
     }
-    upstream_answer_release_response(&served->response);
-    return serving_is_refusal(status) ? answer_unusable(request, " is not in its format") : status;
+    if (status == SPISOR_OK) {
+        status = asks_for_stream(request) ? answer_as_stream(request, &decoded) : answer_response(request, &decoded);
+    }
+    codec.format->release_response(codec.service, &decoded);
+    return status;
 }
 
 /** Hands on the body as the upstream's failure of `status`, whose body it takes whatever is answered. */
@@ -161,26 +193,33 @@ static spisor_status answer_refused(serving *request) {
     return status;
 }
 
-/** Whether the answer says it is a whole body, as a server that ignores `stream`, or a page in between, sends. */
-static int says_it_is_whole(const runtime_http_response *response) {
-    static const char *const WHOLE_TYPES[] = {"application/json", "text/html"};
-    for (size_t index = 0; index < response->header_count; index++) {
-        const char *type = response->headers[index].value;
-        for (size_t whole = 0; type != NULL && whole < sizeof WHOLE_TYPES / sizeof WHOLE_TYPES[0]; whole++) {
-            if (strcmp(response->headers[index].name, CONTENT_TYPE_HEADER) == 0 &&
-                text_starts_with(type, WHOLE_TYPES[whole])) {
-                return 1;
-            }
-        }
+/** Whether an answer that begins with `first`, 0 for one that is empty, is a whole body: JSON, a page or nothing. */
+static int begins_whole(char first) {
+    return first == '\0' || first == '{' || first == '[' || first == '<';
+}
+
+/**
+ * Answers a request for a stream by what came: a server that ignores `stream` sends JSON, and a page in between HTML.
+ *
+ * @implNote No line of an event stream begins as those do, while some servers send events as `application/json`.
+ */
+static spisor_status answer_asked_for_stream(serving *request) {
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    char first = '\0';
+    spisor_status status = upstream_call_peek(&request->call, &first, &refusal);
+    if (status == SPISOR_OK) {
+        status = begins_whole(first) ? answer_whole(request) : answer_stream(request);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_unreached(request, &refusal);
     }
-    return 0;
+    spisor_refusal_release(&refusal);
+    return status;
 }
 
 spisor_status upstream_answer(serving *request) {
-    const runtime_http_response *response = &request->call.response;
-    if (response->status < 200 || response->status > 299) {
+    int64_t status = request->call.response.status;
+    if (status < 200 || status > 299) {
         return answer_refused(request);
     }
-    return request->argument->request->stream == 1 && !says_it_is_whole(response) ? answer_stream(request)
-                                                                                  : answer_whole(request);
+    return asks_for_stream(request) ? answer_asked_for_stream(request) : answer_whole(request);
 }

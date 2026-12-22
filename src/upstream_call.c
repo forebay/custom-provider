@@ -59,7 +59,35 @@ spisor_status upstream_call_open(upstream_call *call, const upstream_request *re
     return status == SPISOR_OK ? send_request(call, request, sending, refusal) : status;
 }
 
-spisor_status upstream_call_read(const upstream_call *call, runtime_http_chunk *chunk, spisor_refusal *refusal) {
+static void release_peeked(upstream_call *call) {
+    call->http->release_chunk(call->http->context, &call->peeked);
+}
+
+spisor_status upstream_call_peek(upstream_call *call, char *character, spisor_refusal *refusal) {
+    *character = '\0';
+    call->peeked.size = (uint32_t)sizeof call->peeked;
+    for (;;) {
+        spisor_status status = upstream_call_read(call, &call->peeked, refusal);
+        if (status != SPISOR_OK) {
+            return status == SPISOR_NONE ? SPISOR_OK : status;
+        }
+        for (size_t index = 0; index < call->peeked.length; index++) {
+            char read = (char)call->peeked.bytes[index];
+            if (strchr(" \t\r\n", read) == NULL) {
+                *character = read;
+                return SPISOR_OK;
+            }
+        }
+        release_peeked(call);
+    }
+}
+
+spisor_status upstream_call_read(upstream_call *call, runtime_http_chunk *chunk, spisor_refusal *refusal) {
+    if (call->peeked.storage != NULL) {
+        *chunk = call->peeked;
+        memset(&call->peeked, 0, sizeof call->peeked);
+        return SPISOR_OK;
+    }
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
     spisor_status status = call->http->read(call->http->context, &call->response, chunk, &given);
     return relayed(call->http, status, &given, refusal);
@@ -94,7 +122,7 @@ static int add_chunk(upstream_body *body, size_t *capacity, const runtime_http_c
     return chunk->length > room ? UPSTREAM_READ_OVER_LIMIT : 0;
 }
 
-static int read_next(const upstream_call *call, size_t limit, upstream_body *body, size_t *capacity,
+static int read_next(upstream_call *call, size_t limit, upstream_body *body, size_t *capacity,
                      spisor_refusal *refusal) {
     runtime_http_chunk chunk = SPISOR_INIT(runtime_http_chunk);
     spisor_status status = upstream_call_read(call, &chunk, refusal);
@@ -110,7 +138,7 @@ static int read_next(const upstream_call *call, size_t limit, upstream_body *bod
     return ended;
 }
 
-upstream_reading upstream_call_read_whole(const upstream_call *call, size_t limit, upstream_body *body,
+upstream_reading upstream_call_read_whole(upstream_call *call, size_t limit, upstream_body *body,
                                           spisor_refusal *refusal) {
     size_t capacity = FIRST_CAPACITY;
     memset(body, 0, sizeof *body);
@@ -136,6 +164,7 @@ int upstream_call_cancelled(const upstream_call *call) {
 void upstream_call_close(upstream_call *call) {
     if (call->calls != NULL) {
         token_table_remove(call->calls, call->entry);
+        release_peeked(call);
         call->http->release_response(call->http->context, &call->response);
         if (call->cancel != NULL) {
             call->http->release_cancel(call->http->context, call->cancel);

@@ -13,6 +13,8 @@ typedef struct upstream_call {
     token_entry *entry;
     runtime_http_cancel *cancel;
     runtime_http_response response;
+    /** The bytes upstream_call_peek read and no read answered yet. */
+    runtime_http_chunk peeked;
 } upstream_call;
 
 /** What a request is sent with beside its url and headers. */
@@ -47,11 +49,19 @@ typedef struct upstream_body {
 spisor_status upstream_call_open(upstream_call *call, const upstream_request *request,
                                  const upstream_sending *sending, spisor_refusal *refusal);
 
+/**
+ * Waits for the first character of the answer that is no white space, which leaves it to be read. What comes before it
+ * is dropped, since it means nothing in JSON or at a stream's beginning.
+ *
+ * @param character set to it, or to 0 when the answer ends without one.
+ */
+spisor_status upstream_call_peek(upstream_call *call, char *character, spisor_refusal *refusal);
+
 /** The next bytes of the answer, released with `http`'s release_chunk; its refusal is the plugin's own. */
-spisor_status upstream_call_read(const upstream_call *call, runtime_http_chunk *chunk, spisor_refusal *refusal);
+spisor_status upstream_call_read(upstream_call *call, runtime_http_chunk *chunk, spisor_refusal *refusal);
 
 /** The rest of the answer up to `limit` bytes; `body` holds what was read, NULL only out of memory. */
-upstream_reading upstream_call_read_whole(const upstream_call *call, size_t limit, upstream_body *body,
+upstream_reading upstream_call_read_whole(upstream_call *call, size_t limit, upstream_body *body,
                                           spisor_refusal *refusal);
 
 /** Whether a cancellation of the call's token reached it. */

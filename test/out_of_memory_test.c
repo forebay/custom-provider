@@ -27,6 +27,9 @@ typedef struct memory_case {
 static const char *const OPENAI_WHOLE_CHUNKS[] = {OPENAI_WHOLE};
 static const char *const GEMINI_WHOLE_CHUNKS[] = {GEMINI_WHOLE};
 static const char *const ANTHROPIC_WHOLE_CHUNKS[] = {ANTHROPIC_WHOLE};
+static const char *const ANTHROPIC_TOOL_CHUNKS[] = {
+    "{\"id\":\"r\",\"model\":\"o\",\"content\":[{\"type\":\"text\",\"text\":\"Hi there\"},{\"type\":\"tool_use\",\"id\":\"t\","
+    "\"name\":\"look\",\"input\":{\"at\":[1,\"a\"]}}],\"stop_reason\":\"tool_use\"}"};
 static const char *const FAILURE_CHUNKS[] = {"{\"error\":", "\"no\"}"};
 static const char *const HTML_CHUNKS[] = {"<html>"};
 static const char *const HIDDEN_ERROR_CHUNKS[] = {"{\"error\":{\"code\":429,\"message\":\"bad " WORLD_KEY "\"}}"};
@@ -49,6 +52,7 @@ static const memory_case CASES[] = {
     {"an openai stream", "open/small", 1, 200, OPENAI_STREAM, 3, FOREBAY_PROVIDER_HANDLE_STREAM},
     {"a gemini stream", "gem/flash", 1, 200, GEMINI_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
     {"an anthropic stream", "ant/opus", 1, 200, ANTHROPIC_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
+    {"an anthropic reply as events", "ant/opus", 1, 200, ANTHROPIC_TOOL_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_STREAM},
     {"an error inside a 200", "open/small", 0, 200, HIDDEN_ERROR_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"google's 429", "open/small", 0, 429, RETRY_INFO_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"a refused key", "open/small", 0, 401, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
