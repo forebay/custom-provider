@@ -25,8 +25,8 @@ typedef struct endpoint {
     const char *dialect;
     const char **models;
     size_t model_count;
-    /** 1 when other devices in the user's network can read what is sent to it, as `http` tells of its base url. */
-    uint32_t in_clear;
+    /** What `http` tells the user of a base url whose requests others in the network can read, its own; else NULL. */
+    const char *clear_note;
     char *problem;
 } endpoint;
 

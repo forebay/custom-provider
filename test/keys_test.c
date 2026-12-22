@@ -541,9 +541,7 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
     world_close(&world);
 }
 
-#define IN_CLEAR_WARNING                                                                                             \
-    "\"warning\": \"other devices in your network can read its key and every prompt sent to it, since plain http is "   \
-    "not encrypted: use https if the server offers it\""
+#define IN_CLEAR_WARNING "\"warning\": \"" FAKE_CLEAR_NOTE "\""
 
 static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed(void) {
     provider_world world;

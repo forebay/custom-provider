@@ -179,7 +179,7 @@ static void ask_on_thread(void *data) {
 static void fails_to_activate_on_a_http_that_cannot_tell_what_travels_in_clear(void) {
     const char *reason = NULL;
     open_host();
-    host.world.http.definition.size = (uint32_t)offsetof(runtime_http, travels_in_clear);
+    host.world.http.definition.size = (uint32_t)offsetof(runtime_http, clear_note);
     CHECK(activated(&reason) == WEIVEL_C_ENTRY_FAILED);
     CHECK(reason != NULL && strstr(reason, "travels in clear") != NULL);
     world_close(&host.world);

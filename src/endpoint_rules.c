@@ -147,7 +147,7 @@ static const char *dialect_problem(const endpoint *item) {
 
 /** The fixed text of the first rule after the id's the endpoint breaks, NULL when it breaks none. */
 static const char *serving_problem(const endpoint *item) {
-    const char *problem = base_url_problem(item->base_url, item->in_clear != 0);
+    const char *problem = base_url_problem(item->base_url, item->clear_note != NULL);
     problem = problem != NULL ? problem : dialect_problem(item);
     return problem != NULL ? problem : models_problem(item);
 }
@@ -171,10 +171,7 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
 }
 
 const char *endpoint_warning(const endpoint *item) {
-    return item->problem != NULL || !item->in_clear
-               ? NULL
-               : "other devices in your network can read its key and every prompt sent to it, since plain http is not "
-                 "encrypted: use https if the server offers it";
+    return item->problem != NULL ? NULL : item->clear_note;
 }
 
 const endpoint *endpoint_named(const endpoint_list *list, const char *id) {

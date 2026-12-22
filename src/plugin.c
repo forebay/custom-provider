@@ -109,7 +109,7 @@ static int find_services(const activation *self, provider_hooks *hooks, const ch
         *why = "the host offers the plugin no config that can read a setting whole";
     } else if (hooks->http == NULL) {
         *why = "the host offers the plugin no http";
-    } else if (!WEIVEL_STANDARD_OFFERS(runtime_http, hooks->http, travels_in_clear)) {
+    } else if (!WEIVEL_STANDARD_OFFERS(runtime_http, hooks->http, clear_note)) {
         *why = "the host offers the plugin no http that tells what travels in clear";
     } else if (hooks->secrets == NULL) {
         *why = "the host offers the plugin no secrets";

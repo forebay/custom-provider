@@ -28,6 +28,7 @@
 #define FAKE_CANCELS 64
 #define FAKE_ASKED_HEADERS 64
 #define FAKE_PRIVATE_URL "http://192.168."
+#define FAKE_CLEAR_NOTE "what the library tells of a url in clear"
 
 struct runtime_http_cancel {
     int used;
@@ -63,8 +64,8 @@ typedef struct fake_http {
     struct runtime_http_cancel cancels[FAKE_CANCELS];
     struct runtime_http_cancel *serving;
     runtime_http_header headers[FAKE_ASKED_HEADERS];
-    /** 1 for a `travels_in_clear` that refuses, as one of a released scope does. */
-    int refuse_in_clear;
+    /** 1 for a `clear_note` that refuses, as one of a released scope does. */
+    int refuse_clear_note;
     int opened;
     int waiting;
     int live_responses;
@@ -271,14 +272,14 @@ static inline void fake_release_refusal(void *context, spisor_refusal *refusal) 
     spisor_refusal_release(refusal);
 }
 
-static inline spisor_status fake_travels_in_clear(void *context, const char *url, uint32_t *in_clear,
-                                                  spisor_refusal *refusal) {
+static inline spisor_status fake_clear_note(void *context, const char *url, const char **note,
+                                            spisor_refusal *refusal) {
     const fake_http *http = context;
-    if (http->refuse_in_clear) {
+    if (http->refuse_clear_note) {
         return spisor_refuse(refusal, "the scope was released", NULL);
     }
-    *in_clear = strncmp(url, FAKE_PRIVATE_URL, strlen(FAKE_PRIVATE_URL)) == 0;
-    return SPISOR_OK;
+    *note = strncmp(url, FAKE_PRIVATE_URL, strlen(FAKE_PRIVATE_URL)) == 0 ? FAKE_CLEAR_NOTE : NULL;
+    return *note == NULL ? SPISOR_NONE : SPISOR_OK;
 }
 
 static inline void fake_http_open(fake_http *http) {
@@ -295,7 +296,7 @@ static inline void fake_http_open(fake_http *http) {
     http->definition.release_chunk = fake_release_chunk;
     http->definition.release_cancel = fake_release_cancel;
     http->definition.release_refusal = fake_release_refusal;
-    http->definition.travels_in_clear = fake_travels_in_clear;
+    http->definition.clear_note = fake_clear_note;
 }
 
 #endif
