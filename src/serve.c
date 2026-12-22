@@ -45,10 +45,8 @@ static spisor_status send_encoded(serving *request) {
     }
     const upstream_sending sending = {&request->body, request->settings.idle_milliseconds,
                                       request->settings.request_milliseconds,
-                                      request->resolution.endpoint->id, token_of(request->argument)};
+                                      request->resolution.endpoint->id};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    request->call.http = request->provider->hooks.http;
-    request->call.calls = request->provider->calls;
     spisor_status status = upstream_call_open(&request->call, &request->request, &sending, &refusal);
     if (status == SPISOR_OK) {
         status = upstream_answer(request);
@@ -127,13 +125,15 @@ static spisor_status serve_claim(serving *request, const endpoint_claim *claim) 
 static spisor_status claim_key(serving *request, endpoint_claim *claim, spisor_refusal *refusal) {
     const endpoint_accounts *accounts = &request->provider->hooks.accounts;
     const char *id = request->resolution.endpoint->id;
-    spisor_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(accounts, id, &lock, refusal);
+    const lock_waiter waiter = serving_waiter(request);
+    patient_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
         request->now = request->provider->hooks.now();
         status = endpoint_accounts_claim(accounts, id, request->now, claim, refusal);
+        request->key_set_at = claim->set_at;
     }
-    spisor_unlock(lock);
+    patient_lock_release(lock);
     return status;
 }
 
@@ -144,7 +144,7 @@ static spisor_status claim_and_send(serving *request) {
     if (status == SPISOR_OK) {
         status = serve_claim(request, &claim);
     } else if (serving_is_refusal(status)) {
-        status = serving_answer_thrown(request, refusal.detail);
+        status = serving_answer_unreached(request, &refusal);
     }
     spisor_refusal_release(&refusal);
     return status;
@@ -156,7 +156,7 @@ static spisor_status answer_without_key(serving *request) {
                                          " has no usable API key for its base URL: set one with the set-key action");
 }
 
-static spisor_status serve_endpoint(serving *request) {
+static spisor_status serve_begun(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint,
                                              &request->key, &refusal);
@@ -164,6 +164,21 @@ static spisor_status serve_endpoint(serving *request) {
         status = answer_without_key(request);
     } else if (status == SPISOR_OK) {
         status = claim_and_send(request);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_thrown(request, refusal.detail);
+    }
+    spisor_refusal_release(&refusal);
+    return status;
+}
+
+/** @implNote Begun before anything is waited for, so a cancel of the token ends the wait for the lock too. */
+static spisor_status serve_endpoint(serving *request) {
+    const custom_provider *provider = request->provider;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    spisor_status status = upstream_call_begin(&request->call, provider->hooks.http, provider->calls,
+                                               token_of(request->argument), &refusal);
+    if (status == SPISOR_OK) {
+        status = serve_begun(request);
     } else if (serving_is_refusal(status)) {
         status = serving_answer_thrown(request, refusal.detail);
     }

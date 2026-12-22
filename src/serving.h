@@ -21,11 +21,16 @@ typedef struct serving {
     endpoint_resolution resolution;
     double now;
     char *key;
+    /** When the claimed key was set, as its claim says. */
+    double key_set_at;
     wire_codec codec;
     wire_body body;
     upstream_request request;
     upstream_call call;
 } serving;
+
+/** Waits for a lock until the request is cancelled. */
+lock_waiter serving_waiter(const serving *request);
 
 /** Whether a status carries a refusal to answer with, OK, NONE and OUT_OF_MEMORY being none. */
 int serving_is_refusal(spisor_status status);

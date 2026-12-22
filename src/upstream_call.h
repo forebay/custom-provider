@@ -25,7 +25,6 @@ typedef struct upstream_sending {
     uint32_t deadline_milliseconds;
     /** The endpoint's id, which a route plugin keeps its choice under. */
     const char *route_key;
-    uint64_t token;
 } upstream_sending;
 
 /** How reading a whole answer ended. */
@@ -43,7 +42,14 @@ typedef struct upstream_body {
 } upstream_body;
 
 /**
- * Sends the request and waits for the answer's head. Whatever it answers, `call` is closed with upstream_call_close.
+ * Begins a call under `token`, which a cancellation of it and the end of `calls` reach from now on, whether it was sent
+ * or not. Whatever it answers, `call` is closed with upstream_call_close. OK, REFUSED or OUT_OF_MEMORY.
+ */
+spisor_status upstream_call_begin(upstream_call *call, const runtime_http *http, token_table *calls, uint64_t token,
+                                  spisor_refusal *refusal);
+
+/**
+ * Sends the request of a call that was begun and waits for the answer's head.
  *
  * @return OK; REFUSED when it was not sent, got no answer or was cancelled; OUT_OF_MEMORY.
  */

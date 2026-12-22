@@ -151,17 +151,23 @@ at a spend limit an organization set itself.
 
 A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
 again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,
-since nothing recorded it. A request that was sent with a key replaced since cools nothing. A success does not end a
+since nothing recorded it. A request that was sent with a key replaced since cools nothing: the key's account in the store
+keeps when the key was set, and a request reports only on the key it claimed. A success does not end a
 cooldown: it can only have been asked for before the limit. Routing moves to a proxy's next provider on a 429 alone, so
 a refused key ends the request whenever it is asked.
 
+A claim, a report and a new key are one step each to every thread and process, by a lock per endpoint. It is never held
+over the host's secrets, which may ask the user, so nobody waits for an answer another request is asked for.
+
 ### Cancelling
 
-A cancel, from any thread, ends the call its token names: a request that waits, an answer being read, and a stream
+A cancel, from any thread, ends the call its token names: a request that waits, for the endpoint's lock too, an answer being read, and a stream
 handed back until its release, also one that gets nothing but pings. A `next` that waits then answers at once that the
 request was cancelled. A cancel for a token no call has, or no longer has, does nothing.
 
-Deactivating the plugin cancels every call and stream, answers later calls at once as stopped, and returns once the
+What waits inside the host's secrets is not ended, since they take no cancel: the call ends once they answer.
+
+Deactivating the plugin cancels every call and stream, ends an action that waits for an endpoint's lock, answers later calls at once as stopped, and returns once the
 calls inside it have. What it had handed back stays valid until its holder releases it.
 
 ## What the TypeScript could do and this cannot
@@ -190,8 +196,8 @@ Keys and endpoints it had stored are not read; they are set again.
   one serves a model, and the models offered.
 - `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an endpoint's key in the secrets, the origin it
   is for, and which keys no endpoint names.
-- `src/endpoint_accounts.c`, `src/account_store.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
-  through forebay-library's `accounts`.
+- `src/endpoint_accounts.c`, `src/account_store.c`, `src/patient_lock.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
+  through forebay-library's `accounts`, and the lock a cancel ends the wait for.
 - `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,
   `src/named_wait.c`, `src/vendor_time.c`: the only files that know a vendor: its service, its urls and headers, what
   its answer holds, and how it names a wait.

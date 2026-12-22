@@ -11,6 +11,8 @@
 #define SEEN_MEMBER "lastUsed"
 #define COOLING_MEMBER "coolingDownUntil"
 #define REASON_MEMBER "cooldownReason"
+/** This plugin's own member of the account: when its key was last set or removed. */
+#define SET_MEMBER "keySetAt"
 #define KEY_REFUSED_COOLDOWN_MILLISECONDS 1000
 #define RATE_LIMIT_WITHOUT_RESET_MILLISECONDS 10000
 #define MOST_COOLDOWN_MILLISECONDS 86400000.0
@@ -34,14 +36,17 @@ static spisor_status store_of(const endpoint_accounts *accounts, const char *id,
 }
 
 /** @implNote The name is no store's, since the accounts service locks a store by a file named after it. */
-spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, spisor_lock **lock,
-                                     spisor_refusal *refusal) {
+spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
+                                     patient_lock **lock, spisor_refusal *refusal) {
     char *path = NULL;
     char *name = text_joined("guard.", id, ".lock", NULL);
     spisor_status status = name == NULL ? SPISOR_OUT_OF_MEMORY : account_store_path(accounts, name, &path, refusal);
     if (status == SPISOR_OK) {
-        status = spisor_lock_file(path, lock);
-        if (status == SPISOR_REFUSED) {
+        status = patient_lock_take(path, waiter, lock);
+        if (status == SPISOR_NONE) {
+            status = spisor_refuse(refusal, "the call ended while another held the lock of the endpoint's accounts",
+                                   NULL);
+        } else if (status == SPISOR_REFUSED) {
             status = spisor_refuse(refusal, "the lock of an endpoint's accounts cannot be taken",
                                    "check that the plugin's folder for its accounts can be written");
         }
@@ -57,17 +62,27 @@ static spisor_entry time_entry(const char *key, double time) {
     return entry;
 }
 
-/** Lays the times that are not NULL over the key's account, adding it when the store has none. */
-static spisor_status write_account(const endpoint_accounts *accounts, const char *store, const double *seen_at,
-                                   const double *cooling_until, spisor_refusal *refusal) {
+/** The times to lay over an account, each NULL to leave as it is. */
+typedef struct account_times {
+    const double *seen_at;
+    const double *cooling_until;
+    const double *set_at;
+} account_times;
+
+/** Lays the times over the key's account, adding it when the store has none. */
+static spisor_status write_account(const endpoint_accounts *accounts, const char *store, account_times times,
+                                   spisor_refusal *refusal) {
     spisor_value id = {SPISOR_VALUE_TEXT, 0, 0, KEY_ACCOUNT, sizeof KEY_ACCOUNT - 1, NULL, NULL, 0};
-    spisor_entry members[3] = {{"id", 2, id}};
+    spisor_entry members[4] = {{"id", 2, id}};
     spisor_value account = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, members, 1};
-    if (seen_at != NULL) {
-        members[account.count++] = time_entry(SEEN_MEMBER, *seen_at);
+    if (times.seen_at != NULL) {
+        members[account.count++] = time_entry(SEEN_MEMBER, *times.seen_at);
     }
-    if (cooling_until != NULL) {
-        members[account.count++] = time_entry(COOLING_MEMBER, *cooling_until);
+    if (times.cooling_until != NULL) {
+        members[account.count++] = time_entry(COOLING_MEMBER, *times.cooling_until);
+    }
+    if (times.set_at != NULL) {
+        members[account.count++] = time_entry(SET_MEMBER, *times.set_at);
     }
     return account_store_write(accounts, store, &account, refusal);
 }
@@ -95,7 +110,8 @@ static spisor_status acquire_or_add(const endpoint_accounts *accounts, const cha
     int known = 0;
     spisor_status status = acquire(accounts, store, now, claim, &known, refusal);
     if (status == SPISOR_OK && !known) {
-        status = write_account(accounts, store, NULL, NULL, refusal);
+        const account_times none = {NULL, NULL, NULL};
+        status = write_account(accounts, store, none, refusal);
         if (status == SPISOR_OK) {
             status = acquire(accounts, store, now, claim, &known, refusal);
         }
@@ -122,17 +138,26 @@ static uint32_t refused_status_of(const spisor_value *account) {
     return 0;
 }
 
-/** Reads the running cooldown: when the key was last seen by the clock, and what the key was refused with. */
-static spisor_status read_cooldown(const endpoint_accounts *accounts, const char *store, double *seen_at,
-                                   uint32_t *refused_status, spisor_refusal *refusal) {
+/** What this plugin reads of the key's account: when the clock last saw it, why it cools, and when it was set. */
+typedef struct account_state {
+    double seen_at;
+    uint32_t refused_status;
+    double set_at;
+} account_state;
+
+/** Reads the key's account, all zero when the store holds none. */
+static spisor_status read_state(const endpoint_accounts *accounts, const char *store, account_state *state,
+                                spisor_refusal *refusal) {
     forebay_accounts_list_argument argument = SPISOR_INIT(forebay_accounts_list_argument);
     forebay_accounts_list_answer answer = SPISOR_INIT(forebay_accounts_list_answer);
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
+    memset(state, 0, sizeof *state);
     argument.store = store;
     spisor_status status = accounts->service->list(accounts->service->context, &argument, &answer, &given);
     if (status == SPISOR_OK && answer.count > 0) {
-        *seen_at = number_member(&answer.accounts[0], SEEN_MEMBER);
-        *refused_status = refused_status_of(&answer.accounts[0]);
+        state->seen_at = number_member(&answer.accounts[0], SEEN_MEMBER);
+        state->refused_status = refused_status_of(&answer.accounts[0]);
+        state->set_at = number_member(&answer.accounts[0], SET_MEMBER);
     }
     accounts->service->release_list_answer(accounts->service->context, &answer);
     return account_store_relayed(accounts, status, &given, refusal);
@@ -145,25 +170,27 @@ static spisor_status read_cooldown(const endpoint_accounts *accounts, const char
  * @implNote What passed between that last sight and the change of the clock cannot be known, so it is waited again.
  */
 static spisor_status claim_cooling(const endpoint_accounts *accounts, const char *store, double now,
-                                   endpoint_claim *claim, spisor_refusal *refusal) {
-    double seen_at = now;
-    spisor_status status = read_cooldown(accounts, store, &seen_at, &claim->refused_status, refusal);
-    if (status != SPISOR_OK) {
-        return status;
-    }
-    int went_back = now < seen_at;
+                                   const account_state *state, endpoint_claim *claim, spisor_refusal *refusal) {
+    int went_back = now < state->seen_at;
+    claim->refused_status = state->refused_status;
     if (went_back) {
-        claim->available_at = fmax(claim->available_at - seen_at, 0) + now;
+        claim->available_at = fmax(claim->available_at - state->seen_at, 0) + now;
         claim->available = claim->available_at <= now;
     }
-    return write_account(accounts, store, &now, went_back ? &claim->available_at : NULL, refusal);
+    const account_times times = {&now, went_back ? &claim->available_at : NULL, NULL};
+    return write_account(accounts, store, times, refusal);
 }
 
 static spisor_status claim_in(const endpoint_accounts *accounts, const char *store, double now, endpoint_claim *claim,
                               spisor_refusal *refusal) {
+    account_state state;
     spisor_status status = acquire_or_add(accounts, store, now, claim, refusal);
+    if (status == SPISOR_OK) {
+        status = read_state(accounts, store, &state, refusal);
+        claim->set_at = state.set_at;
+    }
     return status == SPISOR_OK && !claim->available && claim->knows_available_at
-               ? claim_cooling(accounts, store, now, claim, refusal)
+               ? claim_cooling(accounts, store, now, &state, claim, refusal)
                : status;
 }
 
@@ -206,32 +233,54 @@ static spisor_status report_cooldown(const endpoint_accounts *accounts, const ch
 }
 
 /** Records the cooldown and that the key was seen as it began, which a clock set back later is measured against. */
-static spisor_status report_in(const endpoint_accounts *accounts, const char *store, const endpoint_report *report,
-                               spisor_refusal *refusal) {
+static spisor_status record(const endpoint_accounts *accounts, const char *store, const endpoint_report *report,
+                            spisor_refusal *refusal) {
     int cooled = 0;
     spisor_status status = report_cooldown(accounts, store, report, &cooled, refusal);
-    return status == SPISOR_OK && cooled ? write_account(accounts, store, &report->now, NULL, refusal) : status;
+    const account_times seen = {&report->now, NULL, NULL};
+    return status == SPISOR_OK && cooled ? write_account(accounts, store, seen, refusal) : status;
+}
+
+static spisor_status report_in(const endpoint_accounts *accounts, const char *store, const endpoint_report *report,
+                               double set_at, spisor_refusal *refusal) {
+    account_state state;
+    spisor_status status = read_state(accounts, store, &state, refusal);
+    return status == SPISOR_OK && state.set_at == set_at ? record(accounts, store, report, refusal) : status;
 }
 
 spisor_status endpoint_accounts_report(const endpoint_accounts *accounts, const char *id,
-                                       const endpoint_report *report, spisor_refusal *refusal) {
+                                       const endpoint_report *report, double set_at, spisor_refusal *refusal) {
     char *store = NULL;
     if (report->outcome != FOREBAY_ACCOUNTS_RATE_LIMITED && report->outcome != FOREBAY_ACCOUNTS_ERROR) {
         return SPISOR_OK;
     }
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = report_in(accounts, store, report, refusal);
+        status = report_in(accounts, store, report, set_at, refusal);
     }
     spisor_memory_release(store);
     return status;
 }
 
-spisor_status endpoint_accounts_forget(const endpoint_accounts *accounts, const char *id, spisor_refusal *refusal) {
+/** @implNote Marked later than the mark before it even when the clock went back, so no two keys share one. */
+static spisor_status renew_in(const endpoint_accounts *accounts, const char *store, double now,
+                              spisor_refusal *refusal) {
+    account_state state;
+    spisor_status status = read_state(accounts, store, &state, refusal);
+    if (status == SPISOR_OK) {
+        status = account_store_remove(accounts, store, KEY_ACCOUNT, refusal);
+    }
+    double set_at = fmax(now, state.set_at + 1);
+    const account_times times = {NULL, NULL, &set_at};
+    return status == SPISOR_OK ? write_account(accounts, store, times, refusal) : status;
+}
+
+spisor_status endpoint_accounts_renew(const endpoint_accounts *accounts, const char *id, double now,
+                                      spisor_refusal *refusal) {
     char *store = NULL;
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = account_store_remove(accounts, store, KEY_ACCOUNT, refusal);
+        status = renew_in(accounts, store, now, refusal);
     }
     spisor_memory_release(store);
     return status;

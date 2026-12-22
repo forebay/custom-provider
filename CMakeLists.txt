@@ -40,6 +40,7 @@ add_library(custom_provider_objects OBJECT
     src/named_wait.c
     src/noted_keys.c
     src/older_dialect.c
+    src/patient_lock.c
     src/pause.c
     src/provider.c
     src/provider_settings.c
