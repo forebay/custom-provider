@@ -189,12 +189,13 @@ static void what_comes_before_a_stream_costs_no_event(void) {
 }
 
 static void what_comes_before_a_body_leaves_it_read(uint32_t stream) {
+    const uint32_t served = stream ? FOREBAY_PROVIDER_HANDLE_STREAM : FOREBAY_PROVIDER_HANDLE_RESPONSE;
     for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
         provider_world world;
         forebay_provider_handle_answer answer;
         world_open(&world);
         answer_after(&world, PREAMBLES[index], stream, OPENAI_WHOLE, "", &answer);
-        CHECK(answer.kind == (stream ? FOREBAY_PROVIDER_HANDLE_STREAM : FOREBAY_PROVIDER_HANDLE_RESPONSE));
+        CHECK(answer.kind == served);
         if (answer.stream != NULL) {
             end_stream(&world, answer.stream);
         }
