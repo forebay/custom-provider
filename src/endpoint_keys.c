@@ -84,6 +84,20 @@ spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const en
     return status;
 }
 
+spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal) {
+    char *name = secret_name(id);
+    if (name == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    weivel_standard_secret secret = WEIVEL_INIT(weivel_standard_secret);
+    weivel_standard_service_refusal given = WEIVEL_INIT(weivel_standard_service_refusal);
+    weivel_status read = secrets->get(secrets->context, name, &secret, &given);
+    spisor_status status = answered(secrets, read, &given, refusal);
+    secrets->release_secret(secrets->context, &secret);
+    spisor_memory_release(name);
+    return status;
+}
+
 void endpoint_key_release(char *key) {
     if (key != NULL) {
         spisor_overwrite(key, strlen(key));

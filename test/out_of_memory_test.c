@@ -178,26 +178,6 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     return failed;
 }
 
-/** The models asked for with the key of an endpoint noted that the settings no longer hold. */
-static int deleting_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
-    char notes[WORLD_PATH_BYTES + 64];
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
-    snprintf(notes, sizeof notes, "%s/keys.json", world->accounts_folder);
-    world_write(notes, "{\"accounts\": [{\"id\": \"gone\"}]}");
-    CHECK(world_set_secret(world, "endpoint.gone.key", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
-    world->log[0] = '\0';
-    int64_t before = spisor_memory_live_blocks();
-    fail_allocation(mode, attempt);
-    spisor_status status = world->definition->models(world->definition->context, &answer, NULL);
-    int failed = spisor_memory_failed();
-    fail_allocation(mode, 0);
-    CHECK(status == SPISOR_OK || (status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL));
-    CHECK(failed || world_secret_named(world, "endpoint.gone.key") == NULL);
-    world->definition->release_models_answer(world->definition->context, &answer);
-    expect_nothing_left(world, before, "deleting a key", attempt);
-    return failed;
-}
-
 /** An Anthropic request with two beta headers and an older OpenAI one, whose extensions are extended. */
 static int asking_failing(provider_world *world, const char *model, allocation_failure_mode mode, uint64_t attempt) {
     static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}};
@@ -288,6 +268,13 @@ static int set_failing(provider_world *world, allocation_failure_mode mode, uint
     return action_failing(world, 0, mode, attempt);
 }
 
+static void leave_a_key_without_an_endpoint(provider_world *world) {
+    char notes[WORLD_PATH_BYTES + 64];
+    snprintf(notes, sizeof notes, "%s/keys.json", world->accounts_folder);
+    world_write(notes, "{\"accounts\": [{\"id\": \"gone\"}]}");
+    CHECK(world_set_secret(world, "endpoint.gone.key", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
+}
+
 static int list_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     return action_failing(world, 2, mode, attempt);
 }
@@ -321,7 +308,6 @@ int main(void) {
     handle_with_every_failure(&world, &SHORT_KEY_CASE);
     with_every_failure(&world, cooling_failing, "a cooling key");
     with_every_failure(&world, models_failing, "models");
-    with_every_failure(&world, deleting_failing, "deleting a removed endpoint's key");
     with_every_failure(&world, betas_failing, "two beta headers");
     world_set(&world, "{\"idle_seconds\": 0, \"endpoints\": [{\"id\": \"old\", \"baseUrl\": \"https://o.example\", "
                       "\"format\": \"openai\", \"dialect\": \"older\", \"models\": [\"small\"]}, "
@@ -331,6 +317,7 @@ int main(void) {
     with_every_failure(&world, older_failing, "an older endpoint");
     with_every_failure(&world, open_failing, "opening the provider");
     with_every_failure(&world, set_failing, "set-key");
+    leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, remove_failing, "remove-key");
     world_close(&world);

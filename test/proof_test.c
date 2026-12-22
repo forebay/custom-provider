@@ -247,8 +247,9 @@ static void a_cancel_ends_an_answer_the_vendor_holds_open(host_world *world) {
                "stream: Only this, failed: custom-provider: the request was cancelled");
 }
 
-/** The endpoints changed between two runs of the host: the key of one that is gone is in no file any more. */
-static void a_key_leaves_with_its_endpoint(host_world *world, vendor_server *vendor) {
+/** Each application has its own endpoints and all share the keys, so one is kept until it is removed by its name. */
+static void a_key_outlives_its_endpoint(host_world *world, vendor_server *vendor) {
+    static const char *const GEM[] = {"endpoint=gem", NULL};
     char settings[SETTINGS_BYTES];
     snprintf(settings, sizeof settings,
              "{\"proof_origin\": \"http://127.0.0.1:%u\", \"endpoints\": [{\"id\": \"open\", \"baseUrl\": "
@@ -256,8 +257,11 @@ static void a_key_leaves_with_its_endpoint(host_world *world, vendor_server *ven
              (unsigned)vendor_server_port(vendor), (unsigned)vendor_server_port(vendor));
     write_access_store(world, PROVIDER, settings);
     expect_reply(world, "open/small", 1, "failure 401");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1,
+               "\"keysWithoutEndpoint\":[\"whole\",\"gem\",\"ant\",\"limited\",\"held\"]");
+    expect_run(world, PROVIDER, "remove-key", GEM, 1, "\"hasKey\":false");
     write_endpoints(world, vendor_server_port(vendor));
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"ant\",\"hasKey\":true");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"gem\",\"hasKey\":false");
     expect_reply(world, "open/small", 1, "stream: Hi from openai, ended");
 }
@@ -269,7 +273,7 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     each_format_is_served(&world, vendor);
     a_429_cools_the_endpoint_across_runs(&world, vendor);
     a_cancel_ends_an_answer_the_vendor_holds_open(&world);
-    a_key_leaves_with_its_endpoint(&world, vendor);
+    a_key_outlives_its_endpoint(&world, vendor);
     finish_world(&world);
 }
 

@@ -38,12 +38,12 @@ add_library(custom_provider_objects OBJECT
     src/endpoint_rules.c
     src/failure.c
     src/named_wait.c
+    src/noted_keys.c
     src/older_dialect.c
     src/pause.c
     src/provider.c
     src/provider_settings.c
     src/relay.c
-    src/removed_keys.c
     src/reply_stream.c
     src/secret_text.c
     src/serve.c

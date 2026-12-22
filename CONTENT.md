@@ -50,15 +50,19 @@ before its first byte, so a shorter limit is the user's to choose.
 | action | inputs | does |
 | --- | --- | --- |
 | `set-key` | `endpoint`, `key` | stores the key of a configured endpoint and forgets its cooldown |
-| `remove-key` | `endpoint` | removes a key |
-| `endpoints` | | lists each endpoint, whether it has a key, why one is skipped, and which number a default stands in for |
+| `remove-key` | `endpoint` | removes a key, also one whose endpoint the setting no longer holds |
+| `endpoints` | | lists each endpoint, whether it has a key and why one is skipped, the ids that have a key and no endpoint as `keysWithoutEndpoint`, and which number a default stands in for |
 
 A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
 it is not sent and the endpoint answers 401 until `set-key` is run again, while another path of the same origin keeps
-it. **The key of an endpoint removed from the setting is deleted** at the next `endpoints` action or the next time a
-proxy asks for the models; `accounts/keys.json` holds the ids that were given one, since the host's secrets cannot be
-listed. An endpoint that is only skipped keeps its key.
+it.
+
+**Only `remove-key` deletes a key.** One whose endpoint left the setting stays, listed by `endpoints`, since applications
+have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints; until it is
+removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` holds the ids that were given a key,
+since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on Windows the two
+name one secret.
 
 A key given as `--input key=...` is visible in the process list while the action runs, and the shell's history keeps it.
 A server that checks no key still needs one set, any text.
@@ -172,8 +176,8 @@ Keys and endpoints it had stored are not read; they are set again.
   brings the answer back, and `src/serving.c` holds what both answer with. `src/reply_stream.c` is a stream being read.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
-- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/removed_keys.c`: an endpoint's key in the secrets, the origin it
-  is for, and the deletion of a removed endpoint's.
+- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an endpoint's key in the secrets, the origin it
+  is for, and which keys no endpoint names.
 - `src/endpoint_accounts.c`, `src/account_store.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
   through forebay-library's `accounts`.
 - `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,

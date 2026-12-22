@@ -12,6 +12,9 @@
 spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const endpoint *asked, char **key,
                                 spisor_refusal *refusal);
 
+/** Whether a key is kept for the endpoint `id`, whatever its origin: OK; NONE; REFUSED; OUT_OF_MEMORY. */
+spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal);
+
 /** Overwrites the key's bytes and frees it. NULL does nothing. */
 void endpoint_key_release(char *key);
 
