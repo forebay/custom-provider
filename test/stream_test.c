@@ -183,12 +183,14 @@ static void ask_for_a_stream_on_thread(void *data) {
     call->status = world_handle(call->world, call->model, 1, call->token, &call->answer);
 }
 
-static void a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(void) {
+/** With `pings`, what comes until then is comments, which may stand before a body as well as before a stream. */
+static void a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(const char *pings) {
     provider_world world;
     test_thread thread;
     world_open(&world);
     world_script(&world, 200, NULL, 0);
-    world.http.script.hold_read = 1;
+    world.http.script.hold_read = pings == NULL;
+    world.http.script.repeat_until_cancelled = pings;
     asking call = {&world, "open/small", 7, {0}, SPISOR_OK};
     CHECK(start_test_thread(&thread, ask_for_a_stream_on_thread, &call));
     fake_wait_until_held(&world.http);
@@ -258,9 +260,9 @@ static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
 static void a_cancel_ends_a_stream_that_only_gets_pings(void) {
     provider_world world;
     world_open(&world);
-    world_script(&world, 200, NULL, 0);
+    world_script(&world, 200, OPENAI_STREAM, 2);
     world.http.script.repeat_until_cancelled = ": ping\n\n";
-    cancel_while_reading(&world, "");
+    cancel_while_reading(&world, "Hi there");
     world_close(&world);
 }
 
@@ -339,7 +341,8 @@ int main(void) {
     a_stream_that_never_completes_an_event_is_broken_at_the_limit();
     a_stream_released_before_its_end_leaves_nothing_held();
     a_cancel_ends_a_request_waiting_for_its_answer();
-    a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte();
+    a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(NULL);
+    a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(": ping\n\n");
     a_cancel_ends_a_whole_answer_being_read(200);
     a_cancel_ends_a_whole_answer_being_read(500);
     a_cancel_ends_a_stream_waiting_for_its_next_bytes();

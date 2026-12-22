@@ -11,6 +11,10 @@ typedef struct body_case {
     const char *body;
 } body_case;
 
+/** One piece of a stream sent as a body: read as an answer it would be an empty one. */
+#define LONE_CHUNK                                                                                                 \
+    "{\"id\":\"r\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}"
+
 /** Answers a request for `model` with 200, `type` as the content type, NULL for none, and `body`. */
 static void answer_with(provider_world *world, const char *model, uint32_t stream, const char *type, const char *body,
                         forebay_provider_handle_answer *answer) {
@@ -28,6 +32,7 @@ static void a_body_that_is_not_the_format_s_answer_is_a_502(void) {
     static const char *const MODELS[] = {"open/small", "gem/flash", "ant/opus"};
     static const char *const BODIES[] = {"{}",   "[]", "\"text\"", "null", "<html>login</html>",
                                          "",     "{\"choices\":[]}", "{\"choices\":[1]}", "{\"candidates\":[]}",
+                                         LONE_CHUNK,
                                          "{\"content\":\"text\"}", "{\"error\":null}"};
     provider_world world;
     world_open(&world);
@@ -141,6 +146,79 @@ static void a_stream_is_known_by_its_first_character(void) {
     }
 }
 
+/** What a server sends before its answer: a byte order mark, whole or in pieces, blanks and comments. */
+static const char *const PREAMBLES[][3] = {
+    {"\xEF\xBB\xBF", "", ""},      {"\xEF", "\xBB", "\xBF"},        {": waiting\n\n", ": still", " waiting\r\n"},
+    {"\xEF\xBB\xBF: x\n", "", ""}, {":\n:\n", "\r\n", "\t: { [ <\n"},
+};
+
+#define PREAMBLE_COUNT (sizeof PREAMBLES / sizeof PREAMBLES[0])
+
+/** Answers a request with the preamble, then `first` right behind its last piece, then `rest`. */
+static void answer_after(provider_world *world, const char *const *preamble, uint32_t stream, const char *first,
+                         const char *rest, forebay_provider_handle_answer *answer) {
+    static char joined[1024];
+    static const char *chunks[4];
+    snprintf(joined, sizeof joined, "%s%s", preamble[2], first);
+    chunks[0] = preamble[0];
+    chunks[1] = preamble[1];
+    chunks[2] = joined;
+    chunks[3] = rest;
+    world_script(world, 200, chunks, 4);
+    CHECK(world_handle(world, "open/small", stream, 1, answer) == SPISOR_OK);
+}
+
+static void what_comes_before_a_stream_costs_no_event(void) {
+    for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
+        provider_world world;
+        forebay_provider_handle_answer answer;
+        read_reply reply;
+        world_open(&world);
+        answer_after(&world, PREAMBLES[index], 1, OPENAI_STREAM_START, OPENAI_STREAM_REST OPENAI_STREAM_END, &answer);
+        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM);
+        if (answer.stream != NULL) {
+            read_stream(&world, answer.stream, &reply);
+            if (reply.ended != FOREBAY_PROVIDER_NEXT_END || strcmp(reply.text, "Hi there.") != 0) {
+                check_fail("a stream after a preamble", "%u ended %u with %s", (unsigned)index, reply.ended, reply.text);
+            }
+        }
+        end_stream(&world, answer.stream);
+        world_release(&world, &answer);
+        world_close(&world);
+    }
+}
+
+static void what_comes_before_a_body_leaves_it_read(uint32_t stream) {
+    for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
+        provider_world world;
+        forebay_provider_handle_answer answer;
+        world_open(&world);
+        answer_after(&world, PREAMBLES[index], stream, OPENAI_WHOLE, "", &answer);
+        CHECK(answer.kind == (stream ? FOREBAY_PROVIDER_HANDLE_STREAM : FOREBAY_PROVIDER_HANDLE_RESPONSE));
+        if (answer.stream != NULL) {
+            end_stream(&world, answer.stream);
+        }
+        world_release(&world, &answer);
+        answer_after(&world, PREAMBLES[index], stream, "{\"error\":{\"code\":429}}", "", &answer);
+        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 429);
+        world_release(&world, &answer);
+        expect_cooling(&world, "open/small", 7500);
+        world_close(&world);
+    }
+}
+
+/** Adds the texts of a record of notes. */
+static void tell_notes(char *told, size_t capacity, const spisor_value *extensions) {
+    for (size_t index = 0; extensions != NULL && index < extensions->count; index++) {
+        const spisor_entry *note = &extensions->entries[index];
+        if (note->value.kind == SPISOR_VALUE_TEXT) {
+            snprintf(told + strlen(told), capacity - strlen(told), "{%s=%s}", note->key, note->value.text);
+        } else {
+            snprintf(told + strlen(told), capacity - strlen(told), "{%s}", note->key);
+        }
+    }
+}
+
 /** Adds the event as its kind and what it carries. */
 static void tell(char *told, size_t capacity, const forebay_ir_event *event) {
     const char *texts[] = {event->id, event->model, event->role, event->tool_use_id, event->tool_name, event->text,
@@ -157,6 +235,7 @@ static void tell(char *told, size_t capacity, const forebay_ir_event *event) {
     if (event->index > 0) {
         snprintf(told + strlen(told), capacity - strlen(told), "@%u", (unsigned)event->index);
     }
+    tell_notes(told, capacity, event->extensions);
     if (event->usage != NULL) {
         snprintf(told + strlen(told), capacity - strlen(told), "+%u", (unsigned)event->usage->output_tokens);
     }
@@ -178,9 +257,16 @@ static const replayed_case REPLAYED[] = {
      "{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"look\",\"input\":{\"at\":[1,\"a\"]}},"
      "{\"type\":\"web_search_tool_result\",\"x\":1}],\"stop_reason\":\"tool_use\","
      "\"usage\":{\"input_tokens\":3,\"output_tokens\":5}}",
-     " 1[r][o][assistant] 2/5 4[hm] 5[s1] 7 2/3[t1][look]@1 6[{\"at\":[1,\"a\"]}]@1 7@1 2/6@2 7@2 8[tool_use]+5 9"},
+     " 1[r][o][assistant] 2/5 4[hm] 5[s1] 7 2/3[t1][look]@1 6[{\"at\":[1,\"a\"]}]@1 7@1 2/6@2 7@2 8[tool_use]{$anthropic.stopSequenceRaw}+5 9"},
+    {"ant/opus",
+     "{\"id\":\"r\",\"model\":\"o\",\"content\":[],\"stop_reason\":\"stop_sequence\",\"stop_sequence\":\"END\"}",
+     " 1[r][o][assistant] 8[stop_sequence]{$anthropic.stopSequenceRaw=END} 9"},
+    {"gem/flash",
+     "{\"responseId\":\"r2\",\"modelVersion\":\"flash-1\",\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":["
+     "{\"functionCall\":{\"id\":\"c1\",\"name\":\"look\",\"args\":{}},\"thoughtSignature\":\"sig\"}]}}]}",
+     " 1[r2][flash-1][assistant] 2/3[c1][look]{$gemini.partExtraRaw} 6[{}] 7 8[tool_use] 9"},
     {"ant/opus", "{\"id\":\"r\",\"model\":\"o\",\"content\":[],\"stop_reason\":\"end_turn\"}",
-     " 1[r][o][assistant] 8[end_turn] 9"},
+     " 1[r][o][assistant] 8[end_turn]{$anthropic.stopSequenceRaw} 9"},
 };
 
 /** A proxy writes a response as plain JSON, which a client that asked for a stream cannot read. */
@@ -216,6 +302,9 @@ int main(void) {
     an_error_inside_a_200_is_handed_on_as_the_failure_it_is(1);
     a_stream_answered_with_something_else_is_judged_whole();
     a_stream_is_known_by_its_first_character();
+    what_comes_before_a_stream_costs_no_event();
+    what_comes_before_a_body_leaves_it_read(0);
+    what_comes_before_a_body_leaves_it_read(1);
     a_whole_answer_to_a_request_for_a_stream_is_handed_on_as_events();
     return check_summary("answer_test");
 }

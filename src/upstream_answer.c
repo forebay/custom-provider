@@ -199,16 +199,16 @@ static int begins_whole(char first) {
 }
 
 /**
- * Answers a request for a stream by what came: a server that ignores `stream` sends JSON, and a page in between HTML.
+ * Answers by what came: a server that ignores `stream` sends JSON for one, and a page in between HTML.
  *
  * @implNote No line of an event stream begins as those do, while some servers send events as `application/json`.
  */
-static spisor_status answer_asked_for_stream(serving *request) {
+static spisor_status answer_success(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     char first = '\0';
     spisor_status status = upstream_call_peek(&request->call, &first, &refusal);
     if (status == SPISOR_OK) {
-        status = begins_whole(first) ? answer_whole(request) : answer_stream(request);
+        status = asks_for_stream(request) && !begins_whole(first) ? answer_stream(request) : answer_whole(request);
     } else if (serving_is_refusal(status)) {
         status = serving_answer_unreached(request, &refusal);
     }
@@ -218,8 +218,5 @@ static spisor_status answer_asked_for_stream(serving *request) {
 
 spisor_status upstream_answer(serving *request) {
     int64_t status = request->call.response.status;
-    if (status < 200 || status > 299) {
-        return answer_refused(request);
-    }
-    return asks_for_stream(request) ? answer_asked_for_stream(request) : answer_whole(request);
+    return status < 200 || status > 299 ? answer_refused(request) : answer_success(request);
 }
