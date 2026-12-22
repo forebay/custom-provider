@@ -37,6 +37,8 @@ typedef int server_socket;
 #define REQUEST_BYTES 16384
 #define LOG_BYTES 65536
 #define STOP_PATH "/stop"
+/** 127.0.0.1, written out since macOS hides INADDR_LOOPBACK under _POSIX_C_SOURCE. */
+#define LOOPBACK_ADDRESS 0x7f000001
 
 struct vendor_server {
     server_socket listener;
@@ -153,7 +155,7 @@ static struct sockaddr_in loopback_address(unsigned short port) {
     struct sockaddr_in address;
     memset(&address, 0, sizeof address);
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(LOOPBACK_ADDRESS);
     address.sin_port = htons(port);
     return address;
 }
