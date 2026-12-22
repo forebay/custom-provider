@@ -31,6 +31,9 @@ void token_table_leave(token_table *table);
  */
 void token_table_end(token_table *table);
 
+/** Whether the table was ended. */
+int token_table_ended(token_table *table);
+
 /** Registers a request, cancelled at once when the table was ended; NULL out of memory. */
 token_entry *token_table_add(token_table *table, uint64_t token, runtime_http_cancel *cancel);
 

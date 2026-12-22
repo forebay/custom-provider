@@ -49,12 +49,25 @@ typedef struct provider_world {
     char log[WORLD_LOG_BYTES];
     world_secret secrets[WORLD_SECRETS];
     const char *refuse_secrets;
+    /** Called on every use of the secrets, after what was asked was done, NULL for nothing. */
+    void (*during_secrets)(void *data);
+    void *during_secrets_data;
     weivel_standard_secrets secrets_definition;
     fake_http http;
     provider_hooks hooks;
     custom_provider *provider;
     const forebay_provider_definition *definition;
 } provider_world;
+
+/** Calls the test's hook, which does not hear of a use of its own. */
+static inline void world_say_secrets_used(provider_world *world) {
+    void (*during)(void *data) = world->during_secrets;
+    if (during != NULL) {
+        world->during_secrets = NULL;
+        during(world->during_secrets_data);
+        world->during_secrets = during;
+    }
+}
 
 static inline world_secret *world_secret_named(provider_world *world, const char *name) {
     for (size_t index = 0; index < WORLD_SECRETS; index++) {
@@ -86,6 +99,7 @@ static inline weivel_status world_remove_secret(void *context, const char *name,
     if (secret != NULL) {
         memset(secret, 0, sizeof *secret);
     }
+    world_say_secrets_used(world);
     return WEIVEL_STATUS_OK;
 }
 
@@ -103,6 +117,7 @@ static inline weivel_status world_get_secret(void *context, const char *name, we
     if (value == NULL) {
         return WEIVEL_STATUS_OUT_OF_MEMORY;
     }
+    world_say_secrets_used(world);
     answer->bytes = (const uint8_t *)value;
     answer->length = strlen(value);
     answer->storage = value;
@@ -120,6 +135,7 @@ static inline weivel_status world_set_secret(void *context, const char *name, co
     CHECK(secret != NULL);
     snprintf(secret->name, sizeof secret->name, "%s", name);
     snprintf(secret->value, sizeof secret->value, "%.*s", (int)length, (const char *)bytes);
+    world_say_secrets_used(world);
     return WEIVEL_STATUS_OK;
 }
 

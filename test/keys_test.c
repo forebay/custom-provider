@@ -8,6 +8,11 @@
 #include "pause.h"
 #include "plugin_keys.h"
 
+static int is_true(const void *data) {
+    (void)data;
+    return 1;
+}
+
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
 static weivel_c_status called(plugin_keys *keys, const char *name, const char *endpoint, const char *key,
                               weivel_c_operation_answer *answer) {
@@ -329,6 +334,146 @@ static void a_fresh_key_does_not_cool_for_a_limit_of_the_old_one(void) {
     world_close(&world);
 }
 
+/** Takes the lock of `open` as another process would, or answers NULL while one holds it. */
+static patient_lock *take_lock_of_open(const provider_world *world) {
+    static const lock_waiter AT_ONCE = {is_true, NULL};
+    patient_lock *lock = NULL;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    endpoint_accounts_lock(&world->hooks.accounts, "open", &AT_ONCE, &lock, &refusal);
+    spisor_refusal_release(&refusal);
+    return lock;
+}
+
+static void expect_a_free_lock(void *data) {
+    patient_lock *lock = take_lock_of_open(data);
+    CHECK(lock != NULL);
+    patient_lock_release(lock);
+}
+
+/** The host may ask the user for a secret, and nobody else's request on the endpoint is to wait for the answer. */
+static void the_secrets_are_never_used_under_the_lock(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    world.during_secrets = expect_a_free_lock;
+    world.during_secrets_data = &world;
+    set_a_key(&keys, "open");
+    limit_open(&world, "60");
+    CHECK(called(&keys, "remove", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
+    finished(&answer);
+    world_close(&world);
+}
+
+/** Replaces the key at the use of the secrets that `left` counts down to. */
+typedef struct late_setter {
+    provider_world *world;
+    int left;
+} late_setter;
+
+static void set_when_due(void *data) {
+    late_setter *setter = data;
+    if (setter->left-- == 0) {
+        plugin_keys keys;
+        plugin_keys_describe(&keys, setter->world->provider);
+        set_a_key(&keys, "open");
+    }
+}
+
+/** At its first read of the key, before its claim, and at its second, after which its limit is recorded. */
+static void a_key_replaced_right_after_a_request_read_the_old_one_does_not_cool_for_it(int read) {
+    provider_world world;
+    late_setter setter = {&world, read};
+    world_open(&world);
+    world.during_secrets = set_when_due;
+    world.during_secrets_data = &setter;
+    limit_open(&world, "60");
+    CHECK(setter.left < 0);
+    world.during_secrets = NULL;
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    CHECK(strcmp(world.http.secret_line, "Authorization: Bearer fresh-key-1") == 0);
+    world_close(&world);
+}
+
+/** A call on a thread of its own, and whether it returned. */
+typedef struct held_call {
+    provider_world *world;
+    void (*run)(struct held_call *call);
+    test_thread thread;
+    spisor_mutex lock;
+    int done;
+} held_call;
+
+static void run_held(void *data) {
+    held_call *call = data;
+    call->run(call);
+    spisor_mutex_lock(&call->lock);
+    call->done = 1;
+    spisor_mutex_unlock(&call->lock);
+}
+
+static int has_returned(held_call *call) {
+    spisor_mutex_lock(&call->lock);
+    int done = call->done;
+    spisor_mutex_unlock(&call->lock);
+    return done;
+}
+
+static void ask_until_cancelled(held_call *call) {
+    forebay_provider_handle_answer answer;
+    CHECK(world_handle(call->world, "open/small", 0, 7, &answer) == SPISOR_OK);
+    if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN || strstr(answer.message, "cancelled") == NULL) {
+        check_fail("a request cancelled at the lock", "answered %u: %s", answer.kind,
+                   answer.message == NULL ? "(no message)" : answer.message);
+    }
+    world_release(call->world, &answer);
+}
+
+static void set_until_stopped(held_call *call) {
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    plugin_keys_describe(&keys, call->world->provider);
+    expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the call ended while another held");
+}
+
+static void cancel_the_request(provider_world *world) {
+    world_cancel(world, 7);
+}
+
+static void deactivate(provider_world *world) {
+    custom_provider_end(world->provider);
+}
+
+/** Has `run` wait for a lock another holds for good, and expects `end` to end it. */
+static void expect_a_wait_ended_by(void (*run)(held_call *call), void (*end)(provider_world *world), const char *label) {
+    static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
+    provider_world world;
+    held_call call;
+    memset(&call, 0, sizeof call);
+    world_open(&world);
+    call.world = &world;
+    call.run = run;
+    call.lock = UNHELD;
+    patient_lock *held = take_lock_of_open(&world);
+    CHECK(held != NULL && start_test_thread(&call.thread, run_held, &call));
+    for (int pauses = 0; pauses < PAUSES_TO_WAIT; pauses++) {
+        pause_briefly();
+    }
+    CHECK(!has_returned(&call));
+    end(&world);
+    for (int pauses = 0; pauses < 10 * PAUSES_TO_WAIT && !has_returned(&call); pauses++) {
+        pause_briefly();
+    }
+    if (!has_returned(&call)) {
+        check_fail(label, "the wait for the lock went on");
+    }
+    patient_lock_release(held);
+    join_test_thread(&call.thread);
+    CHECK(world.http.opened == 0);
+    world_close(&world);
+}
+
 static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     provider_world world;
     plugin_keys keys;
@@ -400,6 +545,12 @@ int main(void) {
     a_fresh_key_starts_without_the_old_one_s_cooldown();
     a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it();
     a_fresh_key_does_not_cool_for_a_limit_of_the_old_one();
+    the_secrets_are_never_used_under_the_lock();
+    a_key_replaced_right_after_a_request_read_the_old_one_does_not_cool_for_it(0);
+    a_key_replaced_right_after_a_request_read_the_old_one_does_not_cool_for_it(1);
+    expect_a_wait_ended_by(ask_until_cancelled, cancel_the_request, "a cancel");
+    expect_a_wait_ended_by(ask_until_cancelled, deactivate, "a deactivation");
+    expect_a_wait_ended_by(set_until_stopped, deactivate, "a deactivation during set-key");
     refuses_a_key_it_cannot_use_without_naming_it();
     lists_each_endpoint_its_key_and_why_one_is_skipped();
     lists_the_numbers_a_default_stands_in_for();

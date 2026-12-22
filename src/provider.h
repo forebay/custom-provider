@@ -45,6 +45,9 @@ custom_provider *custom_provider_open(const provider_hooks *hooks);
 int custom_provider_enter(const custom_provider *provider);
 void custom_provider_leave(const custom_provider *provider);
 
+/** Waits for a lock until the provider is ended, for a call that no token cancels. */
+lock_waiter custom_provider_waiter(const custom_provider *provider);
+
 /**
  * Ends the provider: running calls and held streams are cancelled, later calls answer that it was stopped, and it
  * returns once every running call has, after which only the http, the wire formats and the provider itself are used.

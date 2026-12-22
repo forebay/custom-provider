@@ -76,6 +76,13 @@ void token_table_end(token_table *table) {
     }
 }
 
+int token_table_ended(token_table *table) {
+    spisor_mutex_lock(&table->lock);
+    int ended = table->ended;
+    spisor_mutex_unlock(&table->lock);
+    return ended;
+}
+
 token_entry *token_table_add(token_table *table, uint64_t token, runtime_http_cancel *cancel) {
     token_entry *entry = spisor_memory_allocate_zeroed(1, sizeof *entry);
     if (entry == NULL) {

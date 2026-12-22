@@ -13,19 +13,22 @@ static spisor_status relayed(const runtime_http *http, spisor_status status, spi
     return relay_refusal(status, given, http->release_refusal, http->context, refusal);
 }
 
-static spisor_status register_call(upstream_call *call, uint64_t token, spisor_refusal *refusal) {
+spisor_status upstream_call_begin(upstream_call *call, const runtime_http *http, token_table *calls, uint64_t token,
+                                  spisor_refusal *refusal) {
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
-    spisor_status status = call->http->open_cancel(call->http->context, &call->cancel, &given);
-    status = relayed(call->http, status, &given, refusal);
+    call->http = http;
+    call->calls = calls;
+    spisor_status status = http->open_cancel(http->context, &call->cancel, &given);
+    status = relayed(http, status, &given, refusal);
     if (status != SPISOR_OK) {
         return status;
     }
-    call->entry = token_table_add(call->calls, token, call->cancel);
+    call->entry = token_table_add(calls, token, call->cancel);
     return call->entry == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 
-static spisor_status send_request(upstream_call *call, const upstream_request *request,
-                                  const upstream_sending *sending, spisor_refusal *refusal) {
+spisor_status upstream_call_open(upstream_call *call, const upstream_request *request,
+                                 const upstream_sending *sending, spisor_refusal *refusal) {
     const char *const secret_lines[] = {request->secret_line};
     runtime_http_request sent = SPISOR_INIT(runtime_http_request);
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
@@ -51,12 +54,6 @@ static spisor_status send_request(upstream_call *call, const upstream_request *r
     spisor_status status = call->http->open(call->http->context, &sent, &call->response, &given);
     spisor_memory_release((void *)names);
     return relayed(call->http, status, &given, refusal);
-}
-
-spisor_status upstream_call_open(upstream_call *call, const upstream_request *request,
-                                 const upstream_sending *sending, spisor_refusal *refusal) {
-    spisor_status status = register_call(call, sending->token, refusal);
-    return status == SPISOR_OK ? send_request(call, request, sending, refusal) : status;
 }
 
 static void release_peeked(upstream_call *call) {

@@ -43,6 +43,16 @@ void custom_provider_leave(const custom_provider *provider) {
     token_table_leave(provider->calls);
 }
 
+static int is_ended(const void *data) {
+    const custom_provider *provider = data;
+    return token_table_ended(provider->calls);
+}
+
+lock_waiter custom_provider_waiter(const custom_provider *provider) {
+    const lock_waiter waiter = {is_ended, provider};
+    return waiter;
+}
+
 void custom_provider_end(custom_provider *provider) {
     token_table_end(provider->calls);
 }

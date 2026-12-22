@@ -8,6 +8,16 @@
 #include "spisor/definition.h"
 #include "text.h"
 
+static int is_cancelled(const void *data) {
+    const serving *request = data;
+    return upstream_call_cancelled(&request->call);
+}
+
+lock_waiter serving_waiter(const serving *request) {
+    const lock_waiter waiter = {is_cancelled, request};
+    return waiter;
+}
+
 int serving_is_refusal(spisor_status status) {
     return status == SPISOR_REFUSED || status == SPISOR_MALFORMED;
 }
@@ -69,20 +79,28 @@ static spisor_status is_key_replaced(const serving *request, int *replaced) {
     return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
 }
 
-static spisor_status report_on_key(const serving *request, const endpoint_report *went, spisor_refusal *refusal) {
+/** Records it under the endpoint's lock, for a key that was not replaced when it was last read. */
+static spisor_status report_locked(const serving *request, const endpoint_report *went, spisor_refusal *refusal) {
     const endpoint_accounts *accounts = &request->provider->hooks.accounts;
     const char *id = request->resolution.endpoint->id;
-    spisor_lock *lock = NULL;
-    int replaced = 0;
-    spisor_status status = endpoint_accounts_lock(accounts, id, &lock, refusal);
+    const lock_waiter waiter = serving_waiter(request);
+    patient_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = is_key_replaced(request, &replaced);
+        status = endpoint_accounts_report(accounts, id, went, request->key_set_at, refusal);
     }
-    if (status == SPISOR_OK && !replaced) {
-        status = endpoint_accounts_report(accounts, id, went, refusal);
-    }
-    spisor_unlock(lock);
+    patient_lock_release(lock);
     return status;
+}
+
+/**
+ * @implNote The key is read before the lock, since the host may ask the user for it: one replaced before that read is
+ * told by the key, and one replaced after it by when it was set, which is compared under the lock.
+ */
+static spisor_status report_on_key(const serving *request, const endpoint_report *went, spisor_refusal *refusal) {
+    int replaced = 0;
+    spisor_status status = is_key_replaced(request, &replaced);
+    return status == SPISOR_OK && !replaced ? report_locked(request, went, refusal) : status;
 }
 
 void serving_report(const serving *request, const endpoint_report *went) {

@@ -16,7 +16,7 @@ typedef struct answered {
     char *reason;
 } answered;
 
-typedef spisor_status (*keys_step)(const provider_hooks *hooks, const weivel_standard_value *arguments,
+typedef spisor_status (*keys_step)(const custom_provider *provider, const weivel_standard_value *arguments,
                                    cJSON *answer, spisor_refusal *refusal);
 
 static void release_answered(void *data, weivel_c_operation_answer *answer) {
@@ -57,7 +57,7 @@ static spisor_status enter_step(const custom_provider *provider, keys_step step,
     if (!custom_provider_enter(provider)) {
         return spisor_refuse(refusal, PROVIDER_STOPPED_MESSAGE, NULL);
     }
-    spisor_status status = step(&provider->hooks, arguments, answer, refusal);
+    spisor_status status = step(provider, arguments, answer, refusal);
     custom_provider_leave(provider);
     return status;
 }
@@ -125,37 +125,39 @@ static spisor_status refuse_endpoint(const char *id, const endpoint *found, spis
     return status;
 }
 
-/** Stores the key and forgets the cooldown of the one before it, as one step to every request on the endpoint. */
-static spisor_status replace_key(const provider_hooks *hooks, const endpoint *found, const char *key,
-                                 spisor_refusal *refusal) {
-    spisor_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, found->id, &lock, refusal);
+/**
+ * Forgets the cooldown of the key that was there before.
+ *
+ * @implNote After the secrets hold the change, and the lock not held over them, since the host may ask the user there:
+ * a request on the key before it is told apart by the time this marks.
+ */
+static spisor_status renew_accounts(const custom_provider *provider, const char *id, spisor_refusal *refusal) {
+    const provider_hooks *hooks = &provider->hooks;
+    const lock_waiter waiter = custom_provider_waiter(provider);
+    patient_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_key_store(hooks->secrets, found, key, refusal);
+        status = endpoint_accounts_renew(&hooks->accounts, id, hooks->now(), refusal);
     }
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_forget(&hooks->accounts, found->id, refusal);
-    }
-    spisor_unlock(lock);
+    patient_lock_release(lock);
     return status;
 }
 
-static spisor_status drop_key(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
-    spisor_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &lock, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_key_remove(hooks->secrets, id, refusal);
-    }
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
-    }
-    spisor_unlock(lock);
-    return status;
+static spisor_status replace_key(const custom_provider *provider, const endpoint *found, const char *key,
+                                 spisor_refusal *refusal) {
+    spisor_status status = endpoint_key_store(provider->hooks.secrets, found, key, refusal);
+    return status == SPISOR_OK ? renew_accounts(provider, found->id, refusal) : status;
+}
+
+static spisor_status drop_key(const custom_provider *provider, const char *id, spisor_refusal *refusal) {
+    spisor_status status = endpoint_key_remove(provider->hooks.secrets, id, refusal);
+    return status == SPISOR_OK ? renew_accounts(provider, id, refusal) : status;
 }
 
 /** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first. */
-static spisor_status store_key(const provider_hooks *hooks, const char *id, const char *key,
+static spisor_status store_key(const custom_provider *provider, const char *id, const char *key,
                                spisor_refusal *refusal) {
+    const provider_hooks *hooks = &provider->hooks;
     provider_settings settings;
     spisor_status status = provider_settings_read(&hooks->settings, &settings, refusal);
     if (status == SPISOR_OK) {
@@ -163,14 +165,14 @@ static spisor_status store_key(const provider_hooks *hooks, const char *id, cons
         status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, refusal)
                                                          : noted_keys_add(hooks, id, refusal);
         if (status == SPISOR_OK) {
-            status = replace_key(hooks, found, key, refusal);
+            status = replace_key(provider, found, key, refusal);
         }
     }
     provider_settings_release(&settings);
     return status;
 }
 
-static spisor_status set_key(const provider_hooks *hooks, const weivel_standard_value *arguments, cJSON *answer,
+static spisor_status set_key(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
                              spisor_refusal *refusal) {
     const char *id = text_argument(arguments, "endpoint");
     const char *key = text_argument(arguments, "key");
@@ -178,19 +180,19 @@ static spisor_status set_key(const provider_hooks *hooks, const weivel_standard_
         return spisor_refuse(refusal, "set-key needs an endpoint and a key",
                              "pass --input endpoint=<id> --input key=<key>");
     }
-    spisor_status status = store_key(hooks, id, key, refusal);
+    spisor_status status = store_key(provider, id, key, refusal);
     return status == SPISOR_OK ? say_has_key(answer, id, 1) : status;
 }
 
-static spisor_status remove_key(const provider_hooks *hooks, const weivel_standard_value *arguments, cJSON *answer,
+static spisor_status remove_key(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
                                 spisor_refusal *refusal) {
     const char *id = text_argument(arguments, "endpoint");
     if (id == NULL || !text_is_name(id)) {
         return spisor_refuse(refusal, "remove-key needs an endpoint's id", "pass --input endpoint=<id>");
     }
-    spisor_status status = drop_key(hooks, id, refusal);
+    spisor_status status = drop_key(provider, id, refusal);
     if (status == SPISOR_OK) {
-        status = noted_keys_drop(hooks, id, refusal);
+        status = noted_keys_drop(&provider->hooks, id, refusal);
     }
     return status == SPISOR_OK ? say_has_key(answer, id, 0) : status;
 }
@@ -264,8 +266,9 @@ static spisor_status add_problems(const provider_settings *settings, cJSON *answ
     return SPISOR_OK;
 }
 
-static spisor_status list_endpoints(const provider_hooks *hooks, const weivel_standard_value *arguments,
+static spisor_status list_endpoints(const custom_provider *provider, const weivel_standard_value *arguments,
                                     cJSON *answer, spisor_refusal *refusal) {
+    const provider_hooks *hooks = &provider->hooks;
     (void)arguments;
     provider_settings settings;
     spisor_status status = provider_settings_read(&hooks->settings, &settings, refusal);
