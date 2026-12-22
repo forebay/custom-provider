@@ -142,8 +142,9 @@ moves to a proxy's next provider on a 429 alone, so a refused key ends the reque
 
 ### Cancelling
 
-A cancel ends the call its token names, until `handle` has answered. A stream handed back is ended by its release alone,
-as the contract says, so a `next` that waits is ended by nothing but the endpoint, the limits above and deactivation.
+A cancel, from any thread, ends the call its token names: a request that waits, an answer being read, and a stream handed
+back until its release, also one that gets nothing but pings. A `next` that waits then answers at once that the request
+was cancelled. A cancel for a token no call has, or no longer has, does nothing.
 
 Deactivating the plugin cancels every call and stream, answers later calls at once as stopped, and returns once the
 calls inside it have. What it had handed back stays valid until its holder releases it.

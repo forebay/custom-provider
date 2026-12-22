@@ -181,21 +181,6 @@ static void a_cancel_ends_a_whole_answer_being_read(int64_t status) {
     world_close(&world);
 }
 
-/** The call answered once it handed the stream back, which its release ends, so its token names nothing any more. */
-static void a_cancel_leaves_a_stream_handed_back_alone(void) {
-    provider_world world;
-    read_reply reply;
-    world_open(&world);
-    world_script(&world, 200, OPENAI_STREAM, 3);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 7);
-    world_cancel(&world, 7);
-    read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
-    world_cancel(&world, 7);
-    end_stream(&world, stream);
-    world_close(&world);
-}
-
 typedef struct reading {
     provider_world *world;
     forebay_provider_stream *stream;
@@ -207,20 +192,53 @@ static void read_on_thread(void *data) {
     read_stream(call->world, call->stream, &call->reply);
 }
 
-static void ending_the_provider_ends_a_stream_waiting_for_its_next_bytes(void) {
-    provider_world world;
+/** Cancels the stream's token from here while a thread reads it, which then ends it as cancelled after `said`. */
+static void cancel_while_reading(provider_world *world, const char *said) {
     test_thread thread;
+    reading call = {world, open_stream(world, "open/small", 7), {0}};
+    CHECK(start_test_thread(&thread, read_on_thread, &call));
+    fake_wait_until_held(&world->http);
+    world_cancel(world, 8);
+    world_cancel(world, 7);
+    join_test_thread(&thread);
+    CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(call.reply.text, said) == 0);
+    CHECK(strcmp(call.reply.failure, CANCELLED) == 0);
+    world_cancel(world, 7);
+    read_stream(world, call.stream, &call.reply);
+    CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && call.reply.text[0] == '\0');
+    end_stream(world, call.stream);
+    world_cancel(world, 7);
+}
+
+static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
+    provider_world world;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 2);
     world.http.script.hold_read = 1;
-    reading call = {&world, open_stream(&world, "open/small", 7), {0}};
-    CHECK(start_test_thread(&thread, read_on_thread, &call));
-    fake_wait_until_held(&world.http);
-    custom_provider_end(world.provider);
-    join_test_thread(&thread);
-    CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(call.reply.text, "Hi there") == 0);
-    CHECK(strcmp(call.reply.failure, CANCELLED) == 0);
-    end_stream(&world, call.stream);
+    cancel_while_reading(&world, "Hi there");
+    world_close(&world);
+}
+
+/** A ping yields no event, so the `next` that reads them waits though bytes come. */
+static void a_cancel_ends_a_stream_that_only_gets_pings(void) {
+    provider_world world;
+    world_open(&world);
+    world_script(&world, 200, NULL, 0);
+    world.http.script.repeat_until_cancelled = ": ping\n\n";
+    cancel_while_reading(&world, "");
+    world_close(&world);
+}
+
+static void a_cancel_between_two_reads_ends_the_stream(void) {
+    provider_world world;
+    read_reply reply;
+    world_open(&world);
+    world_script(&world, 200, OPENAI_STREAM, 3);
+    forebay_provider_stream *stream = open_stream(&world, "open/small", 7);
+    world_cancel(&world, 7);
+    read_stream(&world, stream, &reply);
+    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(reply.failure, CANCELLED) == 0);
+    end_stream(&world, stream);
     world_close(&world);
 }
 
@@ -287,8 +305,9 @@ int main(void) {
     a_cancel_ends_a_request_waiting_for_its_answer();
     a_cancel_ends_a_whole_answer_being_read(200);
     a_cancel_ends_a_whole_answer_being_read(500);
-    a_cancel_leaves_a_stream_handed_back_alone();
-    ending_the_provider_ends_a_stream_waiting_for_its_next_bytes();
+    a_cancel_ends_a_stream_waiting_for_its_next_bytes();
+    a_cancel_ends_a_stream_that_only_gets_pings();
+    a_cancel_between_two_reads_ends_the_stream();
     a_cancel_racing_a_request_leaves_it_whole_or_cancelled();
     a_cancel_of_an_unknown_or_answered_token_changes_nothing();
     return check_summary("stream_test");

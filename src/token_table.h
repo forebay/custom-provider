@@ -10,8 +10,8 @@ typedef struct token_entry token_entry;
 
 /**
  * The upstream requests running now, by token, each with its cancel, so `cancel` ends the one it names from any thread
- * until its call answers; the most recent one under a token is the one a cancellation of it reaches. And the calls
- * inside the plugin, counted, so ending the table waits for them.
+ * until it is removed, a stream's at its release; the most recent one under a token is the one a cancellation of it
+ * reaches. And the calls inside the plugin, counted, so ending the table waits for them.
  */
 typedef struct token_table token_table;
 
@@ -36,9 +36,6 @@ token_entry *token_table_add(token_table *table, uint64_t token, runtime_http_ca
 
 /** Forgets a request and frees it, after which no cancellation reaches its cancel. NULL does nothing. */
 void token_table_remove(token_table *table, token_entry *entry);
-
-/** Takes the request's token from it, since its call has answered: only ending the table cancels it from now on. */
-void token_table_answered(token_table *table, token_entry *entry);
 
 /** Cancels the most recent request under `token`; a token none carries does nothing. */
 void token_table_cancel(token_table *table, uint64_t token);
