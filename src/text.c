@@ -68,6 +68,12 @@ int text_equals_ignoring_case(const char *first, const char *second) {
     return *first == *second;
 }
 
+void text_make_lower_case(char *text) {
+    for (; *text != '\0'; text++) {
+        *text = lower_case(*text);
+    }
+}
+
 int text_starts_with(const char *text, const char *start) {
     while (*start != '\0' && lower_case(*text) == *start) {
         text++;

@@ -5,6 +5,7 @@
 #include "cJSON.h"
 #include "endpoint_keys.h"
 #include "endpoint_rules.h"
+#include "removed_keys.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
 #include "text.h"
@@ -124,14 +125,17 @@ static spisor_status refuse_endpoint(const char *id, const endpoint *found, spis
     return status;
 }
 
-/** OK when the settings hold a usable endpoint called `id`. */
-static spisor_status check_endpoint(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
+/** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first. */
+static spisor_status store_key(const provider_hooks *hooks, const char *id, const char *key,
+                               spisor_refusal *refusal) {
     provider_settings settings;
     spisor_status status = provider_settings_read(&hooks->settings, &settings, refusal);
     if (status == SPISOR_OK) {
         const endpoint *found = endpoint_named(&settings.endpoints, id);
-        if (found == NULL || found->problem != NULL) {
-            status = refuse_endpoint(id, found, refusal);
+        status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, refusal)
+                                                         : removed_keys_note(hooks, id, refusal);
+        if (status == SPISOR_OK) {
+            status = endpoint_key_store(hooks->secrets, found, key, refusal);
         }
     }
     provider_settings_release(&settings);
@@ -146,10 +150,7 @@ static spisor_status set_key(const provider_hooks *hooks, const weivel_standard_
         return spisor_refuse(refusal, "set-key needs an endpoint and a key",
                              "pass --input endpoint=<id> --input key=<key>");
     }
-    spisor_status status = check_endpoint(hooks, id, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_key_store(hooks->secrets, id, key, refusal);
-    }
+    spisor_status status = store_key(hooks, id, key, refusal);
     if (status == SPISOR_OK) {
         status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
     }
@@ -164,16 +165,20 @@ static spisor_status remove_key(const provider_hooks *hooks, const weivel_standa
     }
     spisor_status status = endpoint_key_remove(hooks->secrets, id, refusal);
     if (status == SPISOR_OK) {
+        status = removed_keys_drop(hooks, id, refusal);
+    }
+    if (status == SPISOR_OK) {
         status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
     }
     return status == SPISOR_OK ? say_has_key(answer, id, 0) : status;
 }
 
-static spisor_status add_whether_key(const provider_hooks *hooks, const char *id, cJSON *shown,
+static spisor_status add_whether_key(const provider_hooks *hooks, const endpoint *item, cJSON *shown,
                                      spisor_refusal *refusal) {
     char *key = NULL;
     spisor_status status =
-        id == NULL || !text_is_name(id) ? SPISOR_NONE : endpoint_key_read(hooks->secrets, id, &key, refusal);
+        item->id == NULL || !text_is_name(item->id) ? SPISOR_NONE
+                                                    : endpoint_key_read(hooks->secrets, item, &key, refusal);
     int has_key = status == SPISOR_OK;
     endpoint_key_release(key);
     if (status != SPISOR_OK && status != SPISOR_NONE) {
@@ -217,7 +222,7 @@ static spisor_status add_endpoint(const provider_hooks *hooks, const endpoint *i
     if (!add_text(shown, "id", item->id)) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    spisor_status status = add_whether_key(hooks, item->id, shown, refusal);
+    spisor_status status = add_whether_key(hooks, item, shown, refusal);
     return status == SPISOR_OK && !add_facts(item, shown) ? SPISOR_OUT_OF_MEMORY : status;
 }
 
@@ -225,7 +230,7 @@ static spisor_status list_endpoints(const provider_hooks *hooks, const weivel_st
                                     cJSON *answer, spisor_refusal *refusal) {
     (void)arguments;
     provider_settings settings;
-    spisor_status status = provider_settings_read(&hooks->settings, &settings, refusal);
+    spisor_status status = removed_keys_delete(hooks, &settings, refusal);
     cJSON *shown = status == SPISOR_OK ? cJSON_AddArrayToObject(answer, "endpoints") : NULL;
     if (status == SPISOR_OK && shown == NULL) {
         status = SPISOR_OUT_OF_MEMORY;

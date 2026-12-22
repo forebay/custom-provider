@@ -129,12 +129,12 @@ static spisor_status claim_and_send(serving *request) {
 static spisor_status answer_without_key(serving *request) {
     own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
     return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
-                                         " has no usable API key: set one with the set-key action");
+                                         " has no usable API key for the origin of its base URL: set one with the set-key action");
 }
 
 static spisor_status serve_endpoint(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint->id,
+    spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint,
                                              &request->key, &refusal);
     if (status == SPISOR_NONE || (status == SPISOR_OK && !text_is_visible(request->key))) {
         status = answer_without_key(request);
