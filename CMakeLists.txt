@@ -27,6 +27,7 @@ endforeach()
 find_package(Threads REQUIRED)
 
 add_library(custom_provider_objects OBJECT
+    src/answer_shape.c
     src/catalog.c
     src/clock.c
     src/endpoint_accounts.c

@@ -76,6 +76,33 @@ static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
     world_close(&world);
 }
 
+static void a_stream_that_is_cut_empty_or_none_says_so(void) {
+    static const char *const MODELS[] = {"open/small", "gem/flash", "ant/opus"};
+    static const char OPENAI_CUT[] = OPENAI_STREAM_START OPENAI_STREAM_REST;
+    static const char ANTHROPIC_CUT[] =
+        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi there\"}}"
+        "\n\ndata: {\"type\":\"mess";
+    const char *const cut[] = {
+        OPENAI_CUT, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi there\"}]}}]}\n\n", ANTHROPIC_CUT};
+    static const char *const BODIES[] = {NULL, "", "<html>\n<body>login</body>\n\n</html>\n\n"};
+    for (size_t index = 0; index < 9; index++) {
+        provider_world world;
+        read_reply reply;
+        const char *said = index < 3 ? "Hi there" : "";
+        const char *chunks[] = {index < 3 ? cut[index] : BODIES[index / 3]};
+        world_open(&world);
+        world_script(&world, 200, chunks, 1);
+        forebay_provider_stream *stream = open_stream(&world, MODELS[index % 3], 1);
+        read_stream(&world, stream, &reply);
+        if (strncmp(reply.text, said, strlen(said)) != 0 ||
+            strncmp(reply.text + strlen(said), "the stream ended before", strlen("the stream ended before")) != 0) {
+            check_fail(MODELS[index % 3], "a cut stream said \"%s\"", reply.text);
+        }
+        end_stream(&world, stream);
+        world_close(&world);
+    }
+}
+
 static void a_stream_that_never_completes_an_event_is_broken_at_the_limit(void) {
     static const char *const ENDLESS[] = {"data: aaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "never read"};
     provider_world world;
@@ -239,6 +266,7 @@ int main(void) {
     streams_gemini();
     streams_anthropic();
     a_stream_that_breaks_gives_its_events_then_its_failure();
+    a_stream_that_is_cut_empty_or_none_says_so();
     a_stream_that_never_completes_an_event_is_broken_at_the_limit();
     a_stream_released_before_its_end_leaves_nothing_held();
     a_cancel_ends_a_request_waiting_for_its_answer();

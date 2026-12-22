@@ -15,6 +15,9 @@ int text_is_name(const char *text);
 /** Whether two texts are equal ignoring the case of ASCII letters. */
 int text_equals_ignoring_case(const char *first, const char *second);
 
+/** Whether `text` starts with `start`, which is in lower case, ignoring the case of its ASCII letters. */
+int text_starts_with(const char *text, const char *start);
+
 /** Replaces every byte past ASCII with '?' when `text` is not well-formed UTF-8. */
 void text_make_utf8(char *text);
 
