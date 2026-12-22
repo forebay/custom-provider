@@ -166,6 +166,112 @@ static void answers_a_whole_reply_in_each_format(void) {
     }
 }
 
+/** Endpoints of each format that state how much their models write. */
+#define LIMITED                                                                                                     \
+    "{\"endpoints\": ["                                                                                             \
+    "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "                         \
+    "\"models\": [\"free\", {\"id\": \"small\", \"output\": 16384}, {\"id\": \"large\", \"output\": 20000}]}, "       \
+    "{\"id\": \"old\", \"baseUrl\": \"https://old.example/v1\", \"format\": \"openai\", \"dialect\": \"older\", "    \
+    "\"output\": 4096, \"models\": [\"small\"]}, "                                                                 \
+    "{\"id\": \"gem\", \"baseUrl\": \"https://gem.example/v1beta\", \"format\": \"gemini\", \"output\": 8192, "      \
+    "\"models\": [\"flash\"]}, "                                                                                   \
+    "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", "                       \
+    "\"models\": [{\"id\": \"opus\", \"output\": 16384}, {\"id\": \"tiny\", \"output\": 1000}]}]}"
+
+/** A request over LIMITED: its maximum and thinking budget, 0 for none, and what its body then holds or lacks. */
+typedef struct limited_case {
+    const char *model;
+    uint64_t maximum;
+    uint64_t budget;
+    const char *part;
+    const char *other_part;
+    const char *missing;
+} limited_case;
+
+static const limited_case LIMITED_CASES[] = {
+    {"open/small", 32000, 0, "\"max_completion_tokens\":16384", NULL, "32000"},
+    {"open/small", 64, 0, "\"max_completion_tokens\":64", NULL, NULL},
+    {"open/small", 0, 0, "\"max_completion_tokens\":16384", NULL, NULL},
+    {"open/free", 32000, 0, "\"max_completion_tokens\":32000", NULL, NULL},
+    {"open/free", 0, 0, "\"model\":\"free\"", NULL, "max_completion_tokens"},
+    {"old/small", 32000, 0, "\"max_tokens\":4096", NULL, "32000"},
+    {"gem/flash", 32000, 0, "\"maxOutputTokens\":8192", NULL, "32000"},
+    {"gem/not-listed", 32000, 0, "\"maxOutputTokens\":8192", NULL, "32000"},
+    {"gem/flash", 32000, 16000, "\"maxOutputTokens\":8192", "\"thinkingBudget\":4096", NULL},
+    {"ant/opus", 0, 0, "\"max_tokens\":16384", NULL, NULL},
+    {"ant/opus", 32000, 31999, "\"max_tokens\":16384", "\"budget_tokens\":16383", NULL},
+    {"ant/opus", 32000, 8000, "\"max_tokens\":16384", "\"budget_tokens\":4096", NULL},
+    {"ant/opus", 20000, 1024, "\"max_tokens\":16384", "\"budget_tokens\":1024", NULL},
+    {"ant/opus", 16000, 15000, "\"max_tokens\":16000", "\"budget_tokens\":15000", NULL},
+    {"ant/opus", 0, 1024, "\"max_tokens\":16384", "\"budget_tokens\":1024", NULL},
+    {"ant/opus", 0, 20000, "\"max_tokens\":16384", "\"budget_tokens\":13598", NULL},
+    {"ant/tiny", 32000, 10000, "\"max_tokens\":1000", NULL, "thinking"},
+};
+
+static void handle_limited(provider_world *world, const limited_case *limited) {
+    asked_request asked;
+    forebay_ir_thinking thinking = {1, 1, limited->budget};
+    ask_for(&asked, limited->model, 0);
+    asked.request.has_max_tokens = limited->maximum != 0;
+    asked.request.max_tokens = limited->maximum;
+    asked.request.thinking = limited->budget == 0 ? NULL : &thinking;
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    argument.request = &asked.request;
+    CHECK(world->definition->handle(world->definition->context, &argument, &answer, NULL) == SPISOR_OK);
+    CHECK(asked.request.max_tokens == limited->maximum && thinking.budget_tokens == limited->budget);
+    world_release(world, &answer);
+}
+
+static void asks_no_model_for_more_than_its_stated_output(void) {
+    provider_world world;
+    world_open(&world);
+    world_set(&world, LIMITED);
+    world_give_key(&world, "old", WORLD_KEY);
+    world_script(&world, 500, NULL, 0);
+    for (size_t index = 0; index < sizeof LIMITED_CASES / sizeof LIMITED_CASES[0]; index++) {
+        const limited_case *limited = &LIMITED_CASES[index];
+        handle_limited(&world, limited);
+        const char *body = world.http.body;
+        if (strstr(body, limited->part) == NULL ||
+            (limited->other_part != NULL && strstr(body, limited->other_part) == NULL) ||
+            (limited->missing != NULL && strstr(body, limited->missing) != NULL)) {
+            check_fail(limited->model, "case %u sent %s, expected %s", (unsigned)index, body, limited->part);
+        }
+    }
+    world_close(&world);
+}
+
+static int times_in(const char *text, const char *part) {
+    int times = 0;
+    for (const char *at = strstr(text, part); at != NULL; at = strstr(at + 1, part)) {
+        times++;
+    }
+    return times;
+}
+
+static void logs_once_a_model_that_an_application_asked_for_more(void) {
+    static const limited_case ASKED[] = {{"open/small", 64, 0, NULL, NULL, NULL},
+                                         {"open/small", 0, 0, NULL, NULL, NULL},
+                                         {"open/small", 32000, 0, NULL, NULL, NULL},
+                                         {"open/small", 64000, 0, NULL, NULL, NULL},
+                                         {"open/large", 32000, 0, NULL, NULL, NULL}};
+    provider_world world;
+    world_open(&world);
+    world_set(&world, LIMITED);
+    world_script(&world, 500, NULL, 0);
+    handle_limited(&world, &ASKED[0]);
+    handle_limited(&world, &ASKED[1]);
+    CHECK(world.log[0] == '\0');
+    for (size_t index = 2; index < sizeof ASKED / sizeof ASKED[0]; index++) {
+        handle_limited(&world, &ASKED[index]);
+    }
+    CHECK(times_in(world.log, "info custom-provider asks open/small for at most 16384 tokens, its stated output, "
+                              "where an application asked for 32000") == 1);
+    CHECK(times_in(world.log, "for at most ") == 2 && strstr(world.log, "open/large for at most 20000") != NULL);
+    world_close(&world);
+}
+
 /** Asks `model` for a stream when `stream` is 1, with a maximum when `has_maximum` is, and expects `part` in the body. */
 static void expect_sent_body(const char *settings, const char *model, uint32_t stream, uint32_t has_maximum,
                              const char *part, const char *missing) {
@@ -477,6 +583,8 @@ int main(void) {
     a_request_ends_after_request_seconds();
     sends_what_current_models_take();
     sends_an_older_server_the_older_members();
+    asks_no_model_for_more_than_its_stated_output();
+    logs_once_a_model_that_an_application_asked_for_more();
     answers_a_whole_reply_in_each_format();
     answers_what_it_cannot_serve();
     a_429_is_handed_on_and_cools_the_endpoint_until_its_reset();

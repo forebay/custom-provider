@@ -29,10 +29,18 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `models` | the upstream's own models, at least one, each its id or `{"id": ..., "context": ..., "output": ...}` with sizes of its own. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
 
 **Say each model's window.** A client is told it and shortens a conversation before it is full; nothing asks the server
-for it. For a model without one the catalog names none, and a proxy lists it with its own `routing.defaultContext` and
-`routing.defaultOutput`, 200,000 and 64,000 tokens unless changed, so a smaller model is overfilled. A size is a whole
-number from 1 to 100,000,000; an endpoint with any other is skipped, the problem naming its place, such as
-`models[1].context`. The `endpoints` action lists each model with the sizes that count.
+for it. A model without one is offered without one, never with an invented size: what a client is then told is assumed
+outside this plugin, 200,000 tokens for Claude Code and OpenCode, so a smaller model is overfilled.
+
+**Say what a model writes at most, and it is never asked for more**: with an `output` a larger maximum is lowered to it in
+every format, and a request naming none gets it, since a vendor may refuse a maximum past the model's own and Claude
+Code asks for 32,000 whatever the model. The log says so once a model. A thinking budget counts inside the maximum, so
+it is lowered in proportion, for Anthropic to no less than the 1,024 tokens its API takes; with an `output` that leaves
+no room for those the request goes out without thinking. Without an `output` the maximum goes out as it was asked.
+
+A size is a whole number from 1 to 100,000,000. An endpoint with any other, or with a member the table does not name,
+is skipped, the problem naming its place, such as `models[1].context`. The `endpoints` action lists each model with the
+sizes that count.
 
 **Ollama gives a model a small window of its own accord**, whatever the model can hold: 4k tokens on a graphics card
 under 24 GiB, 32k up to 48 GiB and 256k from there (`docs.ollama.com/context-length`, read 2026-12-22). It is set on
@@ -226,6 +234,8 @@ Keys and endpoints it had stored are not read; they are set again.
   is for, and which keys no endpoint names.
 - `src/endpoint_accounts.c`, `src/account_store.c`, `src/patient_lock.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
   through forebay-library's `accounts`, and the lock a cancel ends the wait for.
+- `src/output_limit.c`, `src/said_once.c`: the maximum and the thinking budget a request goes out with, Anthropic's
+  least one among them, and which models the log named for it.
 - `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,
   `src/named_wait.c`, `src/vendor_time.c`: the only files that know a vendor: its service, its urls and headers, what
   its answer holds, and how it names a wait.

@@ -27,6 +27,8 @@ typedef struct endpoint_model {
     const char *id;
     /** Its own, and the endpoint's where it names none. */
     endpoint_sizes sizes;
+    /** The first member a model has none of, NULL when there is none. */
+    const char *unknown_member;
 } endpoint_model;
 
 /**
@@ -44,6 +46,8 @@ typedef struct endpoint {
     const char *dialect;
     /** What counts for each model that names none of its own. */
     endpoint_sizes sizes;
+    /** The first member an endpoint has none of, NULL when there is none. */
+    const char *unknown_member;
     endpoint_model *models;
     size_t model_count;
     /** What `http` tells the user of a base url whose requests others in the network can read, its own; else NULL. */

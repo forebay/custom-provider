@@ -9,7 +9,12 @@
 
 #define LONGEST_ID 128
 #define PORT_DIGITS 5
-#define SIZE_PROBLEM_BYTES 128
+#define PLACE_BYTES 32
+#define IN_TEXT(number) #number
+#define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
+#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context and output"
+#define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
+    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output and models"
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -112,6 +117,15 @@ const char *endpoint_model_problem(const endpoint *served, const char *model) {
     return upstream_model_problem(served->format, model);
 }
 
+uint64_t endpoint_most_output(const endpoint *served, const char *model) {
+    for (size_t index = 0; index < served->model_count; index++) {
+        if (strcmp(served->models[index].id, model) == 0) {
+            return served->models[index].sizes.output;
+        }
+    }
+    return served->sizes.output;
+}
+
 static const char *models_problem(const endpoint *item) {
     if (item->model_count == 0) {
         return "at least one model id is required";
@@ -154,28 +168,27 @@ static const char *serving_problem(const endpoint *item) {
     return problem != NULL ? problem : models_problem(item);
 }
 
-static char *size_problem(const char *place, const char *member) {
-    char problem[SIZE_PROBLEM_BYTES];
-    snprintf(problem, sizeof problem, "%s%s must be a whole number of tokens from 1 to %d", place, member,
-             ENDPOINT_MOST_TOKENS);
-    return spisor_memory_duplicate_text(problem);
+/** Names the first member of one record that is unknown or no size by its `place`; 0 out of memory. */
+static int check_record(const char *place, const char *unknown, const char *unknown_rule, const endpoint_sizes *sizes,
+                        char **problem) {
+    if (unknown == NULL && sizes->wrong_member == NULL) {
+        return 1;
+    }
+    *problem = unknown != NULL ? text_joined(place, unknown, unknown_rule, NULL)
+                               : text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+    return *problem != NULL;
 }
 
-/** Names the endpoint's first size that is none by its place in the setting; 0 out of memory. */
-static int check_sizes(const endpoint *item, char **problem) {
-    if (item->sizes.wrong_member != NULL) {
-        *problem = size_problem("", item->sizes.wrong_member);
-        return *problem != NULL;
+/** Checks the endpoint's own members, then each model's; 0 out of memory. */
+static int check_members(const endpoint *item, char **problem) {
+    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, problem);
+    for (size_t index = 0; checked && *problem == NULL && index < item->model_count; index++) {
+        const endpoint_model *model = &item->models[index];
+        char place[PLACE_BYTES];
+        snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
+        checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, problem);
     }
-    for (size_t index = 0; index < item->model_count; index++) {
-        if (item->models[index].sizes.wrong_member != NULL) {
-            char place[sizeof "models[]." + 20];
-            snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
-            *problem = size_problem(place, item->models[index].sizes.wrong_member);
-            return *problem != NULL;
-        }
-    }
-    return 1;
+    return checked;
 }
 
 int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
@@ -193,7 +206,8 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     }
     fixed = fixed != NULL ? fixed : serving_problem(item);
     if (fixed == NULL) {
-        return check_sizes(item, problem);
+        *problem = NULL;
+        return check_members(item, problem);
     }
     *problem = spisor_memory_duplicate_text(fixed);
     return *problem != NULL;

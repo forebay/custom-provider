@@ -26,6 +26,9 @@ const char *endpoint_warning(const endpoint *item);
 /** Why an upstream cannot be asked for `model` on the endpoint, a static text, NULL when it can. */
 const char *endpoint_model_problem(const endpoint *served, const char *model);
 
+/** The most tokens `model` is stated to write, the endpoint's own for a model it does not list, 0 when none is. */
+uint64_t endpoint_most_output(const endpoint *served, const char *model);
+
 /**
  * Takes `model`, `<endpointId>/<model>`, apart and finds its endpoint.
  *

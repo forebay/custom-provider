@@ -40,6 +40,7 @@ add_library(custom_provider_objects OBJECT
     src/named_wait.c
     src/noted_keys.c
     src/older_dialect.c
+    src/output_limit.c
     src/patient_lock.c
     src/pause.c
     src/provider.c
@@ -47,6 +48,7 @@ add_library(custom_provider_objects OBJECT
     src/relay.c
     src/reply_stream.c
     src/response_events.c
+    src/said_once.c
     src/secret_text.c
     src/serve.c
     src/serving.c
