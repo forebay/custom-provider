@@ -12,8 +12,8 @@
  * usable endpoint the text `endpoint` names and forgets its cooldown; `remove` drops an endpoint's key, configured or
  * not, so a key left by a deleted endpoint can go too; both answer `{"endpoint": <id>, "hasKey": <whether>}`. `list`
  * answers `{"endpoints": [...]}`, each with `id`, `hasKey` and, when it is skipped, the `problem`, else its `label`,
- * `baseUrl`, `format` and `models`. No answer and no reason holds a key. Each fails
- * once the provider was ended.
+ * `baseUrl`, `format` and `models`. `set` and `list` add a `warning` of an endpoint whose key and prompts others in
+ * the network can read. No answer and no reason holds a key. Each fails once the provider was ended.
  */
 typedef struct plugin_keys {
     weivel_c_operation operations[PLUGIN_KEYS_COUNT];

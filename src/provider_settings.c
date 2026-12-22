@@ -58,10 +58,11 @@ static spisor_status read_number(const setting_source *source, const number_sett
     return problem == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 
-static spisor_status read_endpoints(const setting_source *source, endpoint_list *endpoints, spisor_refusal *refusal) {
+static spisor_status read_endpoints(const setting_source *source, const runtime_http *http, endpoint_list *endpoints,
+                                    spisor_refusal *refusal) {
     spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
     spisor_status status = read_setting(source, "endpoints", &tree, refusal);
-    return status == SPISOR_OK ? endpoint_list_read(&tree, endpoints, refusal) : status;
+    return status == SPISOR_OK ? endpoint_list_read(http, &tree, endpoints, refusal) : status;
 }
 
 static spisor_status read_numbers(const setting_source *source, provider_settings *settings,
@@ -82,11 +83,11 @@ static spisor_status read_numbers(const setting_source *source, provider_setting
     return status;
 }
 
-spisor_status provider_settings_read(const setting_source *source, provider_settings *settings,
-                                     spisor_refusal *refusal) {
+spisor_status provider_settings_read(const setting_source *source, const runtime_http *http,
+                                     provider_settings *settings, spisor_refusal *refusal) {
     memset(settings, 0, sizeof *settings);
     spisor_status status = read_numbers(source, settings, refusal);
-    return status == SPISOR_OK ? read_endpoints(source, &settings->endpoints, refusal) : status;
+    return status == SPISOR_OK ? read_endpoints(source, http, &settings->endpoints, refusal) : status;
 }
 
 void provider_settings_release(provider_settings *settings) {

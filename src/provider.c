@@ -1,6 +1,7 @@
 #include "provider.h"
 
 #include "catalog.h"
+#include "endpoint_rules.h"
 #include "reply_stream.h"
 #include "serve.h"
 #include "spisor/allocation.h"
@@ -20,18 +21,23 @@ static void log_problems(const custom_provider *provider, const provider_setting
     }
 }
 
-static void log_skipped(const custom_provider *provider, const endpoint_list *endpoints) {
+/** Logs what `says` of the endpoint, `about` before it; nothing when `says` is NULL. */
+static void log_endpoint(const custom_provider *provider, const char *about, const endpoint *item, const char *says) {
+    if (says == NULL) {
+        return;
+    }
+    char *line = text_joined(about, item->id == NULL ? "without an id" : item->id, ": ", says, NULL);
+    if (line != NULL) {
+        provider->hooks.log(provider->hooks.log_data, PROVIDER_LOG_WARNING, line);
+    }
+    spisor_memory_release(line);
+}
+
+static void log_endpoints(const custom_provider *provider, const endpoint_list *endpoints) {
     for (size_t index = 0; index < endpoints->count; index++) {
         const endpoint *item = &endpoints->items[index];
-        if (item->problem == NULL) {
-            continue;
-        }
-        char *line = text_joined("custom-provider skips the endpoint ", item->id == NULL ? "without an id" : item->id,
-                                 ": ", item->problem, NULL);
-        if (line != NULL) {
-            provider->hooks.log(provider->hooks.log_data, PROVIDER_LOG_WARNING, line);
-        }
-        spisor_memory_release(line);
+        log_endpoint(provider, "custom-provider skips the endpoint ", item, item->problem);
+        log_endpoint(provider, "custom-provider warns of the endpoint ", item, endpoint_warning(item));
     }
 }
 
@@ -60,10 +66,10 @@ void custom_provider_end(custom_provider *provider) {
 static spisor_status read_models(const custom_provider *provider, forebay_provider_models_answer *answer,
                                  spisor_refusal *refusal) {
     provider_settings settings;
-    spisor_status status = provider_settings_read(&provider->hooks.settings, &settings, refusal);
+    spisor_status status = provider_settings_read(&provider->hooks.settings, provider->hooks.http, &settings, refusal);
     if (status == SPISOR_OK) {
         log_problems(provider, &settings);
-        log_skipped(provider, &settings.endpoints);
+        log_endpoints(provider, &settings.endpoints);
         status = catalog_fill(&settings.endpoints, answer);
     }
     provider_settings_release(&settings);

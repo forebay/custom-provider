@@ -20,7 +20,7 @@ endfunction()
 
 custom_provider_test(vectors_test spisor_allocator)
 target_link_libraries(vectors_test PRIVATE spisor_vector_reader)
-target_compile_definitions(vectors_test PRIVATE VECTOR_LIST="${CMAKE_CURRENT_BINARY_DIR}/vectors.txt" VECTOR_COUNT=42)
+target_compile_definitions(vectors_test PRIVATE VECTOR_LIST="${CMAKE_CURRENT_BINARY_DIR}/vectors.txt" VECTOR_COUNT=43)
 
 custom_provider_test(provider_test spisor_allocator)
 custom_provider_test(answer_test spisor_allocator)

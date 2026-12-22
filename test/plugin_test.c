@@ -176,6 +176,15 @@ static void ask_on_thread(void *data) {
 }
 
 /** Deactivation ends a request its upstream never answers, and what it answered is released afterwards. */
+static void fails_to_activate_on_a_http_that_cannot_tell_what_travels_in_clear(void) {
+    const char *reason = NULL;
+    open_host();
+    host.world.http.definition.size = (uint32_t)offsetof(runtime_http, travels_in_clear);
+    CHECK(activated(&reason) == WEIVEL_C_ENTRY_FAILED);
+    CHECK(reason != NULL && strstr(reason, "travels in clear") != NULL);
+    world_close(&host.world);
+}
+
 static void deactivation_ends_a_handle_that_waits(void) {
     test_thread thread;
     asking call = {0, {0}, SPISOR_OK};
@@ -332,6 +341,7 @@ int main(void) {
     fails_to_activate_naming_what_the_host_lacks("weivel.paths", "no folder");
     fails_to_activate_naming_what_the_host_lacks("accounts", "forebay-library must be installed");
     fails_to_activate_naming_what_the_host_lacks("gemini", "forebay-library must be installed");
+    fails_to_activate_on_a_http_that_cannot_tell_what_travels_in_clear();
     deactivation_ends_a_handle_that_waits();
     deactivation_ends_a_next_that_waits();
     a_handle_racing_the_deactivation_always_answers();

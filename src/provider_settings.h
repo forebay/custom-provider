@@ -32,8 +32,8 @@ typedef struct provider_settings {
 } provider_settings;
 
 /** OK; REFUSED naming a setting that cannot be read; OUT_OF_MEMORY. `settings` is released whatever it answers. */
-spisor_status provider_settings_read(const setting_source *source, provider_settings *settings,
-                                     spisor_refusal *refusal);
+spisor_status provider_settings_read(const setting_source *source, const runtime_http *http,
+                                     provider_settings *settings, spisor_refusal *refusal);
 
 void provider_settings_release(provider_settings *settings);
 

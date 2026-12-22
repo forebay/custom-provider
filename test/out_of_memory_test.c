@@ -321,6 +321,9 @@ int main(void) {
     with_every_failure(&world, older_failing, "an older endpoint");
     with_every_failure(&world, open_failing, "opening the provider");
     with_every_failure(&world, set_failing, "set-key");
+    world_set(&world, WORLD_IN_CLEAR);
+    with_every_failure(&world, set_failing, "set-key in clear");
+    with_every_failure(&world, models_failing, "models in clear");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, remove_failing, "remove-key");

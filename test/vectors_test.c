@@ -9,6 +9,7 @@
 #include "catalog.h"
 #include "endpoint_rules.h"
 #include "failure.h"
+#include "fake_http.h"
 #include "spisor/allocation.h"
 #include "spisor/json_allocation.h"
 #include "spisor/json_value.h"
@@ -150,8 +151,10 @@ static void read_endpoints(const cJSON *argument, endpoint_list *endpoints) {
     spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
     cJSON *none = cJSON_CreateArray();
     const cJSON *setting = cJSON_GetObjectItemCaseSensitive(argument, "endpoints");
+    fake_http http;
+    fake_http_open(&http);
     CHECK(spisor_value_of_json(setting == NULL ? none : setting, &tree) == SPISOR_OK);
-    CHECK(endpoint_list_read(&tree, endpoints, NULL) == SPISOR_OK);
+    CHECK(endpoint_list_read(&http.definition, &tree, endpoints, NULL) == SPISOR_OK);
     cJSON_Delete(none);
 }
 

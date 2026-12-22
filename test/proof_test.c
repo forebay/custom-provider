@@ -267,6 +267,17 @@ static void a_key_outlives_its_endpoint(host_world *world, vendor_server *vendor
     expect_reply(world, "open/small", 1, "stream: Hi from openai, ended");
 }
 
+/** The host's own `http` tells of the address, which is never asked anything here. */
+static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
+    static const char *const NAS[] = {"endpoint=nas", "key=" KEY, NULL};
+    write_access_store(world, PROVIDER,
+                       "{\"endpoints\": [{\"id\": \"nas\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
+                       "\"format\": \"openai\", \"models\": [\"small\"]}]}");
+    expect_run(world, PROVIDER, "set-key", NAS, 1, "\"hasKey\":true,\"warning\":\"other devices in your network");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1,
+               "\"models\":[\"small\"],\"warning\":\"other devices in your network");
+}
+
 static void the_provider_serves_every_format_through_the_host(vendor_server *vendor) {
     host_world world;
     install_world(&world, "serves", 1, vendor_server_port(vendor));
@@ -275,6 +286,7 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     a_429_cools_the_endpoint_across_runs(&world, vendor);
     a_cancel_ends_an_answer_the_vendor_holds_open(&world);
     a_key_outlives_its_endpoint(&world, vendor);
+    an_endpoint_the_network_can_read_is_warned_of(&world);
     finish_world(&world);
 }
 

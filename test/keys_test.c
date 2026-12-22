@@ -522,6 +522,30 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
     world_close(&world);
 }
 
+#define IN_CLEAR_WARNING                                                                                             \
+    "\"warning\": \"other devices in your network can read its key and every prompt sent to it, since plain http is "   \
+    "not encrypted: use https if the server offers it\""
+
+static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    world_set(&world, WORLD_IN_CLEAR);
+    expect_answered(called(&keys, "set", "open", "fresh-key-1", &answer), &answer,
+                    "{\"endpoint\": \"open\", \"hasKey\": true, " IN_CLEAR_WARNING "}");
+    expect_answered(called(&keys, "set", "ant", "fresh-key-2", &answer), &answer,
+                    "{\"endpoint\": \"ant\", \"hasKey\": true}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    "{\"endpoints\": ["
+                    "{\"id\": \"open\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
+                    "\"format\": \"openai\", \"models\": [\"small\", \"large\"], " IN_CLEAR_WARNING "}, "
+                    "{\"id\": \"ant\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"https://ant.example/v1\", "
+                    "\"format\": \"anthropic\", \"models\": [\"opus\"]}]}");
+    world_close(&world);
+}
+
 static void lists_the_numbers_a_default_stands_in_for(void) {
     provider_world world;
     plugin_keys keys;
@@ -553,6 +577,7 @@ int main(void) {
     expect_a_wait_ended_by(set_until_stopped, deactivate, "a deactivation during set-key");
     refuses_a_key_it_cannot_use_without_naming_it();
     lists_each_endpoint_its_key_and_why_one_is_skipped();
+    warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed();
     lists_the_numbers_a_default_stands_in_for();
     return check_summary("keys_test");
 }

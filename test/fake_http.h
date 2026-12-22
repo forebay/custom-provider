@@ -4,7 +4,8 @@
 /**
  * @file
  * A runtime_http that sends nothing: it answers each open with the response a test scripts, records what it was
- * asked, and counts what is held of it, so a test sees a response, a chunk or a cancel that was never released.
+ * asked, and counts what is held of it, so a test sees a response, a chunk or a cancel that was never released. Of the
+ * private network it knows FAKE_PRIVATE_URL alone.
  */
 
 #include <stdio.h>
@@ -26,6 +27,7 @@
 #define FAKE_MOST_HEADERS 4
 #define FAKE_CANCELS 64
 #define FAKE_ASKED_HEADERS 64
+#define FAKE_PRIVATE_URL "http://192.168."
 
 struct runtime_http_cancel {
     int used;
@@ -61,6 +63,8 @@ typedef struct fake_http {
     struct runtime_http_cancel cancels[FAKE_CANCELS];
     struct runtime_http_cancel *serving;
     runtime_http_header headers[FAKE_ASKED_HEADERS];
+    /** 1 for a `travels_in_clear` that refuses, as one of a released scope does. */
+    int refuse_in_clear;
     int opened;
     int waiting;
     int live_responses;
@@ -267,6 +271,16 @@ static inline void fake_release_refusal(void *context, spisor_refusal *refusal) 
     spisor_refusal_release(refusal);
 }
 
+static inline spisor_status fake_travels_in_clear(void *context, const char *url, uint32_t *in_clear,
+                                                  spisor_refusal *refusal) {
+    const fake_http *http = context;
+    if (http->refuse_in_clear) {
+        return spisor_refuse(refusal, "the scope was released", NULL);
+    }
+    *in_clear = strncmp(url, FAKE_PRIVATE_URL, strlen(FAKE_PRIVATE_URL)) == 0;
+    return SPISOR_OK;
+}
+
 static inline void fake_http_open(fake_http *http) {
     spisor_mutex unheld = SPISOR_MUTEX_INIT;
     memset(http, 0, sizeof *http);
@@ -281,6 +295,7 @@ static inline void fake_http_open(fake_http *http) {
     http->definition.release_chunk = fake_release_chunk;
     http->definition.release_cancel = fake_release_cancel;
     http->definition.release_refusal = fake_release_refusal;
+    http->definition.travels_in_clear = fake_travels_in_clear;
 }
 
 #endif

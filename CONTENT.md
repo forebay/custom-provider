@@ -21,7 +21,7 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | --- | --- |
 | `id` | letters, digits, `.`, `_` and `-`, at most 128. Two ids that differ only by case are one, and the first counts, since each names a file and a secret |
 | `label` | what a surface shows, the id when left out |
-| `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]`. No query, no fragment, no password |
+| `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]` and at an address of your own network, see below. No query, no fragment, no password |
 | `format` | `openai`, `gemini` or `anthropic` |
 | `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
 | `models` | the upstream's own model ids, at least one. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
@@ -30,6 +30,12 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 
 **Write a server on this machine as `127.0.0.1`, not `localhost`**: that name leads to `[::1]` first, where another
 program can hold the same port and be handed the key and the prompts.
+
+**A server on another machine of your own network may take plain `http`, written as its address**, such as
+`http://192.168.1.5:8080/v1`. Which addresses are private the host's `http` decides. A name such as `nas.local` is
+`https` only, since it can lead elsewhere. Plain http is not encrypted, so **other devices in the network can read the
+endpoint's key and every prompt sent to it**: the log says so each time the models are listed, and `set-key` and
+`endpoints` answer it as the endpoint's `warning`.
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
 because it decides where the plugin may send requests. An endpoint that breaks a rule is skipped, not the whole list;
@@ -54,9 +60,9 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
-| `set-key` | `endpoint`, `key` | stores the key of a configured endpoint and forgets its cooldown |
+| `set-key` | `endpoint`, `key` | stores the key of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
 | `remove-key` | `endpoint` | removes a key, also one whose endpoint the setting no longer holds |
-| `endpoints` | | lists each endpoint, whether it has a key and why one is skipped, the ids that have a key and no endpoint as `keysWithoutEndpoint`, and which number a default stands in for |
+| `endpoints` | | lists each endpoint, whether it has a key, why one is skipped, a `warning` when others in the network can read what it is sent, the ids that have a key and no endpoint as `keysWithoutEndpoint`, and which number a default stands in for |
 
 A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
@@ -177,7 +183,7 @@ calls inside it have. What it had handed back stays valid until its holder relea
 
 ## What the TypeScript could do and this cannot
 
-- Reach a model server on another machine of the network over plain http: only this machine's loopback takes http.
+- Reach a server by a name or on the internet over plain http.
 - Add, replace and remove an endpoint through the plugin (`upsertEndpoint`, `removeEndpoint`), its rules checked before
   it was saved: the user edits the setting, and an endpoint that breaks a rule is skipped afterwards.
 - Offer the `custom-endpoints` and `settings` capabilities a dashboard read, a lane per endpoint in the home's dynamic
