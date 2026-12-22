@@ -128,8 +128,8 @@ static spisor_status refuse_endpoint(const char *id, const endpoint *found, spis
 /**
  * Forgets the cooldown of the key that was there before.
  *
- * @implNote After the secrets hold the change, and the lock not held over them, since the host may ask the user there:
- * a request on the key before it is told apart by the time this marks.
+ * @implNote Once the secrets hold the change, and the lock not held over them, since the host may ask the user there: a
+ * request on the key before it is told apart by the time this marks.
  */
 static spisor_status renew_accounts(const custom_provider *provider, const char *id, spisor_refusal *refusal) {
     const provider_hooks *hooks = &provider->hooks;
@@ -143,9 +143,16 @@ static spisor_status renew_accounts(const custom_provider *provider, const char 
     return status;
 }
 
+/**
+ * @implNote Renewed before the secret too, so an action killed between the two leaves the new key without the cooldown
+ * of the old one.
+ */
 static spisor_status replace_key(const custom_provider *provider, const endpoint *found, const char *key,
                                  spisor_refusal *refusal) {
-    spisor_status status = endpoint_key_store(provider->hooks.secrets, found, key, refusal);
+    spisor_status status = renew_accounts(provider, found->id, refusal);
+    if (status == SPISOR_OK) {
+        status = endpoint_key_store(provider->hooks.secrets, found, key, refusal);
+    }
     return status == SPISOR_OK ? renew_accounts(provider, found->id, refusal) : status;
 }
 

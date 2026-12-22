@@ -285,6 +285,25 @@ static void limit_open(provider_world *world, const char *retry_after) {
     world_release(world, &limited);
 }
 
+static void expect_the_endpoint_serves(void *data) {
+    expect_served(data, "open/small", OPENAI_WHOLE);
+}
+
+/** What stands at the moment the new key is stored is what a set-key killed right then leaves. */
+static void a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown(void) {
+    provider_world world;
+    plugin_keys keys;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    limit_open(&world, "600");
+    world.during_secrets = expect_the_endpoint_serves;
+    world.during_secrets_data = &world;
+    set_a_key(&keys, "open");
+    CHECK(strcmp(world.http.secret_line, "Authorization: Bearer fresh-key-1") == 0);
+    world.during_secrets = NULL;
+    world_close(&world);
+}
+
 static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it(void) {
     provider_world world;
     static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
@@ -567,6 +586,7 @@ int main(void) {
     a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case();
     a_noted_key_that_is_not_there_is_not_listed();
     a_fresh_key_starts_without_the_old_one_s_cooldown();
+    a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown();
     a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it();
     a_fresh_key_does_not_cool_for_a_limit_of_the_old_one();
     the_secrets_are_never_used_under_the_lock();
