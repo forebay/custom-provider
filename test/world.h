@@ -19,7 +19,7 @@
 #define WORLD_PATH_BYTES 512
 #define WORLD_LOG_BYTES 4096
 #define WORLD_KEY "secret-key-123456"
-#define WORLD_SECRETS 4
+#define WORLD_SECRETS 5
 #define WORLD_SECRET_BYTES 512
 
 /** Two endpoints of each format's own and one that is skipped. */
