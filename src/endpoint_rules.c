@@ -130,9 +130,24 @@ static const endpoint *earlier_with_id_of(const endpoint_list *list, size_t inde
     return NULL;
 }
 
+int endpoint_is_older(const endpoint *item) {
+    return item->dialect != NULL && strcmp(item->dialect, ENDPOINT_DIALECT_OLDER) == 0;
+}
+
+static const char *dialect_problem(const endpoint *item) {
+    if (is_blank(item->dialect)) {
+        return NULL;
+    }
+    if (!endpoint_is_older(item)) {
+        return "dialect may only be " ENDPOINT_DIALECT_OLDER ", or left out";
+    }
+    return item->format == wire_format_named("openai") ? NULL : "dialect is for the openai format alone";
+}
+
 /** The fixed text of the first rule after the id's the endpoint breaks, NULL when it breaks none. */
 static const char *serving_problem(const endpoint *item) {
     const char *problem = base_url_problem(item->base_url);
+    problem = problem != NULL ? problem : dialect_problem(item);
     return problem != NULL ? problem : models_problem(item);
 }
 

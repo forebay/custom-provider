@@ -30,6 +30,9 @@ const char *endpoint_model_problem(const endpoint *served, const char *model);
  */
 int endpoint_resolve(const endpoint_list *list, const char *model, endpoint_resolution *resolution);
 
+/** Whether the endpoint is asked in the older dialect. */
+int endpoint_is_older(const endpoint *item);
+
 /** The first endpoint with exactly that id, usable or not, NULL when none has it. */
 const endpoint *endpoint_named(const endpoint_list *list, const char *id);
 

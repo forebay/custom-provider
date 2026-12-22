@@ -7,6 +7,8 @@
 #include "spisor/value.h"
 #include "wire_format.h"
 
+#define ENDPOINT_DIALECT_OLDER "older"
+
 /**
  * One item of the `endpoints` setting. `id`, `label` and `base_url` are NULL when the item has no such text, and
  * `models` holds NULL for one that is no text. An endpoint with a `problem` is configured and never served.
@@ -18,6 +20,8 @@ typedef struct endpoint {
     const char *format_name;
     /** The wire format it speaks, NULL when `format_name` names none. */
     const wire_format *format;
+    /** NULL or empty for the format as its vendor has it now, ENDPOINT_DIALECT_OLDER for a server that lags behind. */
+    const char *dialect;
     const char **models;
     size_t model_count;
     char *problem;

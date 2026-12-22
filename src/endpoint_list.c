@@ -34,6 +34,7 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->base_url = text_member(value, "baseUrl");
     item->format_name = text_member(value, "format");
     item->format = wire_format_named(item->format_name);
+    item->dialect = text_member(value, "dialect");
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }
 
