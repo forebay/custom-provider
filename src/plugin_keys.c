@@ -196,7 +196,8 @@ static spisor_status set_key(const custom_provider *provider, const weivel_stand
     const char *key = text_argument(arguments, "key");
     if (id == NULL || key == NULL) {
         return spisor_refuse(refusal, "set-key needs an endpoint and a key",
-                             "pass --input endpoint=<id> --input key=<key>");
+                             "pass --input endpoint=<id>, and type the key when asked or write it to the command's "
+                             "standard input");
     }
     return store_key(provider, id, key, answer, refusal);
 }

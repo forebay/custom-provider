@@ -118,9 +118,18 @@ static void install_world(host_world *world, const char *label, unsigned short p
     CHECK(world_install(world, NULL, world->bin) == 0);
 }
 
-/** Runs `plugin`'s `action` with the NULL-ended `inputs`, expecting its exit code to be zero or not and `expected`. */
-static void expect_run(host_world *world, const char *plugin, const char *action, const char *const *inputs,
-                       int succeeds, const char *expected) {
+/** The path, freed by the caller, of a file whose one line is the key, for a run to read as its standard input. */
+static char *write_key(host_world *world) {
+    write_in(world->base.root, "typed", KEY "\n");
+    return runtime_joined(world->base.root, "typed");
+}
+
+/**
+ * Runs `plugin`'s `action` with the NULL-ended `inputs`, handed the key when `gives_key` is 1, expecting its exit code
+ * to be zero or not and `expected`.
+ */
+static void expect_run_given(host_world *world, const char *plugin, const char *action, const char *const *inputs,
+                             int gives_key, int succeeds, const char *expected) {
     const char *arguments[MOST_ARGUMENTS] = {"action", LOADER_ID, plugin, action};
     size_t count = 4;
     for (size_t index = 0; inputs != NULL && inputs[index] != NULL; index++) {
@@ -128,7 +137,9 @@ static void expect_run(host_world *world, const char *plugin, const char *action
         arguments[count++] = inputs[index];
     }
     program run;
-    int code = world_run(world, &run, arguments, NULL);
+    char *typed = gives_key ? write_key(world) : NULL;
+    int code = gives_key ? world_run_reading(world, &run, arguments, typed) : world_run(world, &run, arguments, NULL);
+    spisor_memory_release(typed);
     const char *printed = succeeds ? run.out : run.err;
     if ((code == 0) != succeeds || printed == NULL || strstr(printed, expected) == NULL) {
         fprintf(stderr, "%s %s: expected \"%s\", got %d: %s\n%s\n", plugin, action, expected, code, run.out, run.err);
@@ -139,6 +150,19 @@ static void expect_run(host_world *world, const char *plugin, const char *action
     program_free(&run);
 }
 
+static void expect_run(host_world *world, const char *plugin, const char *action, const char *const *inputs,
+                       int succeeds, const char *expected) {
+    expect_run_given(world, plugin, action, inputs, 0, succeeds, expected);
+}
+
+/** Gives the endpoint the key as a script does, on the action's standard input. */
+static void expect_set_key(host_world *world, const char *endpoint, int succeeds, const char *expected) {
+    char endpoint_input[64];
+    snprintf(endpoint_input, sizeof endpoint_input, "endpoint=%s", endpoint);
+    const char *const inputs[] = {endpoint_input, NULL};
+    expect_run_given(world, PROVIDER, "set-key", inputs, 1, succeeds, expected);
+}
+
 static void expect_reply(host_world *world, const char *model, int stream, const char *expected) {
     char model_input[64];
     snprintf(model_input, sizeof model_input, "model=%s", model);
@@ -147,10 +171,7 @@ static void expect_reply(host_world *world, const char *model, int stream, const
 }
 
 static void set_key(host_world *world, const char *endpoint) {
-    char endpoint_input[64];
-    snprintf(endpoint_input, sizeof endpoint_input, "endpoint=%s", endpoint);
-    const char *const inputs[] = {endpoint_input, "key=" KEY, NULL};
-    expect_run(world, PROVIDER, "set-key", inputs, 1, "\"hasKey\":true");
+    expect_set_key(world, endpoint, 1, "\"hasKey\":true");
 }
 
 static size_t occurrences(const char *text, const char *part) {
@@ -173,12 +194,15 @@ static void expect_asked(vendor_server *vendor, const char *part, size_t times) 
 }
 
 static void a_key_is_asked_for_set_and_used(host_world *world, vendor_server *vendor) {
-    static const char *const GHOST[] = {"endpoint=ghost", "key=" KEY, NULL};
+    static const char *const ON_THE_COMMAND_LINE[] = {"endpoint=open", "key=" KEY, NULL};
     expect_run(world, CALLER, "models", NULL, 1,
                PROVIDER ": open/small whole/small[32768] gem/flash ant/opus limited/m held/m");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
     expect_reply(world, "open/small", 0, "failure 401");
-    expect_run(world, PROVIDER, "set-key", GHOST, 0, "no endpoint called ghost");
+    expect_set_key(world, "ghost", 0, "no endpoint called ghost");
+    expect_run(world, PROVIDER, "set-key", ON_THE_COMMAND_LINE, 0,
+               "the input key of " PROVIDER "'s set-key is a secret");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
     expect_asked(vendor, "POST ", 0);
     set_key(world, "open");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":true");
@@ -238,11 +262,10 @@ static void a_key_outlives_its_endpoint(host_world *world, vendor_server *vendor
 
 /** The host's own `http` tells of the address, which is never asked anything here. */
 static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
-    static const char *const NAS[] = {"endpoint=nas", "key=" KEY, NULL};
     write_access_store(world, PROVIDER,
                        "{\"endpoints\": [{\"id\": \"nas\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
                        "\"format\": \"openai\", \"models\": [\"small\"]}]}");
-    expect_run(world, PROVIDER, "set-key", NAS, 1, "\"hasKey\":true,\"warning\":\"plain http to an address in your network");
+    expect_set_key(world, "nas", 1, "\"hasKey\":true,\"warning\":\"plain http to an address in your network");
     expect_run(world, PROVIDER, "endpoints", NULL, 1,
                "\"models\":[\"small\"],\"warning\":\"plain http to an address in your network");
 }

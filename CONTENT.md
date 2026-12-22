@@ -85,7 +85,7 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
-| `set-key` | `endpoint`, `key` | stores the key of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
+| `set-key` | `endpoint`, and `key` as a secret | stores the key of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
 | `remove-key` | `endpoint` | removes a key, also one whose endpoint the setting no longer holds |
 | `endpoints` | | lists each endpoint, whether it has a key, why one is skipped, a `warning` when others in the network can read what it is sent, the ids that have a key and no endpoint as `keysWithoutEndpoint`, and which number a default stands in for |
 
@@ -100,7 +100,18 @@ until it is removed, its origin keeps it from being sent anywhere else. `account
 given a key, since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on
 Windows the two name one secret.
 
-A key given as `--input key=...` is visible in the process list while the action runs, and the shell's history keeps it.
+**The key is never part of the command.** `key` is a secret input, so `--input key=...` is refused:
+
+```
+spisor-host action <loader> custom-provider set-key --input endpoint=groq
+printf %s "$KEY" | spisor-host action <loader> custom-provider set-key --input endpoint=groq
+```
+
+In a terminal the first asks `API key (not shown as you type):`; in a script the second hands it over on standard input,
+where a file (`< key.txt`) serves as well; fill `KEY` with `read -rs KEY` or from a password manager. A key once given
+as `key=...` still stands in the shell's history, and any program of the same user could read it while the command ran:
+make a new one at the vendor, set that, and revoke the old one.
+
 A server that checks no key still needs one set, any text.
 
 **What an endpoint repeats of its key in a failure** is overwritten with `*`: in the failure's headers and body, and in

@@ -26,11 +26,18 @@
   },
   "actions": {
     "set-key": {
-      "label": "Set an endpoint's API key (inputs endpoint and key)",
+      "label": "Set an endpoint's API key",
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "key": {"type": "secret", "label": "API key"}
+      },
       "call": {"service": "custom-provider:keys", "method": "set"}
     },
     "remove-key": {
-      "label": "Remove an endpoint's API key (input endpoint)",
+      "label": "Remove an endpoint's API key",
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"}
+      },
       "call": {"service": "custom-provider:keys", "method": "remove"}
     },
     "endpoints": {
