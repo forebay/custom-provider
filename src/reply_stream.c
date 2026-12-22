@@ -52,6 +52,7 @@ spisor_status reply_stream_open(const reply_source *source, forebay_provider_str
     }
     opened->call = *source->call;
     memset(source->call, 0, sizeof *source->call);
+    token_table_answered(opened->call.calls, opened->call.entry);
     opened->key = *source->key;
     *source->key = NULL;
     opened->codec = source->codec;

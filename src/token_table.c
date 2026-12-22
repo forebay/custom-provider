@@ -8,6 +8,7 @@ struct token_entry {
     uint64_t token;
     runtime_http_cancel *cancel;
     int cancelled;
+    int answered;
     token_entry *next;
 };
 
@@ -108,10 +109,16 @@ void token_table_remove(token_table *table, token_entry *entry) {
     spisor_memory_release(entry);
 }
 
+void token_table_answered(token_table *table, token_entry *entry) {
+    spisor_mutex_lock(&table->lock);
+    entry->answered = 1;
+    spisor_mutex_unlock(&table->lock);
+}
+
 void token_table_cancel(token_table *table, uint64_t token) {
     spisor_mutex_lock(&table->lock);
     for (token_entry *entry = table->newest; entry != NULL; entry = entry->next) {
-        if (entry->token == token) {
+        if (entry->token == token && !entry->answered) {
             cancel_entry(table, entry);
             break;
         }
