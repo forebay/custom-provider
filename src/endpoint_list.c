@@ -13,6 +13,36 @@ static const char *text_member(const spisor_value *record, const char *key) {
     return text_of(spisor_value_member(record, key, strlen(key)));
 }
 
+/** The size `record` names under `key`, 0 when it names none, `wrong_member` kept when it is no size. */
+static uint64_t read_size(const spisor_value *record, const char *key, const char **wrong_member) {
+    const spisor_value *size = spisor_value_member(record, key, strlen(key));
+    if (size == NULL) {
+        return 0;
+    }
+    if (size->kind == SPISOR_VALUE_NUMBER && size->number >= 1 && size->number <= ENDPOINT_MOST_TOKENS &&
+        size->number == (double)(uint64_t)size->number) {
+        return (uint64_t)size->number;
+    }
+    *wrong_member = *wrong_member == NULL ? key : *wrong_member;
+    return 0;
+}
+
+static endpoint_sizes read_sizes(const spisor_value *record) {
+    endpoint_sizes sizes = {0, 0, NULL};
+    sizes.context = read_size(record, "context", &sizes.wrong_member);
+    sizes.output = read_size(record, "output", &sizes.wrong_member);
+    return sizes;
+}
+
+/** Reads a model written as its id alone or as a record of its id and its sizes. */
+static endpoint_model read_model(const spisor_value *value, const endpoint_sizes *fallback) {
+    endpoint_model model = {value->kind == SPISOR_VALUE_TEXT ? value->text : text_member(value, "id"),
+                            read_sizes(value)};
+    model.sizes.context = model.sizes.context == 0 ? fallback->context : model.sizes.context;
+    model.sizes.output = model.sizes.output == 0 ? fallback->output : model.sizes.output;
+    return model;
+}
+
 static int read_models(const spisor_value *models, endpoint *item) {
     if (models == NULL || models->kind != SPISOR_VALUE_LIST || models->count == 0) {
         return 1;
@@ -23,7 +53,7 @@ static int read_models(const spisor_value *models, endpoint *item) {
     }
     item->model_count = models->count;
     for (size_t index = 0; index < models->count; index++) {
-        item->models[index] = text_of(&models->items[index]);
+        item->models[index] = read_model(&models->items[index], &item->sizes);
     }
     return 1;
 }
@@ -46,6 +76,7 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->format_name = text_member(value, "format");
     item->format = wire_format_named(item->format_name);
     item->dialect = text_member(value, "dialect");
+    item->sizes = read_sizes(value);
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }
 
@@ -91,7 +122,7 @@ spisor_status endpoint_list_read(const runtime_http *http, spisor_value_tree *se
 
 void endpoint_list_release(endpoint_list *list) {
     for (size_t index = 0; index < list->count; index++) {
-        spisor_memory_release((void *)list->items[index].models);
+        spisor_memory_release(list->items[index].models);
         spisor_memory_release(list->items[index].problem);
     }
     spisor_memory_release(list->items);

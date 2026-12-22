@@ -12,7 +12,7 @@ The `endpoints` setting is a list, read at every request, so a change holds with
   "endpoints": [
     {"id": "groq", "label": "Groq", "baseUrl": "https://api.groq.com/openai/v1", "format": "openai", "models": ["llama-3.1-70b"]},
     {"id": "google", "baseUrl": "https://generativelanguage.googleapis.com/v1beta", "format": "gemini", "models": ["gemini-2.5-pro"]},
-    {"id": "local", "baseUrl": "http://127.0.0.1:11434/v1", "format": "openai", "models": ["qwen3"]}
+    {"id": "local", "baseUrl": "http://127.0.0.1:11434/v1", "format": "openai", "context": 64000, "models": ["qwen3", {"id": "llama3.2:1b", "context": 32768, "output": 4096}]}
   ]
 }
 ```
@@ -24,7 +24,21 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]` and at an address of your own network, see below. No query, no fragment, no password |
 | `format` | `openai`, `gemini` or `anthropic` |
 | `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
-| `models` | the upstream's own model ids, at least one. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
+| `context` | the window, in tokens, of each model that names none of its own; may be left out |
+| `output` | the most tokens an answer may have, for each model that names none of its own; may be left out |
+| `models` | the upstream's own models, at least one, each its id or `{"id": ..., "context": ..., "output": ...}` with sizes of its own. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
+
+**Say each model's window.** A client is told it and shortens a conversation before it is full; nothing asks the server
+for it. For a model without one the catalog names none, and a proxy lists it with its own `routing.defaultContext` and
+`routing.defaultOutput`, 200,000 and 64,000 tokens unless changed, so a smaller model is overfilled. A size is a whole
+number from 1 to 100,000,000; an endpoint with any other is skipped, the problem naming its place, such as
+`models[1].context`. The `endpoints` action lists each model with the sizes that count.
+
+**Ollama gives a model a small window of its own accord**, whatever the model can hold: 4k tokens on a graphics card
+under 24 GiB, 32k up to 48 GiB and 256k from there (`docs.ollama.com/context-length`, read 2026-12-22). It is set on
+Ollama's side, since its `openai` format has no member for it: for every model with `OLLAMA_CONTEXT_LENGTH=64000 ollama
+serve` or the slider in the app's settings, for one with `PARAMETER num_ctx` in a `Modelfile`. `ollama ps` shows it as
+`CONTEXT`. Write that number here: `context` tells the client, it changes nothing at Ollama.
 
 **Each endpoint listed receives its key and every prompt sent to it**, so list only a server you trust with both.
 
@@ -41,7 +55,8 @@ words of `http`'s `clear_note`, which the host shows beside the setting too.
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
 because it decides where the plugin may send requests. An endpoint that breaks a rule is skipped, not the whole list;
-the `endpoints` action and the log say why.
+the `endpoints` action and the log say why. The host checks each member's kind by the
+manifest's `shape`, but not `models`, since no shape can say that an item is a text or a record.
 
 An endpoint's models are offered as `<id>/<model>`, for example `groq/llama-3.1-70b`. The part before the first slash
 picks the endpoint, and the upstream is asked for the rest.

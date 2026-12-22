@@ -50,7 +50,7 @@
     "endpoints": {
       "type": "structured",
       "layer": "portable",
-      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older. Each one listed receives its key and every prompt sent to it",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output}, its window and output limit in tokens, and context and output beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
       "shape": {
         "list": {
           "fields": {
@@ -59,9 +59,10 @@
             "baseUrl": "non-empty-text",
             "format": "non-empty-text",
             "dialect": "text",
-            "models": {"list": "non-empty-text"}
+            "context": "number",
+            "output": "number"
           },
-          "required": ["id", "baseUrl", "format", "models"]
+          "required": ["id", "baseUrl", "format"]
         }
       }
     },

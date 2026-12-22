@@ -525,7 +525,7 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                       "{\"id\": \"open\", \"label\": \"Open\", \"baseUrl\": \"https://open.example/v1\", "
                       "\"format\": \"openai\", \"models\": [\"small\"]}, "
                       "{\"id\": \"new\", \"baseUrl\": \"http://localhost:1/v1\", \"format\": \"gemini\", "
-                      "\"models\": [\"a\", \"b\"]}, "
+                      "\"context\": 32768, \"models\": [\"a\", {\"id\": \"b\", \"context\": 8192, \"output\": 512}]}, "
                       "{\"id\": \"typed\", \"baseUrl\": \"https://me:pass@a.example\", \"format\": \"openai\", "
                       "\"models\": [\"a\"]}, "
                       "{\"baseUrl\": \"https://a.example\"}]}");
@@ -534,7 +534,8 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                     "{\"id\": \"open\", \"hasKey\": true, \"label\": \"Open\", \"baseUrl\": \"https://open.example/v1\", "
                     "\"format\": \"openai\", \"models\": [\"small\"]}, "
                     "{\"id\": \"new\", \"hasKey\": false, \"label\": \"\", \"baseUrl\": \"http://localhost:1/v1\", "
-                    "\"format\": \"gemini\", \"models\": [\"a\", \"b\"]}, "
+                    "\"format\": \"gemini\", \"models\": [{\"id\": \"a\", \"context\": 32768}, "
+                    "{\"id\": \"b\", \"context\": 8192, \"output\": 512}]}, "
                     "{\"id\": \"typed\", \"hasKey\": false, \"problem\": \"base URL may not carry a user name or a "
                     "password: the key is set with the set-key action\"}, "
                     "{\"id\": \"\", \"hasKey\": false, \"problem\": \"endpoint id is required\"}]}");

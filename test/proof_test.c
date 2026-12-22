@@ -49,9 +49,10 @@ static const vendor_route ROUTES[] = {
 /** Every endpoint the proof asks, at the vendor server's port. */
 static void write_endpoints(host_world *world, unsigned short port) {
     static const char *const ENDPOINTS[][4] = {
-        {"open", "v1", "openai", "small"},     {"whole", "whole", "openai", "small"},
-        {"gem", "v1beta", "gemini", "flash"},  {"ant", "v1", "anthropic", "opus"},
-        {"limited", "limited", "openai", "m"}, {"held", "held", "openai", "m"},
+        {"open", "v1", "openai", "\"small\""},
+        {"whole", "whole", "openai", "{\"id\": \"small\", \"context\": 32768, \"output\": 4096}"},
+        {"gem", "v1beta", "gemini", "\"flash\""},  {"ant", "v1", "anthropic", "\"opus\""},
+        {"limited", "limited", "openai", "\"m\""}, {"held", "held", "openai", "\"m\""},
     };
     char settings[SETTINGS_BYTES];
     size_t used = (size_t)snprintf(settings, sizeof settings, "{\"endpoints\": [");
@@ -59,7 +60,7 @@ static void write_endpoints(host_world *world, unsigned short port) {
         const char *const *entry = ENDPOINTS[index];
         used += (size_t)snprintf(settings + used, sizeof settings - used,
                                  "%s{\"id\": \"%s\", \"baseUrl\": \"http://127.0.0.1:%u/%s\", \"format\": \"%s\", "
-                                 "\"models\": [\"%s\"]}",
+                                 "\"models\": [%s]}",
                                  index == 0 ? "" : ", ", entry[0], (unsigned)port, entry[1], entry[2], entry[3]);
     }
     snprintf(settings + used, sizeof settings - used, "]}");
@@ -174,7 +175,7 @@ static void expect_asked(vendor_server *vendor, const char *part, size_t times) 
 static void a_key_is_asked_for_set_and_used(host_world *world, vendor_server *vendor) {
     static const char *const GHOST[] = {"endpoint=ghost", "key=" KEY, NULL};
     expect_run(world, CALLER, "models", NULL, 1,
-               PROVIDER ": open/small whole/small gem/flash ant/opus limited/m held/m");
+               PROVIDER ": open/small whole/small[32768] gem/flash ant/opus limited/m held/m");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
     expect_reply(world, "open/small", 0, "failure 401");
     expect_run(world, PROVIDER, "set-key", GHOST, 0, "no endpoint called ghost");

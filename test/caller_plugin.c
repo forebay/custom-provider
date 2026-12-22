@@ -108,7 +108,11 @@ static weivel_c_status models(void *data, const weivel_standard_value *arguments
     if (provider->models(provider->context, &catalog, &refusal) == SPISOR_OK) {
         snprintf(text, LINE_BYTES, "%s:", catalog.provider.provider);
         for (size_t index = 0; index < catalog.provider.model_count; index++) {
-            snprintf(text + strlen(text), LINE_BYTES - strlen(text), " %s", catalog.provider.models[index].id);
+            const forebay_catalog_model *model = &catalog.provider.models[index];
+            snprintf(text + strlen(text), LINE_BYTES - strlen(text), " %s", model->id);
+            if (model->has_context) {
+                snprintf(text + strlen(text), LINE_BYTES - strlen(text), "[%.0f]", (double)model->context);
+            }
         }
         provider->release_models_answer(provider->context, &catalog);
     } else {

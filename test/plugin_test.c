@@ -7,6 +7,7 @@
 
 #include "answers.h"
 #include "plugin.h"
+#include "spisor/setting_shape.h"
 
 #include <weivel/c/context.h>
 #include <weivel/c/context/operations.h>
@@ -332,8 +333,33 @@ static void unloading_frees_the_ended_activations_alone(void) {
     world_close(&host.world);
 }
 
+/** Whether the shape plugin.json declares for `endpoints` holds an endpoint with `members` beside the required ones. */
+static int is_let_through_by_the_host(const char *members) {
+    char setting[512];
+    char place[128];
+    spisor_shape_fault fault = {place, sizeof place, NULL, NULL};
+    char *text = check_read_text(CUSTOM_PROVIDER_MANIFEST_PATH);
+    cJSON *manifest = cJSON_Parse(text);
+    const cJSON *declared = cJSON_GetObjectItem(cJSON_GetObjectItem(manifest, "settings"), "endpoints");
+    snprintf(setting, sizeof setting,
+             "[{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"openai\", %s}]", members);
+    cJSON *value = cJSON_Parse(setting);
+    int holds = value != NULL && spisor_shape_holds(cJSON_GetObjectItem(declared, "shape"), value, &fault);
+    cJSON_Delete(value);
+    cJSON_Delete(manifest);
+    free(text);
+    return holds;
+}
+
+static void the_host_lets_a_model_through_as_an_id_and_with_its_size(void) {
+    CHECK(is_let_through_by_the_host("\"models\": [\"small\"]"));
+    CHECK(is_let_through_by_the_host("\"context\": 32768, \"models\": [\"small\", {\"id\": \"b\", \"output\": 1}]"));
+    CHECK(!is_let_through_by_the_host("\"context\": \"32768\", \"models\": [\"small\"]"));
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
+    the_host_lets_a_model_through_as_an_id_and_with_its_size();
     serves_through_what_it_provides();
     fails_to_activate_naming_what_the_host_lacks("http", "no http");
     fails_to_activate_naming_what_the_host_lacks("weivel.secrets", "no secrets");

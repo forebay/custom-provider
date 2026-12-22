@@ -25,9 +25,13 @@ static int has_label(const endpoint *item) {
     return item->label != NULL && item->label[0] != '\0';
 }
 
-static int fill_model(const endpoint *item, const char *model, forebay_catalog_model *entry) {
-    entry->id = text_joined(item->id, "/", model, NULL);
-    entry->name = text_joined(has_label(item) ? item->label : item->id, " / ", model, NULL);
+static int fill_model(const endpoint *item, const endpoint_model *model, forebay_catalog_model *entry) {
+    entry->id = text_joined(item->id, "/", model->id, NULL);
+    entry->name = text_joined(has_label(item) ? item->label : item->id, " / ", model->id, NULL);
+    entry->has_context = model->sizes.context != 0;
+    entry->context = model->sizes.context;
+    entry->has_output = model->sizes.output != 0;
+    entry->output = model->sizes.output;
     return entry->id != NULL && entry->name != NULL;
 }
 
@@ -36,7 +40,7 @@ static int fill_models(const endpoint_list *endpoints, forebay_catalog_model *mo
     for (size_t index = 0; index < endpoints->count; index++) {
         const endpoint *item = &endpoints->items[index];
         for (size_t model = 0; item->problem == NULL && model < item->model_count; model++) {
-            if (!fill_model(item, item->models[model], &models[filled++])) {
+            if (!fill_model(item, &item->models[model], &models[filled++])) {
                 return 0;
             }
         }
