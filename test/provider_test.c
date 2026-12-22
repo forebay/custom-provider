@@ -52,6 +52,33 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     world_close(&world);
 }
 
+/** A number out of its range costs that number alone: the default stands in, and the log says so. */
+static void takes_the_default_for_a_bad_number(const char *settings, const char *part) {
+    provider_world world;
+    world_open(&world);
+    world_set(&world, settings);
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
+    CHECK(answer.provider.model_count == 3);
+    world.definition->release_models_answer(world.definition->context, &answer);
+    if (strstr(world.log, part) == NULL) {
+        check_fail(settings, "logged %s", world.log);
+    }
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    CHECK(world.http.idle_milliseconds == 600000 && world.http.deadline_milliseconds == 3600000);
+    world_close(&world);
+}
+
+static void a_request_ends_after_request_seconds(void) {
+    provider_world world;
+    world_open(&world);
+    world_set(&world, "{\"request_seconds\": 90, \"idle_seconds\": 86400}");
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    CHECK(world.http.deadline_milliseconds == 90000 && world.http.idle_milliseconds == 86400000);
+    CHECK(world.log[0] == '\0');
+    world_close(&world);
+}
+
 static void names_a_setting_it_cannot_read(const char *settings, const char *part) {
     provider_world world;
     world_open(&world);
@@ -373,8 +400,12 @@ int main(void) {
     has_every_operation_of_the_contract();
     offers_the_usable_endpoints_models_and_logs_the_skipped_one();
     names_a_setting_it_cannot_read("{\"endpoints\": {}}", "the endpoints setting");
-    names_a_setting_it_cannot_read("{\"idle_seconds\": 0}", "the idle_seconds setting");
-    names_a_setting_it_cannot_read("{\"body_limit_bytes\": \"9\"}", "the body_limit_bytes setting");
+    takes_the_default_for_a_bad_number("{\"idle_seconds\": 0}", "warn the idle_seconds setting of custom-provider must "
+                                                                 "be a number from 1 to 86400, so its default 600 "
+                                                                 "stands in");
+    takes_the_default_for_a_bad_number("{\"body_limit_bytes\": \"9\"}", "from 1 to 1073741824, so its default 33554432 ");
+    takes_the_default_for_a_bad_number("{\"request_seconds\": 86401}", "from 1 to 86400, so its default 3600 ");
+    a_request_ends_after_request_seconds();
     answers_a_whole_reply_in_each_format();
     answers_what_it_cannot_serve();
     a_429_is_handed_on_and_cools_the_endpoint_until_its_reset();

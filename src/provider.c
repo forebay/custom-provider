@@ -15,6 +15,12 @@
 #define MODELS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_models_answer, storage)
 #define CANCEL_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_cancel_argument, token)
 
+static void log_problems(const custom_provider *provider, const provider_settings *settings) {
+    for (size_t index = 0; index < settings->problem_count; index++) {
+        provider->hooks.log(provider->hooks.log_data, PROVIDER_LOG_WARNING, settings->problems[index]);
+    }
+}
+
 static void log_skipped(const custom_provider *provider, const endpoint_list *endpoints) {
     for (size_t index = 0; index < endpoints->count; index++) {
         const endpoint *item = &endpoints->items[index];
@@ -47,6 +53,7 @@ static spisor_status read_models(const custom_provider *provider, forebay_provid
     provider_settings settings;
     spisor_status status = removed_keys_delete(&provider->hooks, &settings, refusal);
     if (status == SPISOR_OK) {
+        log_problems(provider, &settings);
         log_skipped(provider, &settings.endpoints);
         status = catalog_fill(&settings.endpoints, answer);
     }

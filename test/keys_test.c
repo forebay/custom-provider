@@ -251,6 +251,19 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
     world_close(&world);
 }
 
+static void lists_the_numbers_a_default_stands_in_for(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    world_set(&world, "{\"endpoints\": [], \"idle_seconds\": -1}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    "{\"endpoints\": [], \"problems\": [\"the idle_seconds setting of custom-provider must be a number "
+                    "from 1 to 86400, so its default 600 stands in\"]}");
+    world_close(&world);
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
     a_key_is_set_used_and_removed();
@@ -261,5 +274,6 @@ int main(void) {
     a_fresh_key_starts_without_the_old_one_s_cooldown();
     refuses_a_key_it_cannot_use_without_naming_it();
     lists_each_endpoint_its_key_and_why_one_is_skipped();
+    lists_the_numbers_a_default_stands_in_for();
     return check_summary("keys_test");
 }

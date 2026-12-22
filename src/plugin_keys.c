@@ -226,6 +226,22 @@ static spisor_status add_endpoint(const provider_hooks *hooks, const endpoint *i
     return status == SPISOR_OK && !add_facts(item, shown) ? SPISOR_OUT_OF_MEMORY : status;
 }
 
+/** Adds `problems`, what is wrong with the numbers a default stands in for, when there is any. */
+static spisor_status add_problems(const provider_settings *settings, cJSON *answer) {
+    cJSON *problems = settings->problem_count == 0 ? NULL : cJSON_AddArrayToObject(answer, "problems");
+    if (settings->problem_count > 0 && problems == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    for (size_t index = 0; index < settings->problem_count; index++) {
+        cJSON *problem = cJSON_CreateString(settings->problems[index]);
+        if (!cJSON_AddItemToArray(problems, problem)) {
+            cJSON_Delete(problem);
+            return SPISOR_OUT_OF_MEMORY;
+        }
+    }
+    return SPISOR_OK;
+}
+
 static spisor_status list_endpoints(const provider_hooks *hooks, const weivel_standard_value *arguments,
                                     cJSON *answer, spisor_refusal *refusal) {
     (void)arguments;
@@ -237,6 +253,9 @@ static spisor_status list_endpoints(const provider_hooks *hooks, const weivel_st
     }
     for (size_t index = 0; status == SPISOR_OK && index < settings.endpoints.count; index++) {
         status = add_endpoint(hooks, &settings.endpoints.items[index], shown, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = add_problems(&settings, answer);
     }
     provider_settings_release(&settings);
     return status;

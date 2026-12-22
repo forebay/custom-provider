@@ -43,6 +43,7 @@ static spisor_status send_encoded(serving *request) {
         return SPISOR_OUT_OF_MEMORY;
     }
     const upstream_sending sending = {&request->body, request->settings.idle_milliseconds,
+                                      request->settings.request_milliseconds,
                                       request->resolution.endpoint->id, token_of(request->argument)};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     request->call.http = request->provider->hooks.http;
@@ -129,7 +130,7 @@ static spisor_status claim_and_send(serving *request) {
 static spisor_status answer_without_key(serving *request) {
     own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
     return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
-                                         " has no usable API key for the origin of its base URL: set one with the set-key action");
+                                         " has no usable API key for its base URL: set one with the set-key action");
 }
 
 static spisor_status serve_endpoint(serving *request) {
