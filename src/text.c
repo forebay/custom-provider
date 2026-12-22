@@ -70,6 +70,14 @@ int text_equals_ignoring_case(const char *first, const char *second) {
     return *first == *second;
 }
 
+int text_starts_with(const char *text, const char *start) {
+    while (*start != '\0' && lower_case(*text) == *start) {
+        text++;
+        start++;
+    }
+    return *start == '\0';
+}
+
 void text_make_utf8(char *text) {
     if (naula_json_is_valid_utf8((const unsigned char *)text, strlen(text))) {
         return;

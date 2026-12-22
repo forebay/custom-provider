@@ -23,6 +23,7 @@ target_link_libraries(vectors_test PRIVATE spisor_vector_reader)
 target_compile_definitions(vectors_test PRIVATE VECTOR_LIST="${CMAKE_CURRENT_BINARY_DIR}/vectors.txt" VECTOR_COUNT=40)
 
 custom_provider_test(provider_test spisor_allocator)
+custom_provider_test(answer_test spisor_allocator)
 custom_provider_test(cooldown_test spisor_allocator)
 custom_provider_test(stream_test spisor_allocator)
 custom_provider_test(keys_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
