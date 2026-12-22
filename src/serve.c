@@ -77,16 +77,23 @@ static spisor_status encode_and_send(serving *request) {
     return status;
 }
 
-/**
- * Answers without sending while the endpoint's key cools, with the time it frees.
- *
- * @implNote A rate limit whatever the key cools for, since routing falls back to a proxy's next provider on a 429
- * alone: a 503 would end the request, though another provider could serve it.
- */
-static spisor_status answer_cooling(serving *request, const endpoint_claim *claim) {
+/** Answers a limited key without sending, with the time it frees, on which routing moves to the next provider. */
+static spisor_status answer_limited(serving *request, const endpoint_claim *claim) {
     failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
     own_failure cooling = {RATE_LIMITED_STATUS, FOREBAY_REPLY_RATE_LIMITED, NULL, retry};
     return serving_answer_about_endpoint(request, cooling, "custom-provider: endpoint ", " is cooling down");
+}
+
+/** Answers a refused key with the status its endpoint did, so one wrong key has one outcome whenever it is asked. */
+static spisor_status answer_refused_key(serving *request, const endpoint_claim *claim) {
+    failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
+    own_failure refused = {claim->refused_status, FOREBAY_REPLY_API_ERROR, NULL, retry};
+    return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ",
+                                         " just refused the key: set another with the set-key action");
+}
+
+static spisor_status answer_cooling(serving *request, const endpoint_claim *claim) {
+    return claim->refused_status != 0 ? answer_refused_key(request, claim) : answer_limited(request, claim);
 }
 
 /** The key is turned off in the endpoint's accounts store, which nothing but a change to it ends. */

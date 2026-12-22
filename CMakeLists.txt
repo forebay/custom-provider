@@ -34,6 +34,7 @@ add_library(custom_provider_objects OBJECT
     src/endpoint_list.c
     src/endpoint_rules.c
     src/failure.c
+    src/named_wait.c
     src/pause.c
     src/provider.c
     src/provider_settings.c
@@ -46,6 +47,7 @@ add_library(custom_provider_objects OBJECT
     src/upstream_answer.c
     src/upstream_call.c
     src/upstream_request.c
+    src/vendor_time.c
     src/wire_format.c)
 target_include_directories(custom_provider_objects PUBLIC src ${forebay_library_SOURCE_DIR}/include)
 target_link_libraries(custom_provider_objects PUBLIC spisor_library naula Threads::Threads)

@@ -25,6 +25,7 @@
 #define FAKE_TEXT_BYTES 4096
 #define FAKE_MOST_HEADERS 4
 #define FAKE_CANCELS 64
+#define FAKE_ASKED_HEADERS 64
 
 struct runtime_http_cancel {
     int used;
@@ -45,6 +46,9 @@ typedef struct fake_script {
     /** 1 for an `open`, or a `read` past the last chunk, that waits until its cancel is cancelled. */
     int hold_open;
     int hold_read;
+    /** Called once while the next open is answered, NULL for nothing, so a test can have more happen meanwhile. */
+    void (*meanwhile)(void *data);
+    void *meanwhile_data;
 } fake_script;
 
 typedef struct fake_http {
@@ -54,7 +58,7 @@ typedef struct fake_http {
     size_t next_chunk;
     struct runtime_http_cancel cancels[FAKE_CANCELS];
     struct runtime_http_cancel *serving;
-    runtime_http_header headers[16];
+    runtime_http_header headers[FAKE_ASKED_HEADERS];
     int opened;
     int waiting;
     int live_responses;
@@ -66,6 +70,7 @@ typedef struct fake_http {
     char body[FAKE_TEXT_BYTES];
     char route_key[256];
     uint32_t idle_milliseconds;
+    uint32_t deadline_milliseconds;
 } fake_http;
 
 static inline int fake_is_cancelled(fake_http *http, const struct runtime_http_cancel *cancel) {
@@ -105,6 +110,7 @@ static inline void fake_record(fake_http *http, const runtime_http_request *requ
     snprintf(http->body, sizeof http->body, "%.*s", (int)request->body_length, (const char *)request->body);
     snprintf(http->route_key, sizeof http->route_key, "%s", request->route_key == NULL ? "" : request->route_key);
     http->idle_milliseconds = request->idle_milliseconds;
+    http->deadline_milliseconds = request->deadline_milliseconds;
 }
 
 static inline const char *fake_header_value(const fake_script *script, const char *name) {
@@ -116,11 +122,23 @@ static inline const char *fake_header_value(const fake_script *script, const cha
     return NULL;
 }
 
+/** Runs the script's `meanwhile`, the script put back as it was after it. */
+static inline void fake_have_more_happen(fake_http *http) {
+    fake_script script = http->script;
+    if (script.meanwhile != NULL) {
+        http->script.meanwhile = NULL;
+        script.meanwhile(script.meanwhile_data);
+        script.meanwhile = NULL;
+        http->script = script;
+    }
+}
+
 static inline spisor_status fake_open(void *context, const runtime_http_request *request,
                                       runtime_http_response *response, spisor_refusal *refusal) {
     fake_http *http = context;
     fake_record(http, request);
     http->opened++;
+    fake_have_more_happen(http);
     if (http->script.refuse_open != NULL) {
         return spisor_refuse(refusal, http->script.refuse_open, "a fix the provider keeps to itself");
     }

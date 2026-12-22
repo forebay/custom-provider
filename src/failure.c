@@ -6,6 +6,7 @@
 
 #include "cJSON.h"
 #include "forebay/reply.h"
+#include "named_wait.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -22,9 +23,9 @@ typedef struct failure_block {
     char *body;
 } failure_block;
 
-/** The answer's headers read by name: what a reset is read from and what a failure hands on. */
+/** The answer's headers a failure hands on beside those a wait is read from. */
 static const char *const RESPONSE_HEADERS[] = {
-    "content-type",
+    CONTENT_TYPE_HEADER,
     "retry-after",
     "anthropic-ratelimit-unified-status",
     "anthropic-ratelimit-unified-reset",
@@ -34,9 +35,18 @@ static const char *const RESPONSE_HEADERS[] = {
     "x-request-id",
 };
 
-const char *const *failure_header_names(size_t *count) {
-    *count = sizeof RESPONSE_HEADERS / sizeof RESPONSE_HEADERS[0];
-    return RESPONSE_HEADERS;
+#define RESPONSE_HEADER_COUNT (sizeof RESPONSE_HEADERS / sizeof RESPONSE_HEADERS[0])
+
+const char **failure_header_names(size_t *count) {
+    size_t wait_count = 0;
+    const char *const *wait_names = named_wait_header_names(&wait_count);
+    *count = RESPONSE_HEADER_COUNT + wait_count;
+    const char **names = spisor_memory_allocate_zeroed(*count, sizeof *names);
+    if (names != NULL) {
+        memcpy(names, RESPONSE_HEADERS, sizeof RESPONSE_HEADERS);
+        memcpy(names + RESPONSE_HEADER_COUNT, wait_names, wait_count * sizeof *names);
+    }
+    return names;
 }
 
 static uint32_t outcome_of(int64_t status) {
@@ -46,22 +56,14 @@ static uint32_t outcome_of(int64_t status) {
     return status == UNAUTHORIZED_STATUS || status == FORBIDDEN_STATUS ? FOREBAY_ACCOUNTS_ERROR : 0;
 }
 
-/** @implNote No refusal is asked for: every header has a name and a value and `now` is a clock's, so none can come. */
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
                               double now, endpoint_report *verdict) {
-    const forebay_anthropic_definition *anthropic = formats->anthropic;
-    forebay_anthropic_reset_argument argument = SPISOR_INIT(forebay_anthropic_reset_argument);
-    forebay_anthropic_reset_answer answer = SPISOR_INIT(forebay_anthropic_reset_answer);
-    argument.headers = failure->headers;
-    argument.header_count = failure->header_count;
-    argument.now = now;
-    spisor_status status = anthropic->reset_time(anthropic->context, &argument, &answer, NULL);
+    const wait_source source = {failure->status, failure->headers, failure->header_count, failure->body};
     memset(verdict, 0, sizeof *verdict);
     verdict->outcome = outcome_of(failure->status);
     verdict->now = now;
-    verdict->has_reset_at = answer.has_reset_at == 1;
-    verdict->reset_at = answer.reset_at;
-    return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
+    verdict->status = failure->status;
+    return named_wait_read(formats, &source, now, &verdict->has_reset_at, &verdict->reset_at);
 }
 
 /** A failure with room for `most_headers` headers, at least one; NULL out of memory. */

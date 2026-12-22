@@ -5,6 +5,8 @@
 
 #include "world.h"
 
+#include "forebay/routing.h"
+
 static inline const char *text_member(const cJSON *json, const char *key) {
     return cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json, key));
 }
@@ -53,6 +55,33 @@ static inline void expect_wait(const forebay_provider_handle_answer *answer, dou
                    failure != NULL && failure->has_retry_after ? "" : "none, ",
                    failure == NULL ? 0 : failure->retry_after_milliseconds);
     }
+}
+
+/** Whether routing, which falls back to a proxy's next provider on a rate limit alone, reads the failure as one. */
+static inline int routing_falls_back_on(const forebay_ir_failure *failure) {
+    const forebay_routing_definition *routing = forebay_routing_definition_of();
+    forebay_outcome_argument argument = SPISOR_INIT(forebay_outcome_argument);
+    forebay_outcome_answer answer = SPISOR_INIT(forebay_outcome_answer);
+    argument.status = failure->status;
+    argument.headers = failure->headers;
+    argument.header_count = failure->header_count;
+    argument.now = world_clock;
+    argument.has_retry_after = failure->has_retry_after;
+    argument.retry_after_milliseconds = failure->retry_after_milliseconds;
+    CHECK(routing->outcome(routing->context, &argument, &answer, NULL) == SPISOR_OK);
+    return answer.rate_limited == 1;
+}
+
+/** Expects the next request for `model` to be answered 429 without being sent, its key freeing in `wait`. */
+static inline void expect_cooling(provider_world *world, const char *model, double wait) {
+    forebay_provider_handle_answer answer;
+    int opened = world->http.opened;
+    CHECK(world_handle(world, model, 0, 1, &answer) == SPISOR_OK);
+    expect_own_failure(&answer, 429, "FOREBAY_REPLY_RATE_LIMITED", "is cooling down");
+    expect_wait(&answer, wait);
+    CHECK(world->http.opened == opened);
+    CHECK(answer.failure != NULL && routing_falls_back_on(answer.failure));
+    world_release(world, &answer);
 }
 
 /** Expects `model` to be served whole when the upstream answers 200 and `body`. */
