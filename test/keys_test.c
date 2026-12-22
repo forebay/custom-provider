@@ -504,7 +504,7 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     expect_failed(called(&keys, "set", "open", "typed key", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "typed\r\nx: 1", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "", &answer), &answer, "the key is empty");
-    expect_failed(called(&keys, "set", "open", NULL, &answer), &answer, "needs an endpoint and a key");
+    expect_failed(called(&keys, "set", "open", NULL, &answer), &answer, "or write it to the command's standard input");
     expect_failed(called(&keys, "remove", "../open", NULL, &answer), &answer, "needs an endpoint's id");
     expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs an endpoint's id");
     world.refuse_secrets = "the secrets file is locked";
