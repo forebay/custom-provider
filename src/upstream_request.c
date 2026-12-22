@@ -68,27 +68,36 @@ static int is_header_value(const char *value) {
     return at != value && *at == '\0';
 }
 
-/** The betas the client asked for, which its body's members may need; NULL when it named none a header can carry. */
-static const char *beta_of(const upstream_target *target) {
-    const char *beta = NULL;
-    for (size_t index = 0; index < target->client_header_count; index++) {
-        const forebay_pair *header = &target->client_headers[index];
-        if (header->name != NULL && header->value != NULL && text_equals_ignoring_case(header->name, ANTHROPIC_BETA)) {
-            beta = is_header_value(header->value) ? header->value : NULL;
-        }
-    }
-    return beta;
+static int names_betas(const forebay_pair *header) {
+    return header->name != NULL && header->value != NULL && text_equals_ignoring_case(header->name, ANTHROPIC_BETA) &&
+           is_header_value(header->value);
 }
 
+/** Adds the betas of one more of the client's headers to the line; 0 out of memory, the line then as it was. */
+static int add_betas(upstream_request *request, const char *betas) {
+    char *line = request->beta_line == NULL ? text_joined(ANTHROPIC_BETA ": ", betas, NULL)
+                                            : text_joined(request->beta_line, ",", betas, NULL);
+    if (line == NULL) {
+        return 0;
+    }
+    spisor_memory_release(request->beta_line);
+    request->beta_line = line;
+    return 1;
+}
+
+/** Adds the version, and every beta the client named that a header can carry, which its body's members may need. */
 static int add_anthropic_headers(const upstream_target *target, upstream_request *request) {
     request->header_lines[request->header_line_count++] = ANTHROPIC_VERSION_LINE;
-    const char *beta = beta_of(target);
-    if (beta == NULL) {
-        return 1;
+    for (size_t index = 0; index < target->client_header_count; index++) {
+        const forebay_pair *header = &target->client_headers[index];
+        if (names_betas(header) && !add_betas(request, header->value)) {
+            return 0;
+        }
     }
-    request->beta_line = text_joined(ANTHROPIC_BETA ": ", beta, NULL);
-    request->header_lines[request->header_line_count++] = request->beta_line;
-    return request->beta_line != NULL;
+    if (request->beta_line != NULL) {
+        request->header_lines[request->header_line_count++] = request->beta_line;
+    }
+    return 1;
 }
 
 int upstream_request_build(const upstream_target *target, upstream_request *request) {
