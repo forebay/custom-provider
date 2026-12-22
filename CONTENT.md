@@ -58,20 +58,20 @@ A key is kept in the host's secrets as `endpoint.<id>.key` and never in a settin
 it is not sent and the endpoint answers 401 until `set-key` is run again, while another path of the same origin keeps
 it.
 
-**Only `remove-key` deletes a key.** One whose endpoint left the setting stays, listed by `endpoints`, since applications
-have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints; until it is
-removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` holds the ids that were given a key,
-since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on Windows the two
-name one secret.
+**Only `remove-key` deletes a key.** One whose endpoint left the setting stays, listed by `endpoints`, since
+applications have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints;
+until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` holds the ids that were
+given a key, since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on
+Windows the two name one secret.
 
 A key given as `--input key=...` is visible in the process list while the action runs, and the shell's history keeps it.
 A server that checks no key still needs one set, any text.
 
-**What an endpoint repeats of its key in a failure** is overwritten with `*`: in the failure's headers and body, and in a
-stream's error event, whose members beside type and message are left out when the key is in one of the event's texts. It
-is found as it is or with characters written as JSON escapes (`\/`, `\"`, `\u0061`), at any depth of JSON inside JSON,
-and at the end of a text that was cut, its first part from 4 characters on. A key under 8 characters is found only where
-no letter or digit stands beside it, since it may be a word like `ollama`.
+**What an endpoint repeats of its key in a failure** is overwritten with `*`: in the failure's headers and body, and in
+a stream's error event, whose members beside type and message are left out when the key is in one of the event's texts.
+It is found as it is or with characters written as JSON escapes (`\/`, `\"`, `\u0061`), at any depth of JSON inside
+JSON, and at the end of a text that was cut, its first part from 4 characters on. A key under 8 characters is found only
+where no letter or digit stands beside it, since it may be a word like `ollama`.
 
 **A good answer is never changed**, whole or streamed: what the model wrote may be the user's own file, and the key of a
 local server is often a word such as `not-needed`. So a model that repeats the key repeats it to the client.
@@ -98,10 +98,10 @@ id is the request's route key, so a route plugin such as `proxy-pool` can keep o
 
 The bodies are forebay-library's `openai`, `gemini` and `anthropic` services', whose `CONTENT.md` says what each writes.
 An `openai` endpoint is asked with `max_completion_tokens` and `stream_options`, as OpenAI's current models need:
-OpenAI, Groq, Ollama, llama.cpp and vLLM read both. A server that documents only the older members may refuse them
-(Mistral's API description has neither), or ignore the maximum (DeepSeek and LM Studio document `max_tokens`): with
-`"dialect": "older"` the maximum goes out as `max_tokens` and no usage is asked for, so a stream reports its tokens only
-if the server does so unasked.
+OpenAI, Groq, Ollama, llama.cpp and vLLM read both. A server that documents only the older members may refuse them (the
+request in Mistral's `docs.mistral.ai/openapi.yaml` has neither and allows no further member), or ignore the maximum
+(DeepSeek and LM Studio document `max_tokens`): with `"dialect": "older"` the maximum goes out as `max_tokens` and no
+usage is asked for, so a stream reports its tokens only if the server does so unasked.
 
 ## What it answers
 
@@ -118,20 +118,20 @@ if the server does so unasked.
 | a setting, the secrets or the accounts cannot be read, the host's `http` refuses, the connection breaks, a cancel | THROWN, saying why |
 | otherwise | STREAM when the request asks for one, else RESPONSE |
 
-**An answer to a request for a stream is known by its first character**, not by its content type, since some servers send
-events as `application/json`: `{`, `[`, `<` or nothing at all is a whole body, anything else a stream. So `handle`
+**An answer to a request for a stream is known by its first character**, not by its content type, since some servers
+send events as `application/json`: `{`, `[`, `<` or nothing at all is a whole body, anything else a stream. So `handle`
 answers once that character came, and a page or an error in place of the stream is still a FAILURE with a status. A
 whole answer, as a server sends that ignores `stream`, is handed on as the events a stream of it would have been: both
 proxies write a RESPONSE as plain JSON, which a client waiting for a stream cannot read. The events leave out what the
 format keeps beside the message, such as `system_fingerprint`.
 
-A stream that is cut ends in an error event of its format's decoder, never as a complete answer. The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>",
-"message": "..."}`.
+A stream that is cut ends in an error event of its format's decoder, never as a complete answer. The provider's own
+failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>", "message": "..."}`.
 
 ### How long a key cools
 
-A 429 cools the endpoint's key until the time it names, or for 7.5 seconds when it names none; a 401 or a 403 for under a
-second. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
+A 429 cools the endpoint's key until the time it names, or for 7.5 seconds when it names none; a 401 or a 403 for under
+a second. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
 raised long before the time it names, so the endpoint is asked once a day, and a request before that is told the wait
 until then. Read, whatever the endpoint's format, the first of these that lies ahead:
 
@@ -140,22 +140,24 @@ until then. Read, whatever the endpoint's format, the first of these that lies a
 2. Anthropic's monthly spend cap, `error_code` `enforced_spend_limit_reached`, which its documentation ends at 00:00 UTC
    on the first day of the next month;
 3. the latest reset among OpenAI's `x-ratelimit-reset-*` and Anthropic's `anthropic-ratelimit-*-reset` whose limit has
-   nothing left, or the soonest of all of them when each still has some;
+   nothing left or does not say what is, or the soonest of all of them when each still has some;
 4. OpenRouter's `x-ratelimit-reset`, a time in milliseconds;
 5. Google's `RetryInfo` in the body.
 
-`set-key` forgets the cooldown, so it also ends one early. A wait told only in a sentence is not read, such as the 400 at a spend limit an organization set itself.
+`set-key` forgets the cooldown, so it also ends one early. A wait told only in a sentence is not read, such as the 400
+at a spend limit an organization set itself.
 
 A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
 again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,
-since nothing recorded it. A request that was sent with a key replaced since cools nothing. A success does not end a cooldown: it can only have been asked for before the limit. Routing
-moves to a proxy's next provider on a 429 alone, so a refused key ends the request whenever it is asked.
+since nothing recorded it. A request that was sent with a key replaced since cools nothing. A success does not end a
+cooldown: it can only have been asked for before the limit. Routing moves to a proxy's next provider on a 429 alone, so
+a refused key ends the request whenever it is asked.
 
 ### Cancelling
 
-A cancel, from any thread, ends the call its token names: a request that waits, an answer being read, and a stream handed
-back until its release, also one that gets nothing but pings. A `next` that waits then answers at once that the request
-was cancelled. A cancel for a token no call has, or no longer has, does nothing.
+A cancel, from any thread, ends the call its token names: a request that waits, an answer being read, and a stream
+handed back until its release, also one that gets nothing but pings. A `next` that waits then answers at once that the
+request was cancelled. A cancel for a token no call has, or no longer has, does nothing.
 
 Deactivating the plugin cancels every call and stream, answers later calls at once as stopped, and returns once the
 calls inside it have. What it had handed back stays valid until its holder releases it.
