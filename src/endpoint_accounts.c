@@ -3,9 +3,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "relay.h"
 #include "spisor/allocation.h"
-#include "spisor/file.h"
 #include "text.h"
 
 #define KEY_ACCOUNT "key"
@@ -27,19 +25,11 @@ static const key_refusal KEY_REFUSALS[] = {{401, "key refused with 401"}, {403, 
 /** The endpoint's store, its folder made, freed by the caller. */
 static spisor_status store_of(const endpoint_accounts *accounts, const char *id, char **store,
                               spisor_refusal *refusal) {
-    spisor_status made = spisor_make_directories(accounts->folder);
-    if (made != SPISOR_OK) {
-        return made == SPISOR_OUT_OF_MEMORY
-                   ? made
-                   : spisor_refuse(refusal, "the plugin's folder for its accounts cannot be made", NULL);
-    }
-    *store = text_joined(accounts->folder, "/endpoint.", id, ".json", NULL);
-    return *store == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
-}
-
-static spisor_status relayed(const endpoint_accounts *accounts, spisor_status status, spisor_refusal *given,
-                             spisor_refusal *refusal) {
-    return relay_refusal(status, given, accounts->service->release_refusal, accounts->service->context, refusal);
+    char *name = text_joined("endpoint.", id, ".json", NULL);
+    spisor_status status =
+        name == NULL ? SPISOR_OUT_OF_MEMORY : account_store_path(accounts, name, store, refusal);
+    spisor_memory_release(name);
+    return status;
 }
 
 static spisor_entry time_entry(const char *key, double time) {
@@ -60,13 +50,7 @@ static spisor_status write_account(const endpoint_accounts *accounts, const char
     if (cooling_until != NULL) {
         members[account.count++] = time_entry(COOLING_MEMBER, *cooling_until);
     }
-    forebay_accounts_upsert_argument argument = SPISOR_INIT(forebay_accounts_upsert_argument);
-    forebay_accounts_upsert_answer answer = SPISOR_INIT(forebay_accounts_upsert_answer);
-    spisor_refusal given = SPISOR_INIT(spisor_refusal);
-    argument.store = store;
-    argument.account = &account;
-    spisor_status status = accounts->service->upsert(accounts->service->context, &argument, &answer, &given);
-    return relayed(accounts, status, &given, refusal);
+    return account_store_write(accounts, store, &account, refusal);
 }
 
 /** Acquires the store's account into the claim, `*known` 0 when the store holds none that will ever free. */
@@ -84,7 +68,7 @@ static spisor_status acquire(const endpoint_accounts *accounts, const char *stor
     claim->available_at = answer.available_at;
     *known = claim->available || claim->knows_available_at;
     accounts->service->release_acquire_answer(accounts->service->context, &answer);
-    return relayed(accounts, status, &given, refusal);
+    return account_store_relayed(accounts, status, &given, refusal);
 }
 
 static spisor_status acquire_or_add(const endpoint_accounts *accounts, const char *store, double now,
@@ -132,7 +116,7 @@ static spisor_status read_cooldown(const endpoint_accounts *accounts, const char
         *refused_status = refused_status_of(&answer.accounts[0]);
     }
     accounts->service->release_list_answer(accounts->service->context, &answer);
-    return relayed(accounts, status, &given, refusal);
+    return account_store_relayed(accounts, status, &given, refusal);
 }
 
 /**
@@ -198,7 +182,7 @@ static spisor_status report_cooldown(const endpoint_accounts *accounts, const ch
     argument.max_milliseconds = argument.base_milliseconds;
     spisor_status status = accounts->service->report(accounts->service->context, &argument, &answer, &given);
     *cooled = answer.changed == 1;
-    return relayed(accounts, status, &given, refusal);
+    return account_store_relayed(accounts, status, &given, refusal);
 }
 
 /** Records the cooldown and that the key was seen as it began, which a clock set back later is measured against. */
@@ -223,21 +207,11 @@ spisor_status endpoint_accounts_report(const endpoint_accounts *accounts, const 
     return status;
 }
 
-static spisor_status remove_in(const endpoint_accounts *accounts, const char *store, spisor_refusal *refusal) {
-    forebay_accounts_remove_argument argument = SPISOR_INIT(forebay_accounts_remove_argument);
-    forebay_accounts_remove_answer answer = SPISOR_INIT(forebay_accounts_remove_answer);
-    spisor_refusal given = SPISOR_INIT(spisor_refusal);
-    argument.store = store;
-    argument.id = KEY_ACCOUNT;
-    spisor_status status = accounts->service->remove(accounts->service->context, &argument, &answer, &given);
-    return relayed(accounts, status, &given, refusal);
-}
-
 spisor_status endpoint_accounts_forget(const endpoint_accounts *accounts, const char *id, spisor_refusal *refusal) {
     char *store = NULL;
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = remove_in(accounts, store, refusal);
+        status = account_store_remove(accounts, store, KEY_ACCOUNT, refusal);
     }
     spisor_memory_release(store);
     return status;

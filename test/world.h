@@ -20,6 +20,7 @@
 #define WORLD_LOG_BYTES 4096
 #define WORLD_KEY "secret-key-123456"
 #define WORLD_SECRETS 4
+#define WORLD_SECRET_BYTES 512
 
 /** Two endpoints of each format's own and one that is skipped. */
 #define WORLD_ENDPOINTS                                                                                             \
@@ -38,7 +39,7 @@ static inline double world_now(void) {
 
 typedef struct world_secret {
     char name[128];
-    char value[128];
+    char value[WORLD_SECRET_BYTES];
 } world_secret;
 
 typedef struct provider_world {
@@ -182,10 +183,21 @@ static inline void world_set(provider_world *world, const char *overrides) {
     cJSON_Delete(laid);
 }
 
+/** Stores the key as the set-key action does, after the origin of the endpoint's base url. */
 static inline void world_give_key(provider_world *world, const char *id, const char *key) {
     char name[128];
+    char value[WORLD_SECRET_BYTES] = "";
+    const cJSON *item;
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(world->settings, "endpoints")) {
+        if (strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "id")), id) == 0) {
+            const char *url = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "baseUrl"));
+            const char *host = strstr(url, "://") + 3;
+            snprintf(value, sizeof value, "%.*s %s", (int)(host - url + (int)strcspn(host, "/")), url, key);
+        }
+    }
+    CHECK(value[0] != '\0');
     snprintf(name, sizeof name, "endpoint.%s.key", id);
-    CHECK(world_set_secret(world, name, (const uint8_t *)key, strlen(key), NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_set_secret(world, name, (const uint8_t *)value, strlen(value), NULL) == WEIVEL_STATUS_OK);
 }
 
 static inline void world_describe_secrets(provider_world *world) {

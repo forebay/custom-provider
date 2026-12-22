@@ -27,12 +27,14 @@ endforeach()
 find_package(Threads REQUIRED)
 
 add_library(custom_provider_objects OBJECT
+    src/account_store.c
     src/answer_shape.c
     src/catalog.c
     src/clock.c
     src/endpoint_accounts.c
     src/endpoint_keys.c
     src/endpoint_list.c
+    src/endpoint_origin.c
     src/endpoint_rules.c
     src/failure.c
     src/named_wait.c
@@ -40,6 +42,7 @@ add_library(custom_provider_objects OBJECT
     src/provider.c
     src/provider_settings.c
     src/relay.c
+    src/removed_keys.c
     src/reply_stream.c
     src/secret_text.c
     src/serve.c

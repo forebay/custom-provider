@@ -1,18 +1,15 @@
 #ifndef CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 #define CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 
-#include "forebay/accounts.h"
+#include "account_store.h"
 
 /**
- * forebay-library's accounts service and the folder holding one store per endpoint, `endpoint.<id>.json`, whose one
- * account stands for the endpoint's key and carries its cooldown, never the key itself.
+ * @file
+ * One store per endpoint, `endpoint.<id>.json`, whose one account stands for the endpoint's key and carries its
+ * cooldown, never the key itself.
  *
  * @implNote The file's prefix keeps an endpoint called `con` or `nul` from naming a Windows device.
  */
-typedef struct endpoint_accounts {
-    const forebay_accounts_definition *service;
-    const char *folder;
-} endpoint_accounts;
 
 /**
  * Whether an endpoint's key may be used now, and when not, when it frees, unknown for one that is disabled, and the
