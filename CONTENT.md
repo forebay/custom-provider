@@ -23,6 +23,7 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `label` | what a surface shows, the id when left out |
 | `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]`. No query, no fragment, no password |
 | `format` | `openai`, `gemini` or `anthropic` |
+| `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
 | `models` | the upstream's own model ids, at least one. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
@@ -32,20 +33,47 @@ the `endpoints` action and the log say why.
 An endpoint's models are offered as `<id>/<model>`, for example `groq/llama-3.1-70b`. The part before the first slash
 picks the endpoint, and the upstream is asked for the rest.
 
-`idle_seconds` (600) is how long an endpoint may send nothing before a request to it is given up. `body_limit_bytes`
-(32 MiB) is the most that is read of a whole answer, and of a stream that yields no event.
+Three numbers bound a request. One out of its range costs nothing but itself: its default stands in, which the log and
+the `endpoints` action say.
+
+| setting | default | from, to | bounds |
+| --- | --- | --- | --- |
+| `idle_seconds` | 600 | 1, 86400 | how long an endpoint may send nothing before the request is given up |
+| `request_seconds` | 3600 | 1, 86400 | how long a request may take in all, a stream among them, so an endpoint sending a byte now and then does not hold one of the 32 answers the host lets a plugin have open |
+| `body_limit_bytes` | 33554432 | 1, 1073741824 | how much is read of a whole answer, and of a stream that yields no event |
+
+A silent endpoint is thrown, and so left for the next provider, only after `idle_seconds`: a model may think for minutes
+before its first byte, so a shorter limit is the user's to choose.
 
 ## Keys
 
 | action | inputs | does |
 | --- | --- | --- |
 | `set-key` | `endpoint`, `key` | stores the key of a configured endpoint and forgets its cooldown |
-| `remove-key` | `endpoint` | removes a key, also one an endpoint no longer configured left behind |
-| `endpoints` | | lists each endpoint, whether it has a key, and why one is skipped |
+| `remove-key` | `endpoint` | removes a key |
+| `endpoints` | | lists each endpoint, whether it has a key, why one is skipped, and which number a default stands in for |
 
-A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting, a log, a refusal or an answer; a
-key an endpoint repeats in its own error body is overwritten with `*` there. A key given as `--input key=...` is
-visible in the process list while the action runs. A server that checks no key still needs one set, any text.
+A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
+(scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
+it is not sent and the endpoint answers 401 until `set-key` is run again, while another path of the same origin keeps
+it. **The key of an endpoint removed from the setting is deleted** at the next `endpoints` action or the next time a
+proxy asks for the models; `accounts/keys.json` holds the ids that were given one, since the host's secrets cannot be
+listed. An endpoint that is only skipped keeps its key.
+
+A key given as `--input key=...` is visible in the process list while the action runs, and the shell's history keeps it.
+A server that checks no key still needs one set, any text.
+
+**What an endpoint repeats of its key** is overwritten with `*`:
+
+- a key of 8 characters or more, everywhere: in the headers and the body of a failure, in a whole answer, and in a
+  stream's events, also when two pieces of the stream split it; as it is, or with characters written as JSON escapes
+  (`\/`, `\"`, `\u0061`), at any depth of JSON inside JSON; and, at the end of a failure's body that was cut, its first
+  part from 4 characters on;
+- a shorter key only in a failure and in a stream's error events, whose further members are then left out, and only
+  where no letter or digit stands beside it. In a model's own words it stays, since it may be a word like `ollama`.
+
+Not hidden: a key an endpoint writes in another form (percent-encoded, base64, masked in the middle), spells over
+several events of a stream, or cuts anywhere but at a body's end.
 
 ## What a request is sent as
 
@@ -55,9 +83,21 @@ visible in the process list while the action runs. A server that checks no key s
 | `gemini` | `<baseUrl>/models/<model>:generateContent`, streamed `:streamGenerateContent?alt=sse` | `x-goog-api-key: <key>` | |
 | `anthropic` | `<baseUrl>/messages` | `x-api-key: <key>` | `anthropic-version: 2023-06-01`, and the client's own `anthropic-beta` |
 
-The Anthropic version stays at 2023-06-01 on purpose: from 2026-10-21 on the Messages API refuses `temperature`, `top_p`
-and `top_k`, which clients of the other formats send. No other header of the client goes on. The endpoint's id is the
-request's route key, so a route plugin such as `proxy-pool` can keep one proxy per endpoint.
+**The Anthropic version stays at 2023-06-01 on purpose.** `2026-10-21` is a newer version of the API, not a date on
+which it changed: it refuses `temperature`, `top_p` and `top_k` on every model, which clients of the other formats send.
+Under 2023-06-01 they are taken by the models up to Claude 4.6 without thinking; Claude 4.7 and later take only a
+`temperature` of 1 and a `top_p` of 0.99 and no `top_k`, and every model refuses `temperature` and `top_p` together.
+Such a request goes out as the client sent it and the API's 400 comes back.
+
+Every `anthropic-beta` header of the client goes on, joined into one; no other header of the client does. The endpoint's
+id is the request's route key, so a route plugin such as `proxy-pool` can keep one proxy per endpoint.
+
+The bodies are forebay-library's `openai`, `gemini` and `anthropic` services', whose `CONTENT.md` says what each writes.
+An `openai` endpoint is asked with `max_completion_tokens` and `stream_options`, as OpenAI's current models need:
+OpenAI, Groq, Ollama, llama.cpp and vLLM read both. A server that documents only the older members may refuse them
+(Mistral's API description has neither), or ignore the maximum (DeepSeek and LM Studio document `max_tokens`): with
+`"dialect": "older"` the maximum goes out as `max_tokens` and no usage is asked for, so a stream reports its tokens only
+if the server does so unasked.
 
 ## What it answers
 
@@ -65,20 +105,63 @@ request's route key, so a route plugin such as `proxy-pool` can keep one proxy p
 | --- | --- |
 | no slash in the model, an unknown or skipped endpoint, a request the format cannot hold | FAILURE 400, `FOREBAY_REPLY_INVALID_REQUEST` |
 | no key, or one no header can carry | FAILURE 401, `FOREBAY_REPLY_API_ERROR`, naming the `set-key` action |
-| the endpoint's key is cooling down | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
+| the endpoint's key cools after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
+| the endpoint's key cools after it was refused | FAILURE with the 401 or 403 it was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
 | the key's account is disabled in its store | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
-| the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c`, and the wait those name |
-| a 2xx answer that is not in the format or is over the limit | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
+| the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
+| a 2xx whose body holds an `error` | the same, with the status the error stands for: its numeric `code`, else what the vendors document for its `type` or `code`, else 502 |
+| a 2xx whose body is not the format's answer (`choices`, `content`, or for Gemini `candidates` or `promptFeedback`), or is over the limit | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | a setting, the secrets or the accounts cannot be read, the host's `http` refuses, the connection breaks, a cancel | THROWN, saying why |
-| otherwise | RESPONSE, or STREAM when the request asks for one |
+| otherwise | STREAM when the request asks for one, else RESPONSE; RESPONSE too when the answer to a request for a stream says it is `application/json` |
 
-The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>", "message": "..."}`.
-A 429 cools the endpoint's key until the reset its headers name, or for 7.5 seconds without one; a 401 or a 403 for
-under a second. Every cooldown answers 429, because routing falls back to a proxy's next provider on a rate limit alone.
-A cancel ends the call its token names, and a stream already handed back too, until the stream is released.
+A stream that is cut, empty or holds no events ends in an error event of its format's decoder, never as a complete
+answer. The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>",
+"message": "..."}`.
+
+### How long a key cools
+
+A 429 cools the endpoint's key until the time it names, at most 31 days, or for 7.5 seconds when it names none; a 401 or
+a 403 for under a second. Read, whatever the endpoint's format, the first of:
+
+1. `retry-after` in seconds or as an HTTP date, `anthropic-ratelimit-unified-reset` and `-5h-reset`, and
+   `retry-after-ms`;
+2. Anthropic's monthly spend cap, `error_code` `enforced_spend_limit_reached`, which its documentation ends at 00:00 UTC
+   on the first day of the next month. A limit raised before that is seen only after `set-key`, which forgets the
+   cooldown;
+3. the latest reset among OpenAI's `x-ratelimit-reset-*` and Anthropic's `anthropic-ratelimit-*-reset` whose limit has
+   nothing left, or among all of them when each still has some;
+4. OpenRouter's `x-ratelimit-reset`, a time in milliseconds;
+5. Google's `RetryInfo` in the body.
+
+A wait told only in a sentence is not read, such as the 400 at a spend limit an organization set itself.
+
+A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
+again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,
+since nothing recorded it. A success does not end a cooldown: it can only have been asked for before the limit. Routing
+moves to a proxy's next provider on a 429 alone, so a refused key ends the request whenever it is asked.
+
+### Cancelling
+
+A cancel ends the call its token names, until `handle` has answered. A stream handed back is ended by its release alone,
+as the contract says, so a `next` that waits is ended by nothing but the endpoint, the limits above and deactivation.
 
 Deactivating the plugin cancels every call and stream, answers later calls at once as stopped, and returns once the
 calls inside it have. What it had handed back stays valid until its holder releases it.
+
+## What the TypeScript could do and this cannot
+
+- Reach a model server on another machine of the network over plain http: only this machine's loopback takes http.
+- Add, replace and remove an endpoint through the plugin (`upsertEndpoint`, `removeEndpoint`), its rules checked before
+  it was saved: the user edits the setting, and an endpoint that breaks a rule is skipped afterwards.
+- Offer the `custom-endpoints` and `settings` capabilities a dashboard read, a lane per endpoint in the home's dynamic
+  manifest, and the keys in the Accounts menu: a proxy sees one provider with every endpoint's models, and keys have
+  the three actions.
+- Tell what happened to an account on the event bus.
+- Speak a further format as soon as its translator was installed: the three are those of forebay-library.
+- Keep several keys for one endpoint, of which the first enabled one was used.
+- Take spaces around a base url.
+
+Keys and endpoints it had stored are not read; they are set again.
 
 ## Structure
 
@@ -88,10 +171,14 @@ calls inside it have. What it had handed back stays valid until its holder relea
   brings the answer back, and `src/serving.c` holds what both answer with. `src/reply_stream.c` is a stream being read.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
-- `src/endpoint_keys.c`, `src/endpoint_accounts.c`: an endpoint's key in the secrets, and its cooldown in
-  `<plugin folder>/accounts/endpoint.<id>.json` through forebay-library's `accounts`.
-- `src/wire_format.c`, `src/upstream_request.c`, `src/failure.c`: the only files that know a vendor: its service, its
-  urls and headers, and the headers a reset is read from.
+- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/removed_keys.c`: an endpoint's key in the secrets, the origin it
+  is for, and the deletion of a removed endpoint's.
+- `src/endpoint_accounts.c`, `src/account_store.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
+  through forebay-library's `accounts`.
+- `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,
+  `src/named_wait.c`, `src/vendor_time.c`: the only files that know a vendor: its service, its urls and headers, what
+  its answer holds, and how it names a wait.
+- `src/secret_text.c`: hides the key in what an endpoint sends back.
 - `src/upstream_call.c`, `src/token_table.c`: one request through the host's `http`, and the running calls by token,
   which deactivation cancels and waits for.
 
@@ -110,8 +197,9 @@ every platform, the name `plugin.json`'s `entry` gives.
 
 - `vectors_test` runs every vector under `test/vectors/endpoints`: the endpoint rules, the model lookup, the catalog,
   each format's url and headers, and what a status and its headers say of a key.
-- `provider_test`, `stream_test` and `keys_test` call the contract and the actions over a fake `http` and fake secrets,
-  with forebay-library's real accounts and wire formats; cancellation runs from a second thread.
+- `provider_test`, `answer_test`, `cooldown_test`, `secret_test`, `stream_test` and `keys_test` call the contract and
+  the actions over a fake `http` and fake secrets, with forebay-library's real accounts and wire formats; cancellation
+  runs from a second thread.
 - `plugin_test` activates and deactivates the real entry over a context of its own, with calls and streams still held.
 - `out_of_memory_test` fails every allocation of every operation, one at a time and from that one on.
 - `proof_test` runs through the real host on `spisor/library`'s host proof kit, with a test-only C plugin consuming
