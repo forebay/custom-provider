@@ -49,10 +49,10 @@ spisor_status failure_verdict(const wire_services *formats, const upstream_failu
 forebay_ir_failure *failure_of_own(const own_failure *failure);
 
 /**
- * The upstream's failure handed on, its body taken from `failure` whatever is answered; NULL out of memory. A status
- * outside 100 to 599, which a failure cannot hold, becomes 502.
+ * The upstream's failure handed on, `key` hidden in its headers and its body, which is taken from `failure` whatever is
+ * answered; NULL out of memory. A status outside 100 to 599, which a failure cannot hold, becomes 502.
  */
-forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry);
+forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry, const char *key);
 
 /** Frees either kind of failure. NULL does nothing. */
 void failure_release(const forebay_ir_failure *failure);

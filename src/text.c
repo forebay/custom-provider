@@ -6,8 +6,6 @@
 #include "naula/json.h"
 #include "spisor/allocation.h"
 
-#define SHORTEST_HIDDEN_SECRET 8
-
 static size_t joined_length(const char *first, va_list rest) {
     size_t length = 0;
     for (const char *text = first; text != NULL; text = va_arg(rest, const char *)) {
@@ -86,15 +84,5 @@ void text_make_utf8(char *text) {
         if ((unsigned char)*at > '~') {
             *at = '?';
         }
-    }
-}
-
-void text_hide(char *text, const char *secret) {
-    size_t length = strlen(secret);
-    if (length < SHORTEST_HIDDEN_SECRET) {
-        return;
-    }
-    for (char *at = strstr(text, secret); at != NULL; at = strstr(at + length, secret)) {
-        memset(at, '*', length);
     }
 }

@@ -5,6 +5,7 @@
 #include "answer_shape.h"
 #include "forebay/reply.h"
 #include "reply_stream.h"
+#include "secret_text.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -33,8 +34,8 @@ static spisor_status answer_unusable(serving *request, const char *why) {
 static spisor_status answer_stream(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     forebay_provider_stream *stream = NULL;
-    spisor_status status =
-        reply_stream_open(&request->call, request->codec, request->settings.body_limit, &stream, &refusal);
+    const reply_source source = {&request->call, request->codec, &request->key, request->settings.body_limit};
+    spisor_status status = reply_stream_open(&source, &stream, &refusal);
     if (status == SPISOR_OK) {
         request->answer->kind = FOREBAY_PROVIDER_HANDLE_STREAM;
         request->answer->stream = stream;
@@ -66,10 +67,9 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
         return SPISOR_OUT_OF_MEMORY;
     }
     serving_report(request, &verdict);
-    text_hide(failure->body, request->key);
     request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
     request->answer->failure =
-        failure_of_upstream(failure, serving_retry_until(verdict.has_reset_at, verdict.reset_at, now));
+        failure_of_upstream(failure, serving_retry_until(verdict.has_reset_at, verdict.reset_at, now), request->key);
     return request->answer->failure == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 
@@ -114,6 +114,9 @@ static spisor_status answer_body(serving *request, upstream_body *body) {
     int64_t status = 0;
     switch (answer_shape_of(request->codec.format, body->bytes, body->length, &status)) {
     case ANSWER_FITS:
+        if (secret_is_long(request->key)) {
+            secret_hide(body->bytes, request->key);
+        }
         return answer_decoded(request, body);
     case ANSWER_IS_ERROR:
         return answer_upstream_failure(request, status, body);

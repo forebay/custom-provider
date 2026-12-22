@@ -4,7 +4,7 @@
 #include "serving.h"
 
 /**
- * Answers the request with what its open call answered: a STREAM, which takes the call, a RESPONSE decoded
+ * Answers the request with what its open call answered: a STREAM, which takes the call and the key, a RESPONSE decoded
  * whole, also to a request for a stream whose answer says it is JSON, or the upstream's own FAILURE, an error inside a
  * 2xx among them, whose limit or refused key is recorded.
  */

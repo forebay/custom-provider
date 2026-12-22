@@ -41,6 +41,7 @@ add_library(custom_provider_objects OBJECT
     src/provider_settings.c
     src/relay.c
     src/reply_stream.c
+    src/secret_text.c
     src/serve.c
     src/serving.c
     src/text.c
