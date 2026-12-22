@@ -1,10 +1,12 @@
 /**
  * @file
- * A key an endpoint repeats: in a header, in a body as it is or with JSON's escapes, cut off at a body's end, in a
- * stream's text and errors and across its pieces, and what of a key too short to be one.
+ * A key an endpoint repeats: hidden in a failure's headers and body, as it is or with JSON's escapes or cut off at the
+ * body's end, and in a stream's errors, left in what a model says, and a key too short to be one.
  */
 
 #include "answers.h"
+
+#include "secret_text.h"
 
 #define ESCAPED_KEY "ab/cd\"ef-1234567"
 
@@ -70,19 +72,19 @@ static void a_short_key_is_hidden_where_it_stands_alone(void) {
     expect_body("x", 400, "x: an example", "*: an example");
 }
 
-static void a_whole_answer_loses_a_long_key_and_keeps_a_short_one(void) {
-    static const char *const KEYS[] = {WORLD_KEY, "ollama"};
-    static const char *const SAID[] = {"say *****************", "say ollama"};
-    for (size_t index = 0; index < 2; index++) {
+/** What a model says is its own, a file it writes for the user among it, so a key in it stays. */
+static void a_good_answer_is_left_as_it_is(void) {
+    static const char *const KEYS[] = {WORLD_KEY, "ollama", "not-needed"};
+    for (size_t index = 0; index < 3; index++) {
         provider_world world;
         forebay_provider_handle_answer answer;
         char body[256];
-        snprintf(body, sizeof body, "{\"id\":\"r\",\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"say %s\"}}]}",
-                 KEYS[index]);
+        char said[64];
+        snprintf(said, sizeof said, "a comma is %s here", KEYS[index]);
+        snprintf(body, sizeof body, "{\"id\":\"r\",\"choices\":[{\"message\":{\"content\":\"%s\"}}]}", said);
         world_open(&world);
         ask_with_key(&world, KEYS[index], 200, NULL, body, &answer);
-        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE &&
-              strcmp(answer.response->content[0].text, SAID[index]) == 0);
+        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, said) == 0);
         world_release(&world, &answer);
         world_close(&world);
     }
@@ -99,7 +101,7 @@ static void expect_streamed(const char *model, const char *key, const char *cons
     world_script(&world, 200, chunks, count);
     forebay_provider_stream *stream = open_stream(&world, model, 1);
     read_stream(&world, stream, &reply);
-    if (strncmp(reply.text, said, strlen(said)) != 0 || strstr(reply.text, key) != NULL) {
+    if (strncmp(reply.text, said, strlen(said)) != 0) {
         check_fail(model, "streamed \"%s\", expected \"%s\"", reply.text, said);
     }
     end_stream(&world, stream);
@@ -118,18 +120,95 @@ static void a_stream_s_errors_hide_the_key(void) {
     }
 }
 
-static void a_key_split_between_two_pieces_of_a_stream_is_hidden(void) {
+static void a_stream_s_text_is_left_as_it_is(void) {
     static const char REST[] = "3456 there\"}}]}\n\n" OPENAI_STREAM_END;
-    static const char REST_ALIKE[] = "ing there\"}}]}\n\n" OPENAI_STREAM_END;
     const char *const split[] = {
-        "data: {\"id\":\"r1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"see secret-k",
+        "data: {\"id\":\"r1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"" WORLD_KEY " and secret-k",
         "ey-12",
         REST};
-    const char *const alike[] = {
-        "data: {\"id\":\"r1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"see secret-k",
-        REST_ALIKE};
-    expect_streamed("open/small", WORLD_KEY, split, 3, "see ***************** there.");
-    expect_streamed("open/small", WORLD_KEY, alike, 2, "see secret-king there.");
+    expect_streamed("open/small", WORLD_KEY, split, 3, WORLD_KEY " and " WORLD_KEY " there.");
+}
+
+/** An error's further members, such as its `param`, go on unless one of them holds the key. */
+static void expect_members(const char *key, const char *param, int kept) {
+    provider_world world;
+    char body[256];
+    const char *chunks[] = {body};
+    snprintf(body, sizeof body,
+             "data: {\"error\":{\"type\":\"x\",\"message\":\"bad\",\"param\":[1,{\"at\":\"%s\"}]}}\n\n", param);
+    world_open(&world);
+    world_give_key(&world, "open", key);
+    world_script(&world, 200, chunks, 1);
+    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+    CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
+    CHECK(next.kind == FOREBAY_PROVIDER_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_ERROR &&
+          strcmp(next.event->message, "bad") == 0);
+    if (next.event != NULL && (next.event->extensions != NULL) != kept) {
+        check_fail(param, "the error's further members were %s", kept ? "dropped" : "kept");
+    }
+    end_stream(&world, stream);
+    world_close(&world);
+}
+
+static void a_stream_error_s_further_members_never_carry_the_key(void) {
+    expect_members(WORLD_KEY, "messages[0]", 1);
+    expect_members(WORLD_KEY, "for " WORLD_KEY, 0);
+    expect_members("k3y7x9z", "k3y7x9z", 0);
+    expect_members("k3y7x9z", "ak3y7x9z", 1);
+}
+
+#define HOSTILE_BYTES 65536
+/** More than any body needs: each character is looked at from the starts a key's length before it, twice at most. */
+#define MOST_LOOKS_EACH(key) (2 * strlen(key) + 4)
+
+/** A body of the characters of `unit` over and over, `run` backslashes before each. */
+typedef struct hostile_body {
+    const char *key;
+    const char *unit;
+    size_t run;
+} hostile_body;
+
+static void fill(char *body, const hostile_body *hostile) {
+    size_t at = 0;
+    for (size_t index = 0; at < HOSTILE_BYTES; index = (index + 1) % strlen(hostile->unit)) {
+        for (size_t run = 0; run < hostile->run && at < HOSTILE_BYTES; run++) {
+            body[at++] = '\\';
+        }
+        if (at < HOSTILE_BYTES) {
+            body[at++] = hostile->unit[index];
+        }
+    }
+    body[at] = '\0';
+}
+
+static void hiding_looks_at_a_hostile_body_a_bounded_number_of_times(void) {
+    static const hostile_body BODIES[] = {
+        {WORLD_KEY, "\\", 0},        {WORLD_KEY, "x", 1000},     {WORLD_KEY, "secret-key-12345x", 1},
+        {WORLD_KEY, "s", 60},        {WORLD_KEY, "\\u0073", 0},  {"aaaaaaaaaaaaaaab", "a", 0},
+        {"aaaaaaaaaaaaaaab", "a", 9}, {"aaaaaaaaaaaaaaab", "a", 5000}, {"\\\\\\\\\\\\\\b", "\\", 0},
+        {"\\a\\a\\a\\a\\b", "a", 700}, {"k3y", "k3", 3},
+    };
+    char *body = spisor_memory_allocate(HOSTILE_BYTES + 1);
+    CHECK(body != NULL);
+    for (size_t index = 0; index < sizeof BODIES / sizeof BODIES[0]; index++) {
+        fill(body, &BODIES[index]);
+        size_t looked = secret_hide(body, BODIES[index].key);
+        if (looked > HOSTILE_BYTES * MOST_LOOKS_EACH(BODIES[index].key)) {
+            check_fail(BODIES[index].unit, "with runs of %u was looked at %llu times over", (unsigned)BODIES[index].run,
+                       (unsigned long long)(looked / HOSTILE_BYTES));
+        }
+    }
+    spisor_memory_release(body);
+}
+
+static void a_key_behind_a_long_run_of_backslashes_is_hidden(void) {
+    char text[2100];
+    memset(text, '\\', 2000);
+    snprintf(text + 2000, sizeof text - 2000, "x " WORLD_KEY);
+    secret_hide(text, WORLD_KEY);
+    CHECK(strcmp(text + 2000, "x *****************") == 0);
+    CHECK(strspn(text, "\\") == 2000);
 }
 
 int main(void) {
@@ -138,8 +217,11 @@ int main(void) {
     a_key_in_a_body_is_hidden_however_json_writes_it();
     the_part_of_a_key_a_body_is_cut_at_is_hidden();
     a_short_key_is_hidden_where_it_stands_alone();
-    a_whole_answer_loses_a_long_key_and_keeps_a_short_one();
+    a_good_answer_is_left_as_it_is();
     a_stream_s_errors_hide_the_key();
-    a_key_split_between_two_pieces_of_a_stream_is_hidden();
+    a_stream_s_text_is_left_as_it_is();
+    a_stream_error_s_further_members_never_carry_the_key();
+    hiding_looks_at_a_hostile_body_a_bounded_number_of_times();
+    a_key_behind_a_long_run_of_backslashes_is_hidden();
     return check_summary("secret_test");
 }
