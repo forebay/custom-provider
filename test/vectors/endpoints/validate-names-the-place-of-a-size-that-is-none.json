@@ -1,0 +1,177 @@
+{
+  "source": "custom-provider's own rule",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "zero",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": 0
+          }
+        ]
+      },
+      {
+        "id": "negative",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": -1
+          }
+        ]
+      },
+      {
+        "id": "part",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": 1.5
+          }
+        ]
+      },
+      {
+        "id": "text",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": "32768"
+          }
+        ]
+      },
+      {
+        "id": "empty",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": null
+          }
+        ]
+      },
+      {
+        "id": "toggle",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": true
+          }
+        ]
+      },
+      {
+        "id": "too-much",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": 100000001
+          }
+        ]
+      },
+      {
+        "id": "far-too-much",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "context": 1e+300
+          }
+        ]
+      },
+      {
+        "id": "output",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          {
+            "id": "n",
+            "context": 1,
+            "output": 0
+          }
+        ]
+      },
+      {
+        "id": "both",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          {
+            "id": "n",
+            "context": 0,
+            "output": 0
+          },
+          {
+            "id": "o",
+            "context": 0
+          }
+        ]
+      },
+      {
+        "id": "whole",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "context": 0,
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "whole-output",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "output": "many",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "whole-first",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "context": 0,
+        "models": [
+          {
+            "id": "m",
+            "context": 0
+          }
+        ]
+      }
+    ]
+  },
+  "result": [
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[1].context must be a whole number of tokens from 1 to 100000000",
+    "models[0].output must be a whole number of tokens from 1 to 100000000",
+    "models[0].context must be a whole number of tokens from 1 to 100000000",
+    "context must be a whole number of tokens from 1 to 100000000",
+    "output must be a whole number of tokens from 1 to 100000000",
+    "context must be a whole number of tokens from 1 to 100000000"
+  ]
+}

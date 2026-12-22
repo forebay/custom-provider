@@ -63,6 +63,13 @@ static cJSON *call_resolve(const cJSON *argument, const endpoint_list *endpoints
     return result;
 }
 
+static void add_size(cJSON *object, const char *key, uint32_t is_known, uint64_t size) {
+    CHECK(is_known || size == 0);
+    if (is_known) {
+        cJSON_AddNumberToObject(object, key, (double)size);
+    }
+}
+
 static cJSON *call_catalog(const cJSON *argument, const endpoint_list *endpoints) {
     (void)argument;
     forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
@@ -70,9 +77,12 @@ static cJSON *call_catalog(const cJSON *argument, const endpoint_list *endpoints
     CHECK(strcmp(answer.provider.provider, "custom-provider") == 0 && answer.provider.has_ranking == 0);
     cJSON *models = cJSON_CreateArray();
     for (size_t index = 0; index < answer.provider.model_count; index++) {
+        const forebay_catalog_model *offered = &answer.provider.models[index];
         cJSON *model = cJSON_CreateObject();
-        add_text(model, "id", answer.provider.models[index].id);
-        add_text(model, "name", answer.provider.models[index].name);
+        add_text(model, "id", offered->id);
+        add_text(model, "name", offered->name);
+        add_size(model, "context", offered->has_context, offered->context);
+        add_size(model, "output", offered->has_output, offered->output);
         cJSON_AddItemToArray(models, model);
     }
     catalog_release(&answer);

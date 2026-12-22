@@ -301,6 +301,14 @@ static void with_every_failure(provider_world *world, failing_step step, const c
     }
 }
 
+/** One endpoint whose models have sizes and one skipped for a wrong size. */
+#define SIZED_ENDPOINTS                                                                                             \
+    "{\"endpoints\": ["                                                                                             \
+    "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", \"context\": 32768, "       \
+    "\"models\": [\"small\", \"other\", {\"id\": \"large\", \"context\": 131072, \"output\": 8192}]}, "              \
+    "{\"id\": \"wrong\", \"baseUrl\": \"https://wrong.example\", \"format\": \"openai\", "                          \
+    "\"models\": [{\"id\": \"small\", \"context\": 0}]}]}"
+
 int main(void) {
     spisor_json_use_library_allocator();
     provider_world world;
@@ -324,6 +332,9 @@ int main(void) {
     world_set(&world, WORLD_IN_CLEAR);
     with_every_failure(&world, set_failing, "set-key in clear");
     with_every_failure(&world, models_failing, "models in clear");
+    world_set(&world, SIZED_ENDPOINTS);
+    with_every_failure(&world, models_failing, "models with sizes");
+    with_every_failure(&world, list_failing, "endpoints with sizes");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, remove_failing, "remove-key");

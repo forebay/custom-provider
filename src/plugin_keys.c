@@ -232,10 +232,28 @@ static int add_text(cJSON *shown, const char *name, const char *text) {
     return cJSON_AddStringToObject(shown, name, text == NULL ? "" : text) != NULL;
 }
 
+static int add_size(cJSON *shown, const char *name, uint64_t size) {
+    return size == 0 || cJSON_AddNumberToObject(shown, name, (double)size) != NULL;
+}
+
+/** The model as the setting takes it: its id alone, or a record when it has a size; NULL out of memory. */
+static cJSON *shown_model(const endpoint_model *model) {
+    if (model->sizes.context == 0 && model->sizes.output == 0) {
+        return cJSON_CreateString(model->id);
+    }
+    cJSON *shown = cJSON_CreateObject();
+    if (shown == NULL || !add_text(shown, "id", model->id) || !add_size(shown, "context", model->sizes.context) ||
+        !add_size(shown, "output", model->sizes.output)) {
+        cJSON_Delete(shown);
+        return NULL;
+    }
+    return shown;
+}
+
 static int add_models(const endpoint *item, cJSON *shown) {
     cJSON *models = cJSON_AddArrayToObject(shown, "models");
     for (size_t index = 0; models != NULL && index < item->model_count; index++) {
-        cJSON *model = cJSON_CreateString(item->models[index]);
+        cJSON *model = shown_model(&item->models[index]);
         if (!cJSON_AddItemToArray(models, model)) {
             cJSON_Delete(model);
             return 0;

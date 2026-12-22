@@ -1,5 +1,6 @@
 #include "endpoint_rules.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "spisor/allocation.h"
@@ -8,6 +9,7 @@
 
 #define LONGEST_ID 128
 #define PORT_DIGITS 5
+#define SIZE_PROBLEM_BYTES 128
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -116,7 +118,7 @@ static const char *models_problem(const endpoint *item) {
     }
     const char *problem = NULL;
     for (size_t index = 0; problem == NULL && index < item->model_count; index++) {
-        problem = endpoint_model_problem(item, item->models[index]);
+        problem = endpoint_model_problem(item, item->models[index].id);
     }
     return problem;
 }
@@ -152,6 +154,30 @@ static const char *serving_problem(const endpoint *item) {
     return problem != NULL ? problem : models_problem(item);
 }
 
+static char *size_problem(const char *place, const char *member) {
+    char problem[SIZE_PROBLEM_BYTES];
+    snprintf(problem, sizeof problem, "%s%s must be a whole number of tokens from 1 to %d", place, member,
+             ENDPOINT_MOST_TOKENS);
+    return spisor_memory_duplicate_text(problem);
+}
+
+/** Names the endpoint's first size that is none by its place in the setting; 0 out of memory. */
+static int check_sizes(const endpoint *item, char **problem) {
+    if (item->sizes.wrong_member != NULL) {
+        *problem = size_problem("", item->sizes.wrong_member);
+        return *problem != NULL;
+    }
+    for (size_t index = 0; index < item->model_count; index++) {
+        if (item->models[index].sizes.wrong_member != NULL) {
+            char place[sizeof "models[]." + 20];
+            snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
+            *problem = size_problem(place, item->models[index].sizes.wrong_member);
+            return *problem != NULL;
+        }
+    }
+    return 1;
+}
+
 int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     const endpoint *item = &list->items[index];
     const char *fixed = id_problem(item->id);
@@ -166,8 +192,11 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
         return *problem != NULL;
     }
     fixed = fixed != NULL ? fixed : serving_problem(item);
-    *problem = fixed == NULL ? NULL : spisor_memory_duplicate_text(fixed);
-    return fixed == NULL || *problem != NULL;
+    if (fixed == NULL) {
+        return check_sizes(item, problem);
+    }
+    *problem = spisor_memory_duplicate_text(fixed);
+    return *problem != NULL;
 }
 
 const char *endpoint_warning(const endpoint *item) {

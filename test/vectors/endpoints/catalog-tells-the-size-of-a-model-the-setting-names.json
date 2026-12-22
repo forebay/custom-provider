@@ -1,0 +1,85 @@
+{
+  "source": "custom-provider's own rule",
+  "function": "catalog",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "own",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "plain",
+          {
+            "id": "sized",
+            "context": 131072,
+            "output": 8192
+          },
+          {
+            "id": "window",
+            "context": 32768
+          },
+          {
+            "id": "bare"
+          }
+        ]
+      },
+      {
+        "id": "whole",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "context": 32768,
+        "output": 4096,
+        "models": [
+          "plain",
+          {
+            "id": "sized",
+            "context": 131072
+          },
+          {
+            "id": "limit",
+            "output": 512
+          }
+        ]
+      }
+    ]
+  },
+  "result": [
+    {
+      "id": "own/plain",
+      "name": "own / plain"
+    },
+    {
+      "id": "own/sized",
+      "name": "own / sized",
+      "context": 131072,
+      "output": 8192
+    },
+    {
+      "id": "own/window",
+      "name": "own / window",
+      "context": 32768
+    },
+    {
+      "id": "own/bare",
+      "name": "own / bare"
+    },
+    {
+      "id": "whole/plain",
+      "name": "whole / plain",
+      "context": 32768,
+      "output": 4096
+    },
+    {
+      "id": "whole/sized",
+      "name": "whole / sized",
+      "context": 131072,
+      "output": 4096
+    },
+    {
+      "id": "whole/limit",
+      "name": "whole / limit",
+      "context": 32768,
+      "output": 512
+    }
+  ]
+}
