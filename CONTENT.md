@@ -141,7 +141,7 @@ A wait told only in a sentence is not read, such as the 400 at a spend limit an 
 
 A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
 again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,
-since nothing recorded it. A success does not end a cooldown: it can only have been asked for before the limit. Routing
+since nothing recorded it. A request that was sent with a key replaced since cools nothing. A success does not end a cooldown: it can only have been asked for before the limit. Routing
 moves to a proxy's next provider on a 429 alone, so a refused key ends the request whenever it is asked.
 
 ### Cancelling

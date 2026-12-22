@@ -2,14 +2,27 @@
 #define CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 
 #include "account_store.h"
+#include "spisor/lock.h"
 
 /**
  * @file
  * One store per endpoint, `endpoint.<id>.json`, whose one account stands for the endpoint's key and carries its
  * cooldown, never the key itself.
  *
+ * Every function here is called while its endpoint's lock is held, since each reads the store and then writes what it
+ * read: without it, a new key would get back the cooldown another process had just read of the old one.
+ *
  * @implNote The file's prefix keeps an endpoint called `con` or `nul` from naming a Windows device.
  */
+
+/**
+ * Takes the lock of the endpoint `id`, making the accounts' folder first, and waits while another thread or process
+ * holds it. Released with spisor_unlock, and never taken twice, since it would wait for itself.
+ *
+ * @return OK; REFUSED when the lock's file cannot be made; OUT_OF_MEMORY.
+ */
+spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, spisor_lock **lock,
+                                     spisor_refusal *refusal);
 
 /**
  * Whether an endpoint's key may be used now, and when not, when it frees, unknown for one that is disabled, and the

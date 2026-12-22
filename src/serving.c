@@ -1,5 +1,8 @@
 #include "serving.h"
 
+#include <string.h>
+
+#include "endpoint_keys.h"
 #include "reply_stream.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
@@ -56,11 +59,40 @@ spisor_status serving_answer_about_endpoint(serving *request, own_failure failur
     return status;
 }
 
+/** Whether the endpoint has another key by now, or none; one that cannot be read counts as the one asked with. */
+static spisor_status is_key_replaced(const serving *request, int *replaced) {
+    char *key = NULL;
+    spisor_status status =
+        endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint, &key, NULL);
+    *replaced = status == SPISOR_NONE || (status == SPISOR_OK && strcmp(key, request->key) != 0);
+    endpoint_key_release(key);
+    return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
+}
+
+static spisor_status report_on_key(const serving *request, const endpoint_report *went, spisor_refusal *refusal) {
+    const endpoint_accounts *accounts = &request->provider->hooks.accounts;
+    const char *id = request->resolution.endpoint->id;
+    spisor_lock *lock = NULL;
+    int replaced = 0;
+    spisor_status status = endpoint_accounts_lock(accounts, id, &lock, refusal);
+    if (status == SPISOR_OK) {
+        status = is_key_replaced(request, &replaced);
+    }
+    if (status == SPISOR_OK && !replaced) {
+        status = endpoint_accounts_report(accounts, id, went, refusal);
+    }
+    spisor_unlock(lock);
+    return status;
+}
+
 void serving_report(const serving *request, const endpoint_report *went) {
+    if (went->outcome == 0) {
+        return;
+    }
     const provider_hooks *hooks = &request->provider->hooks;
     const char *id = request->resolution.endpoint->id;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    if (endpoint_accounts_report(&hooks->accounts, id, went, &refusal) != SPISOR_OK) {
+    if (report_on_key(request, went, &refusal) != SPISOR_OK) {
         char *line = text_joined("custom-provider could not record how a request to ", id, " went: ",
                                  refusal.detail == NULL ? "out of memory" : refusal.detail, NULL);
         if (line != NULL) {

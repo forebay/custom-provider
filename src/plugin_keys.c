@@ -125,6 +125,34 @@ static spisor_status refuse_endpoint(const char *id, const endpoint *found, spis
     return status;
 }
 
+/** Stores the key and forgets the cooldown of the one before it, as one step to every request on the endpoint. */
+static spisor_status replace_key(const provider_hooks *hooks, const endpoint *found, const char *key,
+                                 spisor_refusal *refusal) {
+    spisor_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(&hooks->accounts, found->id, &lock, refusal);
+    if (status == SPISOR_OK) {
+        status = endpoint_key_store(hooks->secrets, found, key, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = endpoint_accounts_forget(&hooks->accounts, found->id, refusal);
+    }
+    spisor_unlock(lock);
+    return status;
+}
+
+static spisor_status drop_key(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
+    spisor_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &lock, refusal);
+    if (status == SPISOR_OK) {
+        status = endpoint_key_remove(hooks->secrets, id, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
+    }
+    spisor_unlock(lock);
+    return status;
+}
+
 /** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first. */
 static spisor_status store_key(const provider_hooks *hooks, const char *id, const char *key,
                                spisor_refusal *refusal) {
@@ -135,7 +163,7 @@ static spisor_status store_key(const provider_hooks *hooks, const char *id, cons
         status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, refusal)
                                                          : noted_keys_add(hooks, id, refusal);
         if (status == SPISOR_OK) {
-            status = endpoint_key_store(hooks->secrets, found, key, refusal);
+            status = replace_key(hooks, found, key, refusal);
         }
     }
     provider_settings_release(&settings);
@@ -151,9 +179,6 @@ static spisor_status set_key(const provider_hooks *hooks, const weivel_standard_
                              "pass --input endpoint=<id> --input key=<key>");
     }
     spisor_status status = store_key(hooks, id, key, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
-    }
     return status == SPISOR_OK ? say_has_key(answer, id, 1) : status;
 }
 
@@ -163,12 +188,9 @@ static spisor_status remove_key(const provider_hooks *hooks, const weivel_standa
     if (id == NULL || !text_is_name(id)) {
         return spisor_refuse(refusal, "remove-key needs an endpoint's id", "pass --input endpoint=<id>");
     }
-    spisor_status status = endpoint_key_remove(hooks->secrets, id, refusal);
+    spisor_status status = drop_key(hooks, id, refusal);
     if (status == SPISOR_OK) {
         status = noted_keys_drop(hooks, id, refusal);
-    }
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
     }
     return status == SPISOR_OK ? say_has_key(answer, id, 0) : status;
 }

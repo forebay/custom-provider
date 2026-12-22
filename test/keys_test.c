@@ -5,6 +5,7 @@
 
 #include "answers.h"
 
+#include "pause.h"
 #include "plugin_keys.h"
 
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
@@ -226,6 +227,108 @@ static void a_fresh_key_starts_without_the_old_one_s_cooldown(void) {
     world_close(&world);
 }
 
+#define PAUSES_TO_WAIT 200
+
+/** Another process that sets a new key right after a request read the cooldown of the old one. */
+typedef struct key_setter {
+    provider_world *world;
+    plugin_keys keys;
+    test_thread thread;
+    spisor_mutex lock;
+    int started;
+    int done;
+    forebay_accounts_definition accounts;
+} key_setter;
+
+static void set_on_thread(void *data) {
+    key_setter *setter = data;
+    set_a_key(&setter->keys, "open");
+    spisor_mutex_lock(&setter->lock);
+    setter->done = 1;
+    spisor_mutex_unlock(&setter->lock);
+}
+
+static int is_done(key_setter *setter) {
+    spisor_mutex_lock(&setter->lock);
+    int done = setter->done;
+    spisor_mutex_unlock(&setter->lock);
+    return done;
+}
+
+/** The accounts' own list, after whose first answer the key is set, given a while for it unless it has to wait. */
+static spisor_status list_then_set(void *context, const forebay_accounts_list_argument *argument,
+                                   forebay_accounts_list_answer *answer, spisor_refusal *refusal) {
+    key_setter *setter = context;
+    const forebay_accounts_definition *real = forebay_accounts_definition_of();
+    spisor_status status = real->list(real->context, argument, answer, refusal);
+    if (!setter->started) {
+        setter->started = 1;
+        CHECK(start_test_thread(&setter->thread, set_on_thread, setter));
+        for (int pauses = 0; pauses < PAUSES_TO_WAIT && !is_done(setter); pauses++) {
+            pause_briefly();
+        }
+    }
+    return status;
+}
+
+static void limit_open(provider_world *world, const char *retry_after) {
+    forebay_provider_handle_answer limited;
+    world_script(world, 429, NULL, 0);
+    world->http.script.header_names[0] = "retry-after";
+    world->http.script.header_values[0] = retry_after;
+    CHECK(world_handle(world, "open/small", 0, 1, &limited) == SPISOR_OK);
+    world_release(world, &limited);
+}
+
+static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it(void) {
+    provider_world world;
+    static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
+    key_setter setter;
+    forebay_provider_handle_answer cooling;
+    world_open(&world);
+    limit_open(&world, "2678400");
+    memset(&setter, 0, sizeof setter);
+    setter.world = &world;
+    setter.lock = UNHELD;
+    plugin_keys_describe(&setter.keys, world.provider);
+    setter.accounts = *world.hooks.accounts.service;
+    setter.accounts.context = &setter;
+    setter.accounts.list = list_then_set;
+    world.provider->hooks.accounts.service = &setter.accounts;
+    CHECK(world_handle(&world, "open/small", 0, 1, &cooling) == SPISOR_OK);
+    expect_own_failure(&cooling, 429, "FOREBAY_REPLY_RATE_LIMITED", "cooling down");
+    world_release(&world, &cooling);
+    CHECK(setter.started);
+    join_test_thread(&setter.thread);
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    world_close(&world);
+}
+
+static void set_and_use_a_key(void *data) {
+    provider_world *world = data;
+    plugin_keys keys;
+    plugin_keys_describe(&keys, world->provider);
+    set_a_key(&keys, "open");
+    expect_served(world, "open/small", OPENAI_WHOLE);
+}
+
+/** The limit is the old key's, whose request was already sent when the new one was set and used. */
+static void a_fresh_key_does_not_cool_for_a_limit_of_the_old_one(void) {
+    provider_world world;
+    forebay_provider_handle_answer limited;
+    world_open(&world);
+    world_script(&world, 429, NULL, 0);
+    world.http.script.header_names[0] = "retry-after";
+    world.http.script.header_values[0] = "60";
+    world.http.script.meanwhile = set_and_use_a_key;
+    world.http.script.meanwhile_data = &world;
+    CHECK(world_handle(&world, "open/small", 0, 1, &limited) == SPISOR_OK);
+    expect_wait(&limited, 60000);
+    world_release(&world, &limited);
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    world_close(&world);
+}
+
 static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     provider_world world;
     plugin_keys keys;
@@ -295,6 +398,8 @@ int main(void) {
     a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case();
     a_noted_key_that_is_not_there_is_not_listed();
     a_fresh_key_starts_without_the_old_one_s_cooldown();
+    a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it();
+    a_fresh_key_does_not_cool_for_a_limit_of_the_old_one();
     refuses_a_key_it_cannot_use_without_naming_it();
     lists_each_endpoint_its_key_and_why_one_is_skipped();
     lists_the_numbers_a_default_stands_in_for();
