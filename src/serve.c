@@ -1,0 +1,203 @@
+#include "serve.h"
+
+#include <string.h>
+
+#include "endpoint_keys.h"
+#include "forebay/reply.h"
+#include "serving.h"
+#include "spisor/allocation.h"
+#include "spisor/definition.h"
+#include "text.h"
+#include "upstream_answer.h"
+
+#define INVALID_REQUEST_STATUS 400
+#define NO_KEY_STATUS 401
+#define RATE_LIMITED_STATUS 429
+#define UNAVAILABLE_STATUS 503
+
+static spisor_status answer_invalid(serving *request, const char *why) {
+    own_failure failure = {INVALID_REQUEST_STATUS, FOREBAY_REPLY_INVALID_REQUEST, why, {0, 0}};
+    return serving_answer_failure(request, &failure);
+}
+
+/** The token lies past the first shape, so an argument whose size does not reach it carries token 0. */
+static uint64_t token_of(const forebay_provider_handle_argument *argument) {
+    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, token))
+               ? argument->token
+               : 0;
+}
+
+static int build_request(serving *request) {
+    upstream_target target;
+    target.endpoint = request->resolution.endpoint;
+    target.model = request->resolution.model;
+    target.stream = request->argument->request->stream == 1;
+    target.key = request->key;
+    target.client_headers = request->argument->headers;
+    target.client_header_count = request->argument->header_count;
+    return upstream_request_build(&target, &request->request);
+}
+
+static spisor_status send_encoded(serving *request) {
+    if (!build_request(request)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    const upstream_sending sending = {&request->body, request->settings.idle_milliseconds,
+                                      request->resolution.endpoint->id, token_of(request->argument)};
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    request->call.http = request->provider->hooks.http;
+    request->call.calls = request->provider->calls;
+    spisor_status status = upstream_call_open(&request->call, &request->request, &sending, &refusal);
+    if (status == SPISOR_OK) {
+        status = upstream_answer(request);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_unreached(request, &refusal);
+    }
+    spisor_refusal_release(&refusal);
+    return status;
+}
+
+/** The request as the upstream is asked it, under the model's own name; one its format cannot hold answers a 400. */
+static spisor_status encode_and_send(serving *request) {
+    forebay_ir_request upstream = *request->argument->request;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    upstream.size = (uint32_t)sizeof upstream;
+    upstream.model = request->resolution.model;
+    request->codec = wire_codec_of(&request->provider->hooks.formats, request->resolution.endpoint->format);
+    spisor_status status =
+        request->codec.format->encode_request(request->codec.service, &upstream, &request->body, &refusal);
+    if (status == SPISOR_OK) {
+        status = send_encoded(request);
+    } else if (serving_is_refusal(status)) {
+        status = answer_invalid(request, refusal.detail != NULL
+                                             ? refusal.detail
+                                             : "custom-provider: the request does not fit the endpoint's format");
+    }
+    spisor_refusal_release(&refusal);
+    return status;
+}
+
+/**
+ * Answers without sending while the endpoint's key cools, with the time it frees.
+ *
+ * @implNote A rate limit whatever the key cools for, since routing falls back to a proxy's next provider on a 429
+ * alone: a 503 would end the request, though another provider could serve it.
+ */
+static spisor_status answer_cooling(serving *request, const endpoint_claim *claim) {
+    failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
+    own_failure cooling = {RATE_LIMITED_STATUS, FOREBAY_REPLY_RATE_LIMITED, NULL, retry};
+    return serving_answer_about_endpoint(request, cooling, "custom-provider: endpoint ", " is cooling down");
+}
+
+/** The key is turned off in the endpoint's accounts store, which nothing but a change to it ends. */
+static spisor_status answer_disabled(serving *request) {
+    own_failure disabled = {UNAVAILABLE_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
+    return serving_answer_about_endpoint(request, disabled, "custom-provider: the key of endpoint ",
+                                         " is disabled: set it again with the set-key action");
+}
+
+static spisor_status serve_claim(serving *request, const endpoint_claim *claim) {
+    if (claim->available) {
+        return encode_and_send(request);
+    }
+    return claim->knows_available_at ? answer_cooling(request, claim) : answer_disabled(request);
+}
+
+static spisor_status claim_and_send(serving *request) {
+    const provider_hooks *hooks = &request->provider->hooks;
+    endpoint_claim claim;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    request->now = hooks->now();
+    spisor_status status = endpoint_accounts_claim(&hooks->accounts, request->resolution.endpoint->id, request->now,
+                                                   &claim, &refusal);
+    if (status == SPISOR_OK) {
+        status = serve_claim(request, &claim);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_thrown(request, refusal.detail);
+    }
+    spisor_refusal_release(&refusal);
+    return status;
+}
+
+static spisor_status answer_without_key(serving *request) {
+    own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
+    return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
+                                         " has no usable API key: set one with the set-key action");
+}
+
+static spisor_status serve_endpoint(serving *request) {
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint->id,
+                                             &request->key, &refusal);
+    if (status == SPISOR_NONE || (status == SPISOR_OK && !text_is_visible(request->key))) {
+        status = answer_without_key(request);
+    } else if (status == SPISOR_OK) {
+        status = claim_and_send(request);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_thrown(request, refusal.detail);
+    }
+    spisor_refusal_release(&refusal);
+    return status;
+}
+
+static spisor_status resolve_and_serve(serving *request) {
+    if (!endpoint_resolve(&request->settings.endpoints, request->argument->request->model, &request->resolution)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    return request->resolution.endpoint != NULL ? serve_endpoint(request)
+                                                : answer_invalid(request, request->resolution.problem);
+}
+
+static void release_serving(serving *request) {
+    upstream_call_close(&request->call);
+    upstream_request_release(&request->request);
+    if (request->codec.format != NULL) {
+        request->codec.format->release_body(request->codec.service, &request->body);
+    }
+    endpoint_key_release(request->key);
+    spisor_memory_release(request->resolution.problem);
+    provider_settings_release(&request->settings);
+}
+
+spisor_status serve_request(const custom_provider *provider, const forebay_provider_handle_argument *argument,
+                            forebay_provider_handle_answer *answer) {
+    serving request;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    memset(&request, 0, sizeof request);
+    request.provider = provider;
+    request.argument = argument;
+    request.answer = answer;
+    spisor_status status = provider_settings_read(&provider->hooks.settings, &request.settings, &refusal);
+    if (status == SPISOR_OK) {
+        status = resolve_and_serve(&request);
+    } else if (serving_is_refusal(status)) {
+        status = serving_answer_thrown(&request, refusal.detail);
+    }
+    spisor_refusal_release(&refusal);
+    release_serving(&request);
+    if (status != SPISOR_OK) {
+        serve_release(answer);
+    }
+    return status;
+}
+
+spisor_status serve_stopped(forebay_provider_handle_answer *answer) {
+    spisor_status status = serving_throw(answer, "", PROVIDER_STOPPED_MESSAGE);
+    if (status != SPISOR_OK) {
+        serve_release(answer);
+    }
+    return status;
+}
+
+void serve_release(forebay_provider_handle_answer *answer) {
+    upstream_answer_release_response(answer->response);
+    failure_release(answer->failure);
+    answer->kind = 0;
+    answer->response = NULL;
+    answer->failure = NULL;
+    answer->stream = NULL;
+    if (spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, message))) {
+        spisor_memory_release((char *)answer->message);
+        answer->message = NULL;
+    }
+}

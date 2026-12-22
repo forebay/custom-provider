@@ -1,0 +1,60 @@
+{
+  "source": "EndpointRulesTest.acceptsPlainHttpAndIsNotCaseSensitiveAboutTheScheme, plain http to loopback alone (spisor rev 353)",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "a",
+        "label": "Groq",
+        "baseUrl": "http://127.0.0.1:8080/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "b",
+        "label": "Groq",
+        "baseUrl": "http://localhost:11434/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "c",
+        "label": "Groq",
+        "baseUrl": "http://LOCALHOST",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "d",
+        "label": "Groq",
+        "baseUrl": "http://[::1]:80/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "e",
+        "label": "Groq",
+        "baseUrl": "HTTPS://api.example/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

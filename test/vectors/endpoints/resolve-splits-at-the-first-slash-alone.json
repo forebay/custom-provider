@@ -1,0 +1,22 @@
+{
+  "source": "new",
+  "function": "resolve",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ],
+    "model": "groq/meta-llama/llama-3"
+  },
+  "result": {
+    "endpoint": "groq",
+    "model": "meta-llama/llama-3"
+  }
+}

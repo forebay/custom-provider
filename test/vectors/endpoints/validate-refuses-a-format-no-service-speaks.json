@@ -1,0 +1,59 @@
+{
+  "source": "EndpointRulesTest.rejectsAFormatNoTranslatorIsInstalledFor",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "a",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "bedrock",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "b",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "OpenAI",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "c",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "d",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "gemini",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "e",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "anthropic",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    "unsupported wire format: bedrock, not one of openai, gemini and anthropic",
+    "unsupported wire format: OpenAI, not one of openai, gemini and anthropic",
+    "unsupported wire format: none, not one of openai, gemini and anthropic",
+    null,
+    null
+  ]
+}

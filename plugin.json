@@ -1,45 +1,83 @@
 {
-  "$schema": "./node_modules/@intisy/bayonet/schema/plugin.schema.json",
-  "id": "custom-provider",
   "api": 1,
-  "entry": "dist/index.js",
+  "importName": "custom-provider",
+  "id": "custom-provider",
+  "version": "0.5.0",
+  "language": "c",
+  "entry": "custom-provider.plugin",
   "displayName": "Custom endpoints",
-  "capabilities": [
-    "provider",
-    "custom-endpoints",
-    "settings"
-  ],
+  "capabilities": {
+    "provides": ["forebay.provider"],
+    "consumes": []
+  },
   "services": {
+    "provides": ["custom-provider:keys"],
     "consumes": [
-      "provider-support"
+      "http",
+      "accounts",
+      "openai",
+      "gemini",
+      "anthropic",
+      "weivel.config",
+      "weivel.paths",
+      "weivel.secrets",
+      "weivel.log"
     ]
+  },
+  "actions": {
+    "set-key": {
+      "label": "Set an endpoint's API key (inputs endpoint and key)",
+      "call": {"service": "custom-provider:keys", "method": "set"}
+    },
+    "remove-key": {
+      "label": "Remove an endpoint's API key (input endpoint)",
+      "call": {"service": "custom-provider:keys", "method": "remove"}
+    },
+    "endpoints": {
+      "label": "List the endpoints, whether each has a key and why one is skipped",
+      "call": {"service": "custom-provider:keys", "method": "list"}
+    }
   },
   "config": {
     "defaults": {
-      "endpoints": []
+      "endpoints": [],
+      "idle_seconds": 600,
+      "body_limit_bytes": 33554432
     }
   },
-  "publish": {
-    "scopedOnly": true
+  "settings": {
+    "endpoints": {
+      "type": "structured",
+      "layer": "portable",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic",
+      "shape": {
+        "list": {
+          "fields": {
+            "id": "non-empty-text",
+            "label": "text",
+            "baseUrl": "non-empty-text",
+            "format": "non-empty-text",
+            "models": {"list": "non-empty-text"}
+          },
+          "required": ["id", "baseUrl", "format", "models"]
+        }
+      }
+    },
+    "idle_seconds": {"type": "number", "layer": "portable", "label": "Seconds an endpoint may send nothing before a request to it is given up"},
+    "body_limit_bytes": {"type": "number", "layer": "portable", "label": "The most bytes read of an endpoint's whole answer"}
   },
+  "access": [
+    {
+      "kind": "network",
+      "mode": "connect",
+      "target": "setting:endpoints",
+      "member": "baseUrl",
+      "why": "the endpoints requests are sent to"
+    }
+  ],
   "repo": {
     "role": "Custom user-endpoint provider",
     "category": "ai-provider",
-    "tech": [
-      "typescript"
-    ]
-  },
-  "marketplace": {
-    "categories": [
-      {
-        "id": "translators",
-        "label": "Translators",
-        "match": {
-          "topics": [
-            "vendor-translator"
-          ]
-        }
-      }
-    ]
+    "tech": ["c"]
   }
 }

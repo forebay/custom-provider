@@ -1,0 +1,189 @@
+#include "failure.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "cJSON.h"
+#include "forebay/reply.h"
+#include "spisor/allocation.h"
+#include "text.h"
+
+#define RATE_LIMITED_STATUS 429
+#define UNAUTHORIZED_STATUS 401
+#define FORBIDDEN_STATUS 403
+#define BAD_GATEWAY_STATUS 502
+#define MILLISECONDS_PER_SECOND 1000.0
+
+/** One failure and all it points at, freed whole, the name and the value of each header with it. */
+typedef struct failure_block {
+    forebay_ir_failure failure;
+    forebay_pair *headers;
+    char *body;
+} failure_block;
+
+/** The answer's headers read by name: what a reset is read from and what a failure hands on. */
+static const char *const RESPONSE_HEADERS[] = {
+    "content-type",
+    "retry-after",
+    "anthropic-ratelimit-unified-status",
+    "anthropic-ratelimit-unified-reset",
+    "anthropic-ratelimit-unified-5h-reset",
+    "x-should-retry",
+    "request-id",
+    "x-request-id",
+};
+
+const char *const *failure_header_names(size_t *count) {
+    *count = sizeof RESPONSE_HEADERS / sizeof RESPONSE_HEADERS[0];
+    return RESPONSE_HEADERS;
+}
+
+static uint32_t outcome_of(int64_t status) {
+    if (status == RATE_LIMITED_STATUS) {
+        return FOREBAY_ACCOUNTS_RATE_LIMITED;
+    }
+    return status == UNAUTHORIZED_STATUS || status == FORBIDDEN_STATUS ? FOREBAY_ACCOUNTS_ERROR : 0;
+}
+
+/** @implNote No refusal is asked for: every header has a name and a value and `now` is a clock's, so none can come. */
+spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
+                              double now, endpoint_report *verdict) {
+    const forebay_anthropic_definition *anthropic = formats->anthropic;
+    forebay_anthropic_reset_argument argument = SPISOR_INIT(forebay_anthropic_reset_argument);
+    forebay_anthropic_reset_answer answer = SPISOR_INIT(forebay_anthropic_reset_answer);
+    argument.headers = failure->headers;
+    argument.header_count = failure->header_count;
+    argument.now = now;
+    spisor_status status = anthropic->reset_time(anthropic->context, &argument, &answer, NULL);
+    memset(verdict, 0, sizeof *verdict);
+    verdict->outcome = outcome_of(failure->status);
+    verdict->now = now;
+    verdict->has_reset_at = answer.has_reset_at == 1;
+    verdict->reset_at = answer.reset_at;
+    return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
+}
+
+/** A failure with room for `most_headers` headers, at least one; NULL out of memory. */
+static failure_block *new_block(uint32_t status, failure_retry retry, size_t most_headers) {
+    failure_block *block = spisor_memory_allocate_zeroed(1, sizeof *block);
+    if (block == NULL) {
+        return NULL;
+    }
+    block->headers = spisor_memory_allocate_zeroed(most_headers, sizeof *block->headers);
+    if (block->headers == NULL) {
+        spisor_memory_release(block);
+        return NULL;
+    }
+    block->failure.size = (uint32_t)sizeof block->failure;
+    block->failure.status = status;
+    block->failure.headers = block->headers;
+    block->failure.has_retry_after = (uint32_t)retry.known;
+    block->failure.retry_after_milliseconds = retry.milliseconds;
+    return block;
+}
+
+/** Adds a header, both texts copied; 0 out of memory, with what was copied left to the failure's release. */
+static int add_header(failure_block *block, const char *name, const char *value) {
+    char *copied_name = spisor_memory_duplicate_text(name);
+    char *copied_value = spisor_memory_duplicate_text(value);
+    block->headers[block->failure.header_count].name = copied_name;
+    block->headers[block->failure.header_count].value = copied_value;
+    block->failure.header_count++;
+    if (copied_value != NULL) {
+        text_make_utf8(copied_value);
+    }
+    return copied_name != NULL && copied_value != NULL;
+}
+
+static const char *reply_kind_name(uint32_t reply_kind) {
+    switch (reply_kind) {
+    case FOREBAY_REPLY_API_ERROR:
+        return "FOREBAY_REPLY_API_ERROR";
+    case FOREBAY_REPLY_RATE_LIMITED:
+        return "FOREBAY_REPLY_RATE_LIMITED";
+    case FOREBAY_REPLY_INVALID_REQUEST:
+        return "FOREBAY_REPLY_INVALID_REQUEST";
+    default:
+        return "FOREBAY_REPLY_PROVIDER_FAILURE";
+    }
+}
+
+static char *body_of(const own_failure *failure) {
+    cJSON *body = cJSON_CreateObject();
+    char *text = NULL;
+    if (body != NULL && cJSON_AddStringToObject(body, "reply_kind", reply_kind_name(failure->reply_kind)) != NULL &&
+        cJSON_AddStringToObject(body, "message", failure->message) != NULL) {
+        text = cJSON_PrintUnformatted(body);
+    }
+    cJSON_Delete(body);
+    return text;
+}
+
+/** HTTP's `retry-after` takes whole seconds, so a wait is rounded up and a reset is never announced early. */
+static int add_retry_after(failure_block *block, double milliseconds) {
+    double seconds = ceil(milliseconds / MILLISECONDS_PER_SECOND);
+    int length = snprintf(NULL, 0, "%.0f", seconds);
+    char *text = length < 0 ? NULL : spisor_memory_allocate((size_t)length + 1);
+    if (text == NULL) {
+        return 0;
+    }
+    snprintf(text, (size_t)length + 1, "%.0f", seconds);
+    int added = add_header(block, "retry-after", text);
+    spisor_memory_release(text);
+    return added;
+}
+
+/** The failure when it is whole, else NULL with it freed. */
+static forebay_ir_failure *finished(failure_block *block, int whole) {
+    if (!whole) {
+        failure_release(&block->failure);
+        return NULL;
+    }
+    return &block->failure;
+}
+
+forebay_ir_failure *failure_of_own(const own_failure *failure) {
+    failure_block *block = new_block(failure->status, failure->retry, 2);
+    if (block == NULL) {
+        return NULL;
+    }
+    block->body = body_of(failure);
+    block->failure.body = block->body;
+    return finished(block, block->body != NULL && add_header(block, "content-type", "application/json") &&
+                               (!failure->retry.known || add_retry_after(block, failure->retry.milliseconds)));
+}
+
+forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry) {
+    int in_range = failure->status >= 100 && failure->status <= 599;
+    uint32_t status = in_range ? (uint32_t)failure->status : BAD_GATEWAY_STATUS;
+    failure_block *block = new_block(status, retry, failure->header_count + 1);
+    if (block == NULL) {
+        spisor_memory_release(failure->body);
+        failure->body = NULL;
+        return NULL;
+    }
+    block->body = failure->body;
+    block->failure.body = block->body;
+    failure->body = NULL;
+    text_make_utf8(block->body);
+    int whole = 1;
+    for (size_t index = 0; whole && index < failure->header_count; index++) {
+        whole = add_header(block, failure->headers[index].name, failure->headers[index].value);
+    }
+    return finished(block, whole);
+}
+
+void failure_release(const forebay_ir_failure *failure) {
+    failure_block *block = (failure_block *)failure;
+    if (block == NULL) {
+        return;
+    }
+    for (size_t index = 0; index < block->failure.header_count; index++) {
+        spisor_memory_release((char *)block->headers[index].name);
+        spisor_memory_release((char *)block->headers[index].value);
+    }
+    spisor_memory_release(block->headers);
+    spisor_memory_release(block->body);
+    spisor_memory_release(block);
+}

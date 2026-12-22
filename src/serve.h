@@ -1,0 +1,20 @@
+#ifndef CUSTOM_PROVIDER_SERVE_H
+#define CUSTOM_PROVIDER_SERVE_H
+
+#include "provider.h"
+
+/**
+ * Serves one request into the empty `answer`, whose `message` is written only when its size reaches it.
+ *
+ * @return OK, whatever became of the request; OUT_OF_MEMORY with the answer empty.
+ */
+spisor_status serve_request(const custom_provider *provider, const forebay_provider_handle_argument *argument,
+                            forebay_provider_handle_answer *answer);
+
+/** Answers a call that came once the provider was ended. */
+spisor_status serve_stopped(forebay_provider_handle_answer *answer);
+
+/** Frees what serve_request put in the answer, a stream apart, and leaves it empty. */
+void serve_release(forebay_provider_handle_answer *answer);
+
+#endif

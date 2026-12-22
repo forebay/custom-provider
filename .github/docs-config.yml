@@ -1,5 +1,2 @@
 kind: generic
-description: Generic provider for user-configured HTTP AI endpoints (IR <-> vendor wire via translator submodules), key via basekit/auth.
-badges:
-  - npm-version
-  - npm-downloads
+description: Sends requests to the HTTP AI endpoints a user configures, in the OpenAI, Gemini or Anthropic format
