@@ -46,6 +46,8 @@ typedef struct fake_script {
     /** 1 for an `open`, or a `read` past the last chunk, that waits until its cancel is cancelled. */
     int hold_open;
     int hold_read;
+    /** What every `read` past the last chunk answers until its cancel is cancelled, NULL for nothing. */
+    const char *repeat_until_cancelled;
     /** Called once while the next open is answered, NULL for nothing, so a test can have more happen meanwhile. */
     void (*meanwhile)(void *data);
     void *meanwhile_data;
@@ -80,10 +82,14 @@ static inline int fake_is_cancelled(fake_http *http, const struct runtime_http_c
     return cancelled;
 }
 
-static inline void fake_wait_for_cancel(fake_http *http, const struct runtime_http_cancel *cancel) {
+static inline void fake_say_held(fake_http *http) {
     spisor_mutex_lock(&http->lock);
     http->waiting = 1;
     spisor_mutex_unlock(&http->lock);
+}
+
+static inline void fake_wait_for_cancel(fake_http *http, const struct runtime_http_cancel *cancel) {
+    fake_say_held(http);
     while (!fake_is_cancelled(http, cancel)) {
         fake_pause();
     }
@@ -162,12 +168,11 @@ static inline spisor_status fake_open(void *context, const runtime_http_request 
     return SPISOR_OK;
 }
 
-static inline spisor_status fake_chunk(fake_http *http, runtime_http_chunk *chunk) {
-    char *bytes = spisor_memory_duplicate_text(http->script.chunks[http->next_chunk]);
+static inline spisor_status fake_chunk(fake_http *http, const char *text, runtime_http_chunk *chunk) {
+    char *bytes = spisor_memory_duplicate_text(text);
     if (bytes == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    http->next_chunk++;
     http->live_chunks++;
     chunk->bytes = (const uint8_t *)bytes;
     chunk->length = strlen(bytes);
@@ -186,7 +191,13 @@ static inline spisor_status fake_read(void *context, const runtime_http_response
         return spisor_refuse(refusal, "the transfer was cancelled", NULL);
     }
     if (http->next_chunk < http->script.chunk_count) {
-        return fake_chunk(http, chunk);
+        spisor_status status = fake_chunk(http, http->script.chunks[http->next_chunk], chunk);
+        http->next_chunk += status == SPISOR_OK;
+        return status;
+    }
+    if (http->script.repeat_until_cancelled != NULL) {
+        fake_say_held(http);
+        return fake_chunk(http, http->script.repeat_until_cancelled, chunk);
     }
     return http->script.refuse_read == NULL ? SPISOR_NONE : spisor_refuse(refusal, http->script.refuse_read, NULL);
 }
