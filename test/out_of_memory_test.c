@@ -242,6 +242,29 @@ static int open_failing(provider_world *world, allocation_failure_mode mode, uin
     return failed;
 }
 
+/** A provider of its own each time, since it remembers the model it logged. */
+static int lowered_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    int64_t before = spisor_memory_live_blocks();
+    custom_provider *provider = custom_provider_open(&world->hooks);
+    forebay_ir_thinking thinking = {1, 1, 20000};
+    asked_request asked;
+    ask_for(&asked, "ant/opus", 0);
+    asked.request.max_tokens = 32000;
+    asked.request.thinking = &thinking;
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    argument.request = &asked.request;
+    fail_allocation(mode, attempt);
+    spisor_status status = provider->definition.handle(provider->definition.context, &argument, &answer, NULL);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK || status == SPISOR_OUT_OF_MEMORY);
+    provider->definition.release_handle_answer(provider->definition.context, &answer);
+    custom_provider_close(provider);
+    expect_nothing_left(world, before, "a lowered maximum", attempt);
+    return failed;
+}
+
 /** The action `index` of the keys service called for the endpoint open, with allocation `attempt` failing. */
 static int action_failing(provider_world *world, size_t index, allocation_failure_mode mode, uint64_t attempt) {
     static const weivel_standard_entry ENTRIES[] = {
@@ -332,6 +355,10 @@ int main(void) {
     world_set(&world, WORLD_IN_CLEAR);
     with_every_failure(&world, set_failing, "set-key in clear");
     with_every_failure(&world, models_failing, "models in clear");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", "
+                      "\"format\": \"anthropic\", \"output\": 16384, \"models\": [\"opus\"]}]}");
+    world_script(&world, 200, ANTHROPIC_WHOLE_CHUNKS, 1);
+    with_every_failure(&world, lowered_failing, "a lowered maximum");
     world_set(&world, SIZED_ENDPOINTS);
     with_every_failure(&world, models_failing, "models with sizes");
     with_every_failure(&world, list_failing, "endpoints with sizes");

@@ -4,6 +4,7 @@
 #include "endpoint_accounts.h"
 #include "forebay/provider.h"
 #include "provider_settings.h"
+#include "said_once.h"
 #include "token_table.h"
 #include "weivel/services.h"
 #include "wire_format.h"
@@ -33,6 +34,8 @@ typedef struct custom_provider {
     forebay_provider_definition definition;
     provider_hooks hooks;
     token_table *calls;
+    /** The models an application was logged to have asked for more than they write. */
+    said_once *lowered;
 } custom_provider;
 
 /** The refusal and the message of every call once the provider was ended. */

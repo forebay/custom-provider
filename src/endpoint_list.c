@@ -5,6 +5,24 @@
 #include "endpoint_rules.h"
 #include "spisor/allocation.h"
 
+static const char *const ENDPOINT_MEMBERS[] = {"id",      "label",   "baseUrl", "format", "dialect",
+                                                "context", "output", "models",  NULL};
+static const char *const MODEL_MEMBERS[] = {"id", "context", "output", NULL};
+
+/** The record's first member that is none of `known`, which ends with NULL; NULL when there is none. */
+static const char *unknown_member_of(const spisor_value *record, const char *const *known) {
+    for (size_t index = 0; record->kind == SPISOR_VALUE_RECORD && index < record->count; index++) {
+        const char *const *at = known;
+        while (*at != NULL && strcmp(*at, record->entries[index].key) != 0) {
+            at++;
+        }
+        if (*at == NULL) {
+            return record->entries[index].key;
+        }
+    }
+    return NULL;
+}
+
 static const char *text_of(const spisor_value *value) {
     return value != NULL && value->kind == SPISOR_VALUE_TEXT ? value->text : NULL;
 }
@@ -37,7 +55,7 @@ static endpoint_sizes read_sizes(const spisor_value *record) {
 /** Reads a model written as its id alone or as a record of its id and its sizes. */
 static endpoint_model read_model(const spisor_value *value, const endpoint_sizes *fallback) {
     endpoint_model model = {value->kind == SPISOR_VALUE_TEXT ? value->text : text_member(value, "id"),
-                            read_sizes(value)};
+                            read_sizes(value), unknown_member_of(value, MODEL_MEMBERS)};
     model.sizes.context = model.sizes.context == 0 ? fallback->context : model.sizes.context;
     model.sizes.output = model.sizes.output == 0 ? fallback->output : model.sizes.output;
     return model;
@@ -77,6 +95,7 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->format = wire_format_named(item->format_name);
     item->dialect = text_member(value, "dialect");
     item->sizes = read_sizes(value);
+    item->unknown_member = unknown_member_of(value, ENDPOINT_MEMBERS);
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }
 

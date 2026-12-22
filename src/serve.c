@@ -1,10 +1,12 @@
 #include "serve.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "endpoint_keys.h"
 #include "forebay/reply.h"
 #include "older_dialect.h"
+#include "output_limit.h"
 #include "serving.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
@@ -15,6 +17,7 @@
 #define NO_KEY_STATUS 401
 #define RATE_LIMITED_STATUS 429
 #define UNAVAILABLE_STATUS 503
+#define LOWERED_BYTES 128
 
 static spisor_status answer_invalid(serving *request, const char *why) {
     own_failure failure = {INVALID_REQUEST_STATUS, FOREBAY_REPLY_INVALID_REQUEST, why, {0, 0}};
@@ -74,13 +77,35 @@ static spisor_status encode_and_send(serving *request, const forebay_ir_request 
     return status;
 }
 
-/** The request as the upstream is asked it, under the model's own name and in the endpoint's dialect. */
+static void log_lowered(const serving *request, uint64_t most) {
+    const provider_hooks *hooks = &request->provider->hooks;
+    const forebay_ir_request *asked = request->argument->request;
+    char limits[LOWERED_BYTES];
+    snprintf(limits, sizeof limits,
+             " for at most %llu tokens, its stated output, where an application asked for %llu",
+             (unsigned long long)most, (unsigned long long)asked->max_tokens);
+    char *line = text_joined("custom-provider asks ", asked->model, limits, NULL);
+    if (line != NULL && said_once_is_first(request->provider->lowered, asked->model)) {
+        hooks->log(hooks->log_data, PROVIDER_LOG_INFO, line);
+    }
+    spisor_memory_release(line);
+}
+
+/**
+ * The request as the upstream is asked it: under the model's own name, for no more than the model writes, and in the
+ * endpoint's dialect.
+ */
 static spisor_status send_as_asked(serving *request) {
     forebay_ir_request upstream = *request->argument->request;
     older_dialect older = {{0}, NULL};
     upstream.size = (uint32_t)sizeof upstream;
     upstream.model = request->resolution.model;
-    if (endpoint_is_older(request->resolution.endpoint) && !older_dialect_ask(&upstream, &older)) {
+    const endpoint *served = request->resolution.endpoint;
+    forebay_ir_thinking thinking;
+    if (output_limit_ask(&upstream, endpoint_most_output(served, upstream.model), served->format, &thinking)) {
+        log_lowered(request, upstream.max_tokens);
+    }
+    if (endpoint_is_older(served) && !older_dialect_ask(&upstream, &older)) {
         return SPISOR_OUT_OF_MEMORY;
     }
     spisor_status status = encode_and_send(request, &upstream);
