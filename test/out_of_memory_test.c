@@ -29,18 +29,39 @@ static const char *const GEMINI_WHOLE_CHUNKS[] = {GEMINI_WHOLE};
 static const char *const ANTHROPIC_WHOLE_CHUNKS[] = {ANTHROPIC_WHOLE};
 static const char *const FAILURE_CHUNKS[] = {"{\"error\":", "\"no\"}"};
 static const char *const HTML_CHUNKS[] = {"<html>"};
+static const char *const HIDDEN_ERROR_CHUNKS[] = {"{\"error\":{\"code\":429,\"message\":\"bad " WORLD_KEY "\"}}"};
+static const char *const RETRY_INFO_CHUNKS[] = {
+    "{\"error\":{\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"45s\"}]}}"};
+static const char *const GEMINI_STREAM[] = {
+    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]}}]}\n\n",
+    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" there\"}]},\"finishReason\":\"STOP\"}]}\n\n"};
+static const char *const ANTHROPIC_STREAM[] = {
+    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi there\"}}\n\ns",
+    "ecret\n\ndata: {\"type\":\"message_stop\"}\n\n"};
+static const char *const SHORT_ERROR_STREAM[] = {
+    "data: {\"type\":\"error\",\"error\":{\"type\":\"a k3y\",\"message\":\"Hi there\"}}\n\n",
+    "data: {\"type\":\"message_stop\"}\n\n"};
 
 static const memory_case CASES[] = {
     {"an openai reply", "open/small", 0, 200, OPENAI_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
     {"a gemini reply", "gem/flash", 0, 200, GEMINI_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
     {"an anthropic reply", "ant/opus", 0, 200, ANTHROPIC_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
     {"an openai stream", "open/small", 1, 200, OPENAI_STREAM, 3, FOREBAY_PROVIDER_HANDLE_STREAM},
+    {"a gemini stream", "gem/flash", 1, 200, GEMINI_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
+    {"an anthropic stream", "ant/opus", 1, 200, ANTHROPIC_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
+    {"an error inside a 200", "open/small", 0, 200, HIDDEN_ERROR_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"google's 429", "open/small", 0, 429, RETRY_INFO_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"a refused key", "open/small", 0, 401, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an upstream's 429", "open/small", 0, 429, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an upstream's 500", "ant/opus", 1, 500, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an unreadable reply", "open/small", 0, 200, HTML_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"a model without an endpoint", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"a skipped endpoint", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
 };
+
+/** The key is `k3y`, hidden in the error's own copy. */
+static const memory_case SHORT_KEY_CASE = {"a short key in a stream's error", "ant/opus", 1, 200, SHORT_ERROR_STREAM, 2,
+                                           FOREBAY_PROVIDER_HANDLE_STREAM};
 
 /** The next event or end of a stream, asked for again with memory back when it ran out, as its contract allows. */
 static void next_until_answered(provider_world *world, forebay_provider_stream *stream,
@@ -130,6 +151,86 @@ static void handle_with_every_failure(provider_world *world, const memory_case *
     }
 }
 
+/** A request on a key that cools, whose store says it was last seen a day later than the clock does now. */
+static int cooling_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    char store[WORLD_PATH_BYTES + 64];
+    char text[256];
+    forebay_provider_handle_answer answer;
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
+    snprintf(text, sizeof text,
+             "{\"accounts\": [{\"id\": \"key\", \"cooldownReason\": \"key refused with 403\", "
+             "\"lastUsed\": %.0f, \"coolingDownUntil\": %.0f}]}",
+             world_clock + 86400000, world_clock + 86460000);
+    world_write(store, text);
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world_handle(world, "open/small", 0, 1, &answer);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    if (status == SPISOR_OUT_OF_MEMORY) {
+        CHECK(is_empty(&answer));
+    } else if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN) {
+        expect_own_failure(&answer, 403, "FOREBAY_REPLY_API_ERROR", "refused the key");
+        expect_wait(&answer, 60000);
+    }
+    world_release(world, &answer);
+    expect_nothing_left(world, before, "a cooling key", attempt);
+    return failed;
+}
+
+/** The models asked for with the key of an endpoint noted that the settings no longer hold. */
+static int deleting_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    char notes[WORLD_PATH_BYTES + 64];
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    snprintf(notes, sizeof notes, "%s/keys.json", world->accounts_folder);
+    world_write(notes, "{\"accounts\": [{\"id\": \"gone\"}]}");
+    CHECK(world_set_secret(world, "endpoint.gone.key", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
+    world->log[0] = '\0';
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->models(world->definition->context, &answer, NULL);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK || (status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL));
+    CHECK(failed || world_secret_named(world, "endpoint.gone.key") == NULL);
+    world->definition->release_models_answer(world->definition->context, &answer);
+    expect_nothing_left(world, before, "deleting a key", attempt);
+    return failed;
+}
+
+/** An Anthropic request with two beta headers and an older OpenAI one, whose extensions are extended. */
+static int asking_failing(provider_world *world, const char *model, allocation_failure_mode mode, uint64_t attempt) {
+    static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}};
+    static const spisor_entry NOTES[] = {{"x", 1, {SPISOR_VALUE_BOOLEAN, 1, 0, NULL, 0, NULL, NULL, 0}}};
+    static const spisor_value EXTENSIONS = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, NOTES, 1};
+    asked_request asked;
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    ask_for(&asked, model, 0);
+    asked.request.extensions = &EXTENSIONS;
+    argument.request = &asked.request;
+    argument.headers = BETAS;
+    argument.header_count = 2;
+    world_script(world, 500, NULL, 0);
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->handle(world->definition->context, &argument, &answer, NULL);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK || (status == SPISOR_OUT_OF_MEMORY && is_empty(&answer)));
+    world_release(world, &answer);
+    expect_nothing_left(world, before, model, attempt);
+    return failed;
+}
+
+static int betas_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return asking_failing(world, "ant/opus", mode, attempt);
+}
+
+static int older_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return asking_failing(world, "old/small", mode, attempt);
+}
+
 static int models_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
     int64_t before = spisor_memory_live_blocks();
@@ -216,7 +317,18 @@ int main(void) {
     for (size_t index = 0; index < sizeof CASES / sizeof CASES[0]; index++) {
         handle_with_every_failure(&world, &CASES[index]);
     }
+    world_give_key(&world, "ant", "k3y");
+    handle_with_every_failure(&world, &SHORT_KEY_CASE);
+    with_every_failure(&world, cooling_failing, "a cooling key");
     with_every_failure(&world, models_failing, "models");
+    with_every_failure(&world, deleting_failing, "deleting a removed endpoint's key");
+    with_every_failure(&world, betas_failing, "two beta headers");
+    world_set(&world, "{\"idle_seconds\": 0, \"endpoints\": [{\"id\": \"old\", \"baseUrl\": \"https://o.example\", "
+                      "\"format\": \"openai\", \"dialect\": \"older\", \"models\": [\"small\"]}, "
+                      "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
+                      "\"models\": [\"small\"]}]}");
+    world_give_key(&world, "old", WORLD_KEY);
+    with_every_failure(&world, older_failing, "an older endpoint");
     with_every_failure(&world, open_failing, "opening the provider");
     with_every_failure(&world, set_failing, "set-key");
     with_every_failure(&world, list_failing, "endpoints");
