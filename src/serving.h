@@ -49,7 +49,10 @@ spisor_status serving_answer_failure(serving *request, const own_failure *failur
 spisor_status serving_answer_about_endpoint(serving *request, own_failure failure, const char *before,
                                             const char *after);
 
-/** Records how the request went on the endpoint's key; a record that fails is logged, and the answer still given. */
+/**
+ * Records how the request went on the endpoint's key, unless another was set since; a record that fails is logged, and
+ * the answer still given.
+ */
 void serving_report(const serving *request, const endpoint_report *went);
 
 #endif

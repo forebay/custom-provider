@@ -32,6 +32,24 @@ static spisor_status store_of(const endpoint_accounts *accounts, const char *id,
     return status;
 }
 
+/** @implNote The name is no store's, since the accounts service locks a store by a file named after it. */
+spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, spisor_lock **lock,
+                                     spisor_refusal *refusal) {
+    char *path = NULL;
+    char *name = text_joined("guard.", id, ".lock", NULL);
+    spisor_status status = name == NULL ? SPISOR_OUT_OF_MEMORY : account_store_path(accounts, name, &path, refusal);
+    if (status == SPISOR_OK) {
+        status = spisor_lock_file(path, lock);
+        if (status == SPISOR_REFUSED) {
+            status = spisor_refuse(refusal, "the lock of an endpoint's accounts cannot be taken",
+                                   "check that the plugin's folder for its accounts can be written");
+        }
+    }
+    spisor_memory_release(path);
+    spisor_memory_release(name);
+    return status;
+}
+
 static spisor_entry time_entry(const char *key, double time) {
     spisor_value value = {SPISOR_VALUE_NUMBER, 0, time, NULL, 0, NULL, NULL, 0};
     spisor_entry entry = {key, strlen(key), value};
@@ -132,11 +150,12 @@ static spisor_status claim_cooling(const endpoint_accounts *accounts, const char
     if (status != SPISOR_OK) {
         return status;
     }
-    if (now < seen_at) {
+    int went_back = now < seen_at;
+    if (went_back) {
         claim->available_at = fmax(claim->available_at - seen_at, 0) + now;
         claim->available = claim->available_at <= now;
     }
-    return write_account(accounts, store, &now, &claim->available_at, refusal);
+    return write_account(accounts, store, &now, went_back ? &claim->available_at : NULL, refusal);
 }
 
 static spisor_status claim_in(const endpoint_accounts *accounts, const char *store, double now, endpoint_claim *claim,

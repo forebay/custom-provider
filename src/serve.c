@@ -123,13 +123,24 @@ static spisor_status serve_claim(serving *request, const endpoint_claim *claim) 
     return claim->knows_available_at ? answer_cooling(request, claim) : answer_disabled(request);
 }
 
+/** @implNote The time is read under the lock: another's claim made while it waited would look like a clock set back. */
+static spisor_status claim_key(serving *request, endpoint_claim *claim, spisor_refusal *refusal) {
+    const endpoint_accounts *accounts = &request->provider->hooks.accounts;
+    const char *id = request->resolution.endpoint->id;
+    spisor_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(accounts, id, &lock, refusal);
+    if (status == SPISOR_OK) {
+        request->now = request->provider->hooks.now();
+        status = endpoint_accounts_claim(accounts, id, request->now, claim, refusal);
+    }
+    spisor_unlock(lock);
+    return status;
+}
+
 static spisor_status claim_and_send(serving *request) {
-    const provider_hooks *hooks = &request->provider->hooks;
     endpoint_claim claim;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    request->now = hooks->now();
-    spisor_status status = endpoint_accounts_claim(&hooks->accounts, request->resolution.endpoint->id, request->now,
-                                                   &claim, &refusal);
+    spisor_status status = claim_key(request, &claim, &refusal);
     if (status == SPISOR_OK) {
         status = serve_claim(request, &claim);
     } else if (serving_is_refusal(status)) {
