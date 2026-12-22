@@ -1,0 +1,200 @@
+#include "endpoint_rules.h"
+
+#include <string.h>
+
+#include "spisor/allocation.h"
+#include "text.h"
+#include "upstream_request.h"
+
+#define LONGEST_ID 128
+#define PORT_DIGITS 5
+
+static int is_blank(const char *text) {
+    return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
+}
+
+static const char *id_problem(const char *id) {
+    if (is_blank(id)) {
+        return "endpoint id is required";
+    }
+    if (!text_is_name(id)) {
+        return "endpoint id may only use letters, numbers, dot, dash and underscore";
+    }
+    return strlen(id) > LONGEST_ID ? "endpoint id may have at most 128 characters" : NULL;
+}
+
+/** The text after `scheme` and `://`, the scheme compared ignoring case; NULL for a url of another scheme. */
+static const char *after_scheme(const char *url, const char *scheme) {
+    for (; *scheme != '\0'; scheme++, url++) {
+        if (*url != *scheme && *url != *scheme - 'a' + 'A') {
+            return NULL;
+        }
+    }
+    return strncmp(url, "://", 3) == 0 ? url + 3 : NULL;
+}
+
+/** Whether the authority of `length` bytes is `host` alone or with a port after it. */
+static int is_host(const char *authority, size_t length, const char *host) {
+    size_t host_length = strlen(host);
+    if (length < host_length || (length > host_length && authority[host_length] != ':')) {
+        return 0;
+    }
+    for (size_t index = 0; index < host_length; index++) {
+        char character = authority[index];
+        char lower = character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a') : character;
+        if (lower != host[index]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int is_loopback(const char *authority, size_t length) {
+    return is_host(authority, length, "localhost") || is_host(authority, length, "127.0.0.1") ||
+           is_host(authority, length, "[::1]");
+}
+
+/** Whether an authority names a host, with nothing after it or a port of digits. */
+static int is_authority(const char *authority, size_t length) {
+    const char *end = authority + length;
+    const char *bracket = length > 0 && authority[0] == '[' ? memchr(authority, ']', length) : NULL;
+    if (length > 0 && authority[0] == '[' && bracket == NULL) {
+        return 0;
+    }
+    const char *host_end = bracket != NULL ? bracket + 1 : memchr(authority, ':', length);
+    if (host_end == NULL || host_end == end) {
+        return length > 0;
+    }
+    size_t digits = strspn(host_end + 1, "0123456789");
+    return host_end != authority && *host_end == ':' && digits > 0 && digits <= PORT_DIGITS &&
+           host_end + 1 + digits == end;
+}
+
+static int names_a_scheme(const char *url) {
+    const char *colon = strstr(url, "://");
+    return colon != NULL && colon != url && strcspn(url, "/?#") > (size_t)(colon - url);
+}
+
+static const char *base_url_problem(const char *url) {
+    if (is_blank(url)) {
+        return "base URL is required";
+    }
+    const char *plain = after_scheme(url, "http");
+    const char *authority = plain != NULL ? plain : after_scheme(url, "https");
+    if (!text_is_visible(url) || strchr(url, '\\') != NULL || (authority == NULL && !names_a_scheme(url))) {
+        return "base URL is not a valid URL";
+    }
+    if (authority == NULL) {
+        return "base URL must be http or https";
+    }
+    size_t length = strcspn(authority, "/?#");
+    if (memchr(authority, '@', length) != NULL) {
+        return "base URL may not carry a user name or a password: the key is set with the set-key action";
+    }
+    if (!is_authority(authority, length)) {
+        return "base URL is not a valid URL";
+    }
+    if (strpbrk(authority, "?#") != NULL) {
+        return "base URL may not carry a query or a fragment, since each request's path is added at its end";
+    }
+    return plain == NULL || is_loopback(authority, length)
+               ? NULL
+               : "base URL must be https, except on localhost, 127.0.0.1 and [::1]";
+}
+
+const char *endpoint_model_problem(const endpoint *served, const char *model) {
+    if (is_blank(model)) {
+        return "a model id is empty or no text";
+    }
+    return upstream_model_problem(served->format, model);
+}
+
+static const char *models_problem(const endpoint *item) {
+    if (item->model_count == 0) {
+        return "at least one model id is required";
+    }
+    const char *problem = NULL;
+    for (size_t index = 0; problem == NULL && index < item->model_count; index++) {
+        problem = endpoint_model_problem(item, item->models[index]);
+    }
+    return problem;
+}
+
+static const endpoint *earlier_with_id_of(const endpoint_list *list, size_t index) {
+    const char *id = list->items[index].id;
+    for (size_t earlier = 0; earlier < index; earlier++) {
+        if (list->items[earlier].id != NULL && text_equals_ignoring_case(list->items[earlier].id, id)) {
+            return &list->items[earlier];
+        }
+    }
+    return NULL;
+}
+
+/** The fixed text of the first rule after the id's the endpoint breaks, NULL when it breaks none. */
+static const char *serving_problem(const endpoint *item) {
+    const char *problem = base_url_problem(item->base_url);
+    return problem != NULL ? problem : models_problem(item);
+}
+
+int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
+    const endpoint *item = &list->items[index];
+    const char *fixed = id_problem(item->id);
+    const endpoint *earlier = fixed == NULL ? earlier_with_id_of(list, index) : NULL;
+    if (earlier != NULL) {
+        *problem = text_joined("there is already an endpoint called ", earlier->id, NULL);
+        return *problem != NULL;
+    }
+    if (fixed == NULL && item->format == NULL) {
+        const char *name = item->format_name == NULL ? "none" : item->format_name;
+        *problem = text_joined("unsupported wire format: ", name, ", not one of ", wire_format_names(), NULL);
+        return *problem != NULL;
+    }
+    fixed = fixed != NULL ? fixed : serving_problem(item);
+    *problem = fixed == NULL ? NULL : spisor_memory_duplicate_text(fixed);
+    return fixed == NULL || *problem != NULL;
+}
+
+const endpoint *endpoint_named(const endpoint_list *list, const char *id) {
+    for (size_t index = 0; index < list->count; index++) {
+        if (list->items[index].id != NULL && strcmp(list->items[index].id, id) == 0) {
+            return &list->items[index];
+        }
+    }
+    return NULL;
+}
+
+/** Fills the resolution for `id`, the part before the slash, whose endpoint may be missing or unusable. */
+static int resolve_id(const endpoint_list *list, const char *id, endpoint_resolution *resolution) {
+    const endpoint *found = endpoint_named(list, id);
+    if (found == NULL) {
+        resolution->problem = text_joined("custom-provider: unknown endpoint ", id, NULL);
+    } else if (found->problem != NULL) {
+        resolution->problem = text_joined("custom-provider: endpoint ", id, " cannot be used: ", found->problem, NULL);
+    } else {
+        const char *problem = endpoint_model_problem(found, resolution->model);
+        if (problem == NULL) {
+            resolution->endpoint = found;
+            return 1;
+        }
+        resolution->problem = text_joined("custom-provider: ", problem, NULL);
+    }
+    return resolution->problem != NULL;
+}
+
+int endpoint_resolve(const endpoint_list *list, const char *model, endpoint_resolution *resolution) {
+    memset(resolution, 0, sizeof *resolution);
+    const char *slash = strchr(model, '/');
+    if (slash == NULL) {
+        resolution->problem = text_joined("custom-provider: model must be <endpointId>/<model>, got: ", model, NULL);
+        return resolution->problem != NULL;
+    }
+    char *id = spisor_memory_duplicate_text(model);
+    if (id == NULL) {
+        return 0;
+    }
+    id[slash - model] = '\0';
+    resolution->model = slash + 1;
+    int whole = resolve_id(list, id, resolution);
+    spisor_memory_release(id);
+    return whole;
+}

@@ -7,15 +7,15 @@
       "account": "forebay"
     }
   ],
-  "description": "Sends requests to HTTP AI endpoints the user configures.",
+  "description": "A provider in C that sends requests to the HTTP AI endpoints a user configures, in the OpenAI, Gemini or Anthropic format.",
   "topics": [
     "ai",
     "ai-provider",
     "ai-proxy",
+    "c",
     "forebay",
     "llm",
-    "provider",
-    "typescript"
+    "provider"
   ],
   "implements": [
     {
@@ -41,6 +41,67 @@
           "version": 1
         }
       ]
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "git:f13b30ab5b1c2d06813e323bc9b23ce011134d2e",
+      "at": [
+        "github:1434954468"
+      ],
+      "commit": "aeaa74626aac244038092f50c9346ee63710945a",
+      "path": "siblings/forebay-library",
+      "nested": [
+        "library"
+      ]
+    },
+    {
+      "id": "git:48f4f179323bba14d0bbde60183da7c9d50acdbb",
+      "at": [
+        "github:1455223370"
+      ],
+      "commit": "978889f7c84df35f9847f0aee5387eaae6e61c61",
+      "path": "siblings/core"
+    },
+    {
+      "id": "git:d343862b1b1c21340122e4cc3c30793431ffad22",
+      "at": [
+        "github:1456093642"
+      ],
+      "commit": "5b7c7456d459ff9dd18617a91db79cb79277c06e",
+      "path": "siblings/standard"
+    },
+    {
+      "id": "git:c6dddbd02bad9654ed58cdb0feb360934d105dec",
+      "at": [
+        "github:321154"
+      ],
+      "commit": "0051b11c99779f8aa9ea912919c8421dea3e7a24",
+      "path": "siblings/libffi"
+    },
+    {
+      "id": "git:7a5a7e6514447b1319909a2f20ad10c43ffc3237",
+      "at": [
+        "github:1457141747"
+      ],
+      "commit": "a9b8060950247792d785cd182fa3d9250fa15f49",
+      "path": "siblings/c"
+    },
+    {
+      "id": "git:f208cfe09b23274fafce2cb15d10451f1bb3b9f8",
+      "at": [
+        "github:1472199689"
+      ],
+      "commit": "7215b6d43f6c3bf734d55e7cbf51c63bd6c5c209",
+      "path": "siblings/naula"
+    },
+    {
+      "id": "git:afb130120c6e180eb1c4ab4d014ee5b52d711aca",
+      "at": [
+        "github:1485076390"
+      ],
+      "commit": "028139842b44c23144e9486506b6072acbc5fc42",
+      "path": "siblings/download"
     }
   ]
 }

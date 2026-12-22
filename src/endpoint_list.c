@@ -1,0 +1,83 @@
+#include "endpoint_list.h"
+
+#include <string.h>
+
+#include "endpoint_rules.h"
+#include "spisor/allocation.h"
+
+static const char *text_of(const spisor_value *value) {
+    return value != NULL && value->kind == SPISOR_VALUE_TEXT ? value->text : NULL;
+}
+
+static const char *text_member(const spisor_value *record, const char *key) {
+    return text_of(spisor_value_member(record, key, strlen(key)));
+}
+
+static int read_models(const spisor_value *models, endpoint *item) {
+    if (models == NULL || models->kind != SPISOR_VALUE_LIST || models->count == 0) {
+        return 1;
+    }
+    item->models = spisor_memory_allocate_zeroed(models->count, sizeof *item->models);
+    if (item->models == NULL) {
+        return 0;
+    }
+    item->model_count = models->count;
+    for (size_t index = 0; index < models->count; index++) {
+        item->models[index] = text_of(&models->items[index]);
+    }
+    return 1;
+}
+
+static int read_endpoint(const spisor_value *value, endpoint *item) {
+    item->id = text_member(value, "id");
+    item->label = text_member(value, "label");
+    item->base_url = text_member(value, "baseUrl");
+    item->format_name = text_member(value, "format");
+    item->format = wire_format_named(item->format_name);
+    return read_models(spisor_value_member(value, "models", strlen("models")), item);
+}
+
+static int read_items(const spisor_value *values, endpoint_list *list) {
+    if (values->count == 0) {
+        return 1;
+    }
+    list->items = spisor_memory_allocate_zeroed(values->count, sizeof *list->items);
+    if (list->items == NULL) {
+        return 0;
+    }
+    list->count = values->count;
+    for (size_t index = 0; index < list->count; index++) {
+        if (!read_endpoint(&values->items[index], &list->items[index]) ||
+            !endpoint_check(list, index, &list->items[index].problem)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+spisor_status endpoint_list_read(spisor_value_tree *setting, endpoint_list *list, spisor_refusal *refusal) {
+    memset(list, 0, sizeof *list);
+    list->setting = *setting;
+    memset(setting, 0, sizeof *setting);
+    spisor_status status = SPISOR_OK;
+    if (list->setting.root.kind != SPISOR_VALUE_LIST) {
+        status = spisor_refuse(refusal, "the endpoints setting of custom-provider must be a list",
+                               "set it to a list of {id, label, baseUrl, format, models}, or to an empty list");
+    } else if (!read_items(&list->setting.root, list)) {
+        status = SPISOR_OUT_OF_MEMORY;
+    }
+    if (status != SPISOR_OK) {
+        endpoint_list_release(list);
+    }
+    return status;
+}
+
+void endpoint_list_release(endpoint_list *list) {
+    for (size_t index = 0; index < list->count; index++) {
+        spisor_memory_release((void *)list->items[index].models);
+        spisor_memory_release(list->items[index].problem);
+    }
+    spisor_memory_release(list->items);
+    spisor_value_release(&list->setting);
+    memset(list, 0, sizeof *list);
+}

@@ -1,0 +1,21 @@
+{
+  "source": "new",
+  "function": "resolve",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ],
+    "model": "groq/"
+  },
+  "result": {
+    "problem": "custom-provider: a model id is empty or no text"
+  }
+}

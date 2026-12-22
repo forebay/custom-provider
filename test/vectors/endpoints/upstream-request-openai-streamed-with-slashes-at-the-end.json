@@ -1,0 +1,25 @@
+{
+  "source": "developers.openai.com/api/reference, POST /v1/chat/completions",
+  "function": "upstream_request",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.example/v1//",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ],
+    "model": "m",
+    "stream": true,
+    "key": "placeholder-key"
+  },
+  "result": {
+    "url": "https://api.example/v1/chat/completions",
+    "headers": [],
+    "secret": "Authorization: Bearer placeholder-key"
+  }
+}
