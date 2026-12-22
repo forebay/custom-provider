@@ -5,7 +5,6 @@
 #include "answer_shape.h"
 #include "forebay/reply.h"
 #include "reply_stream.h"
-#include "secret_text.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -114,9 +113,6 @@ static spisor_status answer_body(serving *request, upstream_body *body) {
     int64_t status = 0;
     switch (answer_shape_of(request->codec.format, body->bytes, body->length, &status)) {
     case ANSWER_FITS:
-        if (secret_is_long(request->key)) {
-            secret_hide(body->bytes, request->key);
-        }
         return answer_decoded(request, body);
     case ANSWER_IS_ERROR:
         return answer_upstream_failure(request, status, body);

@@ -67,17 +67,17 @@ name one secret.
 A key given as `--input key=...` is visible in the process list while the action runs, and the shell's history keeps it.
 A server that checks no key still needs one set, any text.
 
-**What an endpoint repeats of its key** is overwritten with `*`:
+**What an endpoint repeats of its key in a failure** is overwritten with `*`: in the failure's headers and body, and in a
+stream's error event, whose members beside type and message are left out when the key is in one of the event's texts. It
+is found as it is or with characters written as JSON escapes (`\/`, `\"`, `\u0061`), at any depth of JSON inside JSON,
+and at the end of a text that was cut, its first part from 4 characters on. A key under 8 characters is found only where
+no letter or digit stands beside it, since it may be a word like `ollama`.
 
-- a key of 8 characters or more, everywhere: in the headers and the body of a failure, in a whole answer, and in a
-  stream's events, also when two pieces of the stream split it; as it is, or with characters written as JSON escapes
-  (`\/`, `\"`, `\u0061`), at any depth of JSON inside JSON; and, at the end of a failure's body that was cut, its first
-  part from 4 characters on;
-- a shorter key only in a failure and in a stream's error events, whose further members are then left out, and only
-  where no letter or digit stands beside it. In a model's own words it stays, since it may be a word like `ollama`.
+**A good answer is never changed**, whole or streamed: what the model wrote may be the user's own file, and the key of a
+local server is often a word such as `not-needed`. So a model that repeats the key repeats it to the client.
 
-Not hidden: a key an endpoint writes in another form (percent-encoded, base64, masked in the middle), spells over
-several events of a stream, or cuts anywhere but at a body's end.
+Not hidden: a key an endpoint writes in another form (percent-encoded, base64, masked in the middle), or cuts anywhere
+but at a text's end.
 
 ## What a request is sent as
 
@@ -183,7 +183,7 @@ Keys and endpoints it had stored are not read; they are set again.
 - `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,
   `src/named_wait.c`, `src/vendor_time.c`: the only files that know a vendor: its service, its urls and headers, what
   its answer holds, and how it names a wait.
-- `src/secret_text.c`: hides the key in what an endpoint sends back.
+- `src/secret_text.c`: finds and hides the key in a failure an endpoint sends back.
 - `src/upstream_call.c`, `src/token_table.c`: one request through the host's `http`, and the running calls by token,
   which deactivation cancels and waits for.
 
