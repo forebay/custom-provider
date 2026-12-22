@@ -5,7 +5,7 @@
 #include "cJSON.h"
 #include "endpoint_keys.h"
 #include "endpoint_rules.h"
-#include "removed_keys.h"
+#include "noted_keys.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
 #include "text.h"
@@ -133,7 +133,7 @@ static spisor_status store_key(const provider_hooks *hooks, const char *id, cons
     if (status == SPISOR_OK) {
         const endpoint *found = endpoint_named(&settings.endpoints, id);
         status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, refusal)
-                                                         : removed_keys_note(hooks, id, refusal);
+                                                         : noted_keys_add(hooks, id, refusal);
         if (status == SPISOR_OK) {
             status = endpoint_key_store(hooks->secrets, found, key, refusal);
         }
@@ -165,7 +165,7 @@ static spisor_status remove_key(const provider_hooks *hooks, const weivel_standa
     }
     spisor_status status = endpoint_key_remove(hooks->secrets, id, refusal);
     if (status == SPISOR_OK) {
-        status = removed_keys_drop(hooks, id, refusal);
+        status = noted_keys_drop(hooks, id, refusal);
     }
     if (status == SPISOR_OK) {
         status = endpoint_accounts_forget(&hooks->accounts, id, refusal);
@@ -246,13 +246,16 @@ static spisor_status list_endpoints(const provider_hooks *hooks, const weivel_st
                                     cJSON *answer, spisor_refusal *refusal) {
     (void)arguments;
     provider_settings settings;
-    spisor_status status = removed_keys_delete(hooks, &settings, refusal);
+    spisor_status status = provider_settings_read(&hooks->settings, &settings, refusal);
     cJSON *shown = status == SPISOR_OK ? cJSON_AddArrayToObject(answer, "endpoints") : NULL;
     if (status == SPISOR_OK && shown == NULL) {
         status = SPISOR_OUT_OF_MEMORY;
     }
     for (size_t index = 0; status == SPISOR_OK && index < settings.endpoints.count; index++) {
         status = add_endpoint(hooks, &settings.endpoints.items[index], shown, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = noted_keys_list(hooks, &settings.endpoints, answer, refusal);
     }
     if (status == SPISOR_OK) {
         status = add_problems(&settings, answer);

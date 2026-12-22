@@ -137,50 +137,73 @@ static void ask_for_the_models(provider_world *world) {
     world->definition->release_models_answer(world->definition->context, &catalog);
 }
 
-/** The keys of `open` and `ant` set, `ant` removed from the endpoints and `open` made unusable. */
-static void remove_ant(provider_world *world, plugin_keys *keys) {
+#define OPEN_ALONE                                                                                                 \
+    "{\"id\": \"open\", \"baseUrl\": \"https://open.example\", \"format\": \"openai\", \"models\": [\"small\"]}"
+#define OPEN_ALONE_LISTED                                                                                          \
+    "{\"endpoints\": [{\"id\": \"open\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"https://open.example\", "  \
+    "\"format\": \"openai\", \"models\": [\"small\"]}]"
+
+static void set_a_key(plugin_keys *keys, const char *endpoint) {
     weivel_c_operation_answer answer;
-    world_open(world);
-    plugin_keys_describe(keys, world->provider);
-    CHECK(called(keys, "set", "open", "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
+    CHECK(called(keys, "set", endpoint, "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
-    CHECK(called(keys, "set", "ant", "fresh-key-2", &answer) == WEIVEL_C_STATUS_OK);
-    finished(&answer);
-    ask_for_the_models(world);
-    CHECK(world_secret_named(world, "endpoint.ant.key") != NULL);
-    world_set(world, "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example\"}]}");
 }
 
-static void a_removed_endpoint_s_key_is_deleted(int by_listing) {
+/** The endpoints may be gone from one application's settings alone, or from a file that is damaged for a while. */
+static void a_key_without_an_endpoint_stays_until_it_is_removed(void) {
     provider_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
-    remove_ant(&world, &keys);
-    if (by_listing) {
-        CHECK(called(&keys, "list", NULL, NULL, &answer) == WEIVEL_C_STATUS_OK);
-        finished(&answer);
-    } else {
-        ask_for_the_models(&world);
-    }
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    set_a_key(&keys, "open");
+    set_a_key(&keys, "ant");
+    world_set(&world, "{\"endpoints\": []}");
+    ask_for_the_models(&world);
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    "{\"endpoints\": [], \"keysWithoutEndpoint\": [\"open\", \"ant\"]}");
+    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    ask_for_the_models(&world);
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    OPEN_ALONE_LISTED ", \"keysWithoutEndpoint\": [\"ant\"]}");
+    CHECK(world.log[0] == '\0');
+    world_set(&world, WORLD_ENDPOINTS);
+    expect_served(&world, "ant/opus", ANTHROPIC_WHOLE);
+    CHECK(strcmp(world.http.secret_line, "x-api-key: fresh-key-1") == 0);
+    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    expect_answered(called(&keys, "remove", "ant", NULL, &answer), &answer,
+                    "{\"endpoint\": \"ant\", \"hasKey\": false}");
     CHECK(world_secret_named(&world, "endpoint.ant.key") == NULL);
-    CHECK(world_secret_named(&world, "endpoint.open.key") != NULL);
-    CHECK(strstr(world.log, "info custom-provider deleted the key of the removed endpoint ant") != NULL);
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, OPEN_ALONE_LISTED "}");
     world_close(&world);
 }
 
-static void no_key_is_deleted_for_settings_or_secrets_that_cannot_be_read(void) {
+/** Windows reads one secret for both spellings, so the removal of the listed one would take the endpoint's own key. */
+static void a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case(void) {
     provider_world world;
     plugin_keys keys;
-    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
-    remove_ant(&world, &keys);
-    world.refuse_secrets = "the secrets file is locked";
-    ask_for_the_models(&world);
-    CHECK(strstr(world.log, "warn custom-provider could not delete the key of the removed endpoint ant: the secrets "
-                            "file is locked") != NULL);
-    world.refuse_secrets = NULL;
-    world_set(&world, "{\"endpoints\": {}}");
-    CHECK(world.definition->models(world.definition->context, &catalog, NULL) == SPISOR_REFUSED);
-    CHECK(world_secret_named(&world, "endpoint.ant.key") != NULL);
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    set_a_key(&keys, "ant");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"ANT\", \"baseUrl\": \"https://ant.example\", \"format\": \"openai\", "
+                      "\"models\": [\"small\"]}]}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    "{\"endpoints\": [{\"id\": \"ANT\", \"hasKey\": false, \"label\": \"\", \"baseUrl\": "
+                    "\"https://ant.example\", \"format\": \"openai\", \"models\": [\"small\"]}]}");
+    world_close(&world);
+}
+
+static void a_noted_key_that_is_not_there_is_not_listed(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    set_a_key(&keys, "ant");
+    CHECK(world_remove_secret(&world, "endpoint.ant.key", NULL) == WEIVEL_STATUS_OK);
+    world_set(&world, "{\"endpoints\": []}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, "{\"endpoints\": []}");
     world_close(&world);
 }
 
@@ -268,9 +291,9 @@ int main(void) {
     spisor_json_use_library_allocator();
     a_key_is_set_used_and_removed();
     a_key_is_for_the_origin_it_was_set_for();
-    a_removed_endpoint_s_key_is_deleted(0);
-    a_removed_endpoint_s_key_is_deleted(1);
-    no_key_is_deleted_for_settings_or_secrets_that_cannot_be_read();
+    a_key_without_an_endpoint_stays_until_it_is_removed();
+    a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case();
+    a_noted_key_that_is_not_there_is_not_listed();
     a_fresh_key_starts_without_the_old_one_s_cooldown();
     refuses_a_key_it_cannot_use_without_naming_it();
     lists_each_endpoint_its_key_and_why_one_is_skipped();

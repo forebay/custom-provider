@@ -1,7 +1,6 @@
 #include "provider.h"
 
 #include "catalog.h"
-#include "removed_keys.h"
 #include "reply_stream.h"
 #include "serve.h"
 #include "spisor/allocation.h"
@@ -51,7 +50,7 @@ void custom_provider_end(custom_provider *provider) {
 static spisor_status read_models(const custom_provider *provider, forebay_provider_models_answer *answer,
                                  spisor_refusal *refusal) {
     provider_settings settings;
-    spisor_status status = removed_keys_delete(&provider->hooks, &settings, refusal);
+    spisor_status status = provider_settings_read(&provider->hooks.settings, &settings, refusal);
     if (status == SPISOR_OK) {
         log_problems(provider, &settings);
         log_skipped(provider, &settings.endpoints);
