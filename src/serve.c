@@ -4,6 +4,7 @@
 
 #include "endpoint_keys.h"
 #include "forebay/reply.h"
+#include "older_dialect.h"
 #include "serving.h"
 #include "spisor/allocation.h"
 #include "spisor/definition.h"
@@ -58,15 +59,12 @@ static spisor_status send_encoded(serving *request) {
     return status;
 }
 
-/** The request as the upstream is asked it, under the model's own name; one its format cannot hold answers a 400. */
-static spisor_status encode_and_send(serving *request) {
-    forebay_ir_request upstream = *request->argument->request;
+/** Encodes the request, sends it and answers; one its format cannot hold answers a 400. */
+static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    upstream.size = (uint32_t)sizeof upstream;
-    upstream.model = request->resolution.model;
     request->codec = wire_codec_of(&request->provider->hooks.formats, request->resolution.endpoint->format);
     spisor_status status =
-        request->codec.format->encode_request(request->codec.service, &upstream, &request->body, &refusal);
+        request->codec.format->encode_request(request->codec.service, asked, &request->body, &refusal);
     if (status == SPISOR_OK) {
         status = send_encoded(request);
     } else if (serving_is_refusal(status)) {
@@ -75,6 +73,20 @@ static spisor_status encode_and_send(serving *request) {
                                              : "custom-provider: the request does not fit the endpoint's format");
     }
     spisor_refusal_release(&refusal);
+    return status;
+}
+
+/** The request as the upstream is asked it, under the model's own name and in the endpoint's dialect. */
+static spisor_status send_as_asked(serving *request) {
+    forebay_ir_request upstream = *request->argument->request;
+    older_dialect older = {{0}, NULL};
+    upstream.size = (uint32_t)sizeof upstream;
+    upstream.model = request->resolution.model;
+    if (endpoint_is_older(request->resolution.endpoint) && !older_dialect_ask(&upstream, &older)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    spisor_status status = encode_and_send(request, &upstream);
+    spisor_memory_release(older.entries);
     return status;
 }
 
@@ -106,7 +118,7 @@ static spisor_status answer_disabled(serving *request) {
 
 static spisor_status serve_claim(serving *request, const endpoint_claim *claim) {
     if (claim->available) {
-        return encode_and_send(request);
+        return send_as_asked(request);
     }
     return claim->knows_available_at ? answer_cooling(request, claim) : answer_disabled(request);
 }

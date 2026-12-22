@@ -50,7 +50,7 @@
     "endpoints": {
       "type": "structured",
       "layer": "portable",
-      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older",
       "shape": {
         "list": {
           "fields": {
@@ -58,6 +58,7 @@
             "label": "text",
             "baseUrl": "non-empty-text",
             "format": "non-empty-text",
+            "dialect": "text",
             "models": {"list": "non-empty-text"}
           },
           "required": ["id", "baseUrl", "format", "models"]

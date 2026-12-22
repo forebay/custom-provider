@@ -137,6 +137,44 @@ static void answers_a_whole_reply_in_each_format(void) {
     }
 }
 
+/** Asks `model` for a stream when `stream` is 1, with a maximum when `has_maximum` is, and expects `part` in the body. */
+static void expect_sent_body(const char *settings, const char *model, uint32_t stream, uint32_t has_maximum,
+                             const char *part, const char *missing) {
+    provider_world world;
+    asked_request asked;
+    world_open(&world);
+    world_set(&world, settings);
+    world_script(&world, 500, NULL, 0);
+    ask_for(&asked, model, stream);
+    asked.request.has_max_tokens = has_maximum;
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    argument.request = &asked.request;
+    CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
+    if (strstr(world.http.body, part) == NULL || (missing != NULL && strstr(world.http.body, missing) != NULL)) {
+        check_fail(model, "sent %s, expected %s", world.http.body, part);
+    }
+    world_release(&world, &answer);
+    world_close(&world);
+}
+
+#define OLDER_OPEN                                                                                                  \
+    "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "         \
+    "\"dialect\": \"older\", \"models\": [\"small\"]}]}"
+
+/** What forebay-library's formats write as of their own commits, which the pin must hold. */
+static void sends_what_current_models_take(void) {
+    expect_sent_body("{}", "open/small", 1, 1, "\"max_completion_tokens\":64", "\"max_tokens\"");
+    expect_sent_body("{}", "open/small", 1, 1, "\"stream_options\":{\"include_usage\":true}", NULL);
+    expect_sent_body("{}", "ant/opus", 0, 0, "\"max_tokens\":32000", NULL);
+    expect_sent_body("{}", "gem/flash", 0, 1, "\"maxOutputTokens\":64", "\"model\":\"flash\"");
+}
+
+static void sends_an_older_server_the_older_members(void) {
+    expect_sent_body(OLDER_OPEN, "open/small", 1, 1, "\"max_tokens\":64", "\"max_completion_tokens\"");
+    expect_sent_body(OLDER_OPEN, "open/small", 1, 1, "\"stream\":true", "stream_options");
+}
+
 static void answers_an_invalid_request_with_400_and_sends_nothing(const char *model, const char *part) {
     provider_world world;
     forebay_provider_handle_answer answer;
@@ -406,6 +444,8 @@ int main(void) {
     takes_the_default_for_a_bad_number("{\"body_limit_bytes\": \"9\"}", "from 1 to 1073741824, so its default 33554432 ");
     takes_the_default_for_a_bad_number("{\"request_seconds\": 86401}", "from 1 to 86400, so its default 3600 ");
     a_request_ends_after_request_seconds();
+    sends_what_current_models_take();
+    sends_an_older_server_the_older_members();
     answers_a_whole_reply_in_each_format();
     answers_what_it_cannot_serve();
     a_429_is_handed_on_and_cools_the_endpoint_until_its_reset();

@@ -38,6 +38,7 @@ add_library(custom_provider_objects OBJECT
     src/endpoint_rules.c
     src/failure.c
     src/named_wait.c
+    src/older_dialect.c
     src/pause.c
     src/provider.c
     src/provider_settings.c
