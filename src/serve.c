@@ -213,7 +213,8 @@ spisor_status serve_request(const custom_provider *provider, const forebay_provi
     request.provider = provider;
     request.argument = argument;
     request.answer = answer;
-    spisor_status status = provider_settings_read(&provider->hooks.settings, &request.settings, &refusal);
+    spisor_status status = provider_settings_read(&provider->hooks.settings, provider->hooks.http, &request.settings,
+                                                  &refusal);
     if (status == SPISOR_OK) {
         status = resolve_and_serve(&request);
     } else if (serving_is_refusal(status)) {

@@ -34,7 +34,7 @@
       "call": {"service": "custom-provider:keys", "method": "remove"}
     },
     "endpoints": {
-      "label": "List the endpoints, whether each has a key and why one is skipped, and the keys no endpoint has",
+      "label": "List the endpoints, whether each has a key, why one is skipped or can be read by others in the network, and the keys no endpoint has",
       "call": {"service": "custom-provider:keys", "method": "list"}
     }
   },

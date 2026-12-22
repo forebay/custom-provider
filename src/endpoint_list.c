@@ -28,6 +28,15 @@ static int read_models(const spisor_value *models, endpoint *item) {
     return 1;
 }
 
+/** An endpoint it cannot be told of fails the whole list, since none may pass for a safe one. */
+static spisor_status read_in_clear(const runtime_http *http, endpoint *item, spisor_refusal *refusal) {
+    if (item->base_url == NULL || http->travels_in_clear(http->context, item->base_url, &item->in_clear, NULL) ==
+                                      SPISOR_OK) {
+        return SPISOR_OK;
+    }
+    return spisor_refuse(refusal, "the host cannot tell which endpoints are reached in clear", NULL);
+}
+
 static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->id = text_member(value, "id");
     item->label = text_member(value, "label");
@@ -38,25 +47,30 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }
 
-static int read_items(const spisor_value *values, endpoint_list *list) {
+static spisor_status read_items(const runtime_http *http, const spisor_value *values, endpoint_list *list,
+                                spisor_refusal *refusal) {
     if (values->count == 0) {
-        return 1;
+        return SPISOR_OK;
     }
     list->items = spisor_memory_allocate_zeroed(values->count, sizeof *list->items);
     if (list->items == NULL) {
-        return 0;
+        return SPISOR_OUT_OF_MEMORY;
     }
     list->count = values->count;
-    for (size_t index = 0; index < list->count; index++) {
-        if (!read_endpoint(&values->items[index], &list->items[index]) ||
-            !endpoint_check(list, index, &list->items[index].problem)) {
-            return 0;
+    spisor_status status = SPISOR_OK;
+    for (size_t index = 0; status == SPISOR_OK && index < list->count; index++) {
+        endpoint *item = &list->items[index];
+        status = read_endpoint(&values->items[index], item) ? read_in_clear(http, item, refusal)
+                                                            : SPISOR_OUT_OF_MEMORY;
+        if (status == SPISOR_OK && !endpoint_check(list, index, &item->problem)) {
+            status = SPISOR_OUT_OF_MEMORY;
         }
     }
-    return 1;
+    return status;
 }
 
-spisor_status endpoint_list_read(spisor_value_tree *setting, endpoint_list *list, spisor_refusal *refusal) {
+spisor_status endpoint_list_read(const runtime_http *http, spisor_value_tree *setting, endpoint_list *list,
+                                 spisor_refusal *refusal) {
     memset(list, 0, sizeof *list);
     list->setting = *setting;
     memset(setting, 0, sizeof *setting);
@@ -64,8 +78,8 @@ spisor_status endpoint_list_read(spisor_value_tree *setting, endpoint_list *list
     if (list->setting.root.kind != SPISOR_VALUE_LIST) {
         status = spisor_refuse(refusal, "the endpoints setting of custom-provider must be a list",
                                "set it to a list of {id, label, baseUrl, format, models}, or to an empty list");
-    } else if (!read_items(&list->setting.root, list)) {
-        status = SPISOR_OUT_OF_MEMORY;
+    } else {
+        status = read_items(http, &list->setting.root, list, refusal);
     }
     if (status != SPISOR_OK) {
         endpoint_list_release(list);

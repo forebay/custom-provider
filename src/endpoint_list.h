@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#include "runtime/http.h"
 #include "spisor/status.h"
 #include "spisor/value.h"
 #include "wire_format.h"
@@ -24,6 +25,8 @@ typedef struct endpoint {
     const char *dialect;
     const char **models;
     size_t model_count;
+    /** 1 when other devices in the user's network can read what is sent to it, as `http` tells of its base url. */
+    uint32_t in_clear;
     char *problem;
 } endpoint;
 
@@ -38,9 +41,11 @@ typedef struct endpoint_list {
  * Reads the setting's value into `list`, freed with endpoint_list_release, each endpoint checked by endpoint_rules.
  *
  * @param setting the value read, moved into the list whatever is answered.
- * @return OK; REFUSED for a value that is no list; OUT_OF_MEMORY with `list` empty.
+ * @return OK; REFUSED for a value that is no list or a `http` that cannot tell what travels in clear; OUT_OF_MEMORY;
+ * `list` empty unless OK.
  */
-spisor_status endpoint_list_read(spisor_value_tree *setting, endpoint_list *list, spisor_refusal *refusal);
+spisor_status endpoint_list_read(const runtime_http *http, spisor_value_tree *setting, endpoint_list *list,
+                                 spisor_refusal *refusal);
 
 void endpoint_list_release(endpoint_list *list);
 

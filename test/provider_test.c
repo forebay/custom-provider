@@ -52,6 +52,36 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     world_close(&world);
 }
 
+static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(void) {
+    provider_world world;
+    world_open(&world);
+    world_set(&world, WORLD_IN_CLEAR);
+    world_give_key(&world, "open", WORLD_KEY);
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
+    CHECK(answer.provider.model_count == 3);
+    world.definition->release_models_answer(world.definition->context, &answer);
+    CHECK(strstr(world.log, "warn custom-provider warns of the endpoint open: other devices in your network can read "
+                            "its key and every prompt") != NULL);
+    CHECK(strstr(world.log, "endpoint ant") == NULL);
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    CHECK(strcmp(world.http.url, "POST http://192.168.0.2:8080/v1/chat/completions") == 0);
+    world_close(&world);
+}
+
+/** An endpoint nobody can tell of is never taken for a safe one. */
+static void refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear(void) {
+    provider_world world;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    world_open(&world);
+    world.http.refuse_in_clear = 1;
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    CHECK(world.definition->models(world.definition->context, &answer, &refusal) == SPISOR_REFUSED);
+    CHECK(answer.storage == NULL && refusal.detail != NULL && strstr(refusal.detail, "in clear") != NULL);
+    world.definition->release_refusal(world.definition->context, &refusal);
+    world_close(&world);
+}
+
 /** A number out of its range costs that number alone: the default stands in, and the log says so. */
 static void takes_the_default_for_a_bad_number(const char *settings, const char *part) {
     provider_world world;
@@ -437,6 +467,8 @@ int main(void) {
     spisor_json_use_library_allocator();
     has_every_operation_of_the_contract();
     offers_the_usable_endpoints_models_and_logs_the_skipped_one();
+    serves_a_private_address_over_plain_http_and_logs_who_can_read_it();
+    refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear();
     names_a_setting_it_cannot_read("{\"endpoints\": {}}", "the endpoints setting");
     takes_the_default_for_a_bad_number("{\"idle_seconds\": 0}", "warn the idle_seconds setting of custom-provider must "
                                                                  "be a number from 1 to 86400, so its default 600 "

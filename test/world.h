@@ -31,6 +31,13 @@
     "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", \"models\": [\"opus\"]}, " \
     "{\"id\": \"broken\", \"baseUrl\": \"https://broken.example\", \"format\": \"openai\", \"models\": []}]}"
 
+/** An endpoint that is reached in clear beside one that is not. */
+#define WORLD_IN_CLEAR                                                                                              \
+    "{\"endpoints\": ["                                                                                             \
+    "{\"id\": \"open\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", \"format\": \"openai\", "                     \
+    "\"models\": [\"small\", \"large\"]}, "                                                                         \
+    "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", \"models\": [\"opus\"]}]}"
+
 static double world_clock = 1700000000000.0;
 
 static inline double world_now(void) {

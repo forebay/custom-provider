@@ -75,7 +75,7 @@ static int names_a_scheme(const char *url) {
     return colon != NULL && colon != url && strcspn(url, "/?#") > (size_t)(colon - url);
 }
 
-static const char *base_url_problem(const char *url) {
+static const char *base_url_problem(const char *url, int in_clear) {
     if (is_blank(url)) {
         return "base URL is required";
     }
@@ -97,9 +97,10 @@ static const char *base_url_problem(const char *url) {
     if (strpbrk(authority, "?#") != NULL) {
         return "base URL may not carry a query or a fragment, since each request's path is added at its end";
     }
-    return plain == NULL || is_loopback(authority, length)
+    return plain == NULL || in_clear || is_loopback(authority, length)
                ? NULL
-               : "base URL must be https, except on localhost, 127.0.0.1 and [::1]";
+               : "base URL must be https, except on localhost, 127.0.0.1 and [::1] and at an address of your own "
+                 "network, written as in http://192.168.1.5";
 }
 
 const char *endpoint_model_problem(const endpoint *served, const char *model) {
@@ -146,7 +147,7 @@ static const char *dialect_problem(const endpoint *item) {
 
 /** The fixed text of the first rule after the id's the endpoint breaks, NULL when it breaks none. */
 static const char *serving_problem(const endpoint *item) {
-    const char *problem = base_url_problem(item->base_url);
+    const char *problem = base_url_problem(item->base_url, item->in_clear != 0);
     problem = problem != NULL ? problem : dialect_problem(item);
     return problem != NULL ? problem : models_problem(item);
 }
@@ -167,6 +168,13 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     fixed = fixed != NULL ? fixed : serving_problem(item);
     *problem = fixed == NULL ? NULL : spisor_memory_duplicate_text(fixed);
     return fixed == NULL || *problem != NULL;
+}
+
+const char *endpoint_warning(const endpoint *item) {
+    return item->problem != NULL || !item->in_clear
+               ? NULL
+               : "other devices in your network can read its key and every prompt sent to it, since plain http is not "
+                 "encrypted: use https if the server offers it";
 }
 
 const endpoint *endpoint_named(const endpoint_list *list, const char *id) {
