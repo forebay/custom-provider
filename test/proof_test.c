@@ -223,6 +223,7 @@ static void each_format_is_served(host_world *world, vendor_server *vendor) {
     set_key(world, "gem");
     set_key(world, "ant");
     expect_reply(world, "whole/small", 0, "response: Whole from openai");
+    expect_reply(world, "whole/small", 1, "stream: Whole from openai, ended");
     expect_reply(world, "gem/flash", 1, "stream: Hi from gemini, ended");
     expect_reply(world, "ant/opus", 0, "response: Hi from anthropic");
     expect_asked(vendor, "x-goog-api-key: " KEY, 1);

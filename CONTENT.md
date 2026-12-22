@@ -113,13 +113,19 @@ if the server does so unasked.
 | the endpoint's key cools after it was refused | FAILURE with the 401 or 403 it was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
 | the key's account is disabled in its store | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
-| a 2xx whose body holds an `error` | the same, with the status the error stands for: its numeric `code`, else what the vendors document for its `type` or `code`, else 502 |
-| a 2xx whose body is not the format's answer (`choices`, `content`, or for Gemini `candidates` or `promptFeedback`), or is over the limit | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
+| a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
+| a 2xx whose body is not the format's answer (`choices`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | a setting, the secrets or the accounts cannot be read, the host's `http` refuses, the connection breaks, a cancel | THROWN, saying why |
-| otherwise | STREAM when the request asks for one, else RESPONSE; RESPONSE too when the answer to a request for a stream says it is `application/json` |
+| otherwise | STREAM when the request asks for one, else RESPONSE |
 
-A stream that is cut, empty or holds no events ends in an error event of its format's decoder, never as a complete
-answer. The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>",
+**An answer to a request for a stream is known by its first character**, not by its content type, since some servers send
+events as `application/json`: `{`, `[`, `<` or nothing at all is a whole body, anything else a stream. So `handle`
+answers once that character came, and a page or an error in place of the stream is still a FAILURE with a status. A
+whole answer, as a server sends that ignores `stream`, is handed on as the events a stream of it would have been: both
+proxies write a RESPONSE as plain JSON, which a client waiting for a stream cannot read. The events leave out what the
+format keeps beside the message, such as `system_fingerprint`.
+
+A stream that is cut ends in an error event of its format's decoder, never as a complete answer. The provider's own failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h>",
 "message": "..."}`.
 
 ### How long a key cools
@@ -174,7 +180,8 @@ Keys and endpoints it had stored are not read; they are set again.
 - `src/plugin.c`, `src/plugin_config.c`, `src/plugin_keys.c`: the entry on weivel/c's layer, the settings through
   `weivel.config`, and the methods `custom-provider:keys` behind the actions.
 - `src/provider.c`: the contract's operations. `src/serve.c` brings a request to its endpoint, `src/upstream_answer.c`
-  brings the answer back, and `src/serving.c` holds what both answer with. `src/reply_stream.c` is a stream being read.
+  brings the answer back, and `src/serving.c` holds what both answer with. `src/reply_stream.c` is a stream being read,
+  `src/response_events.c` a whole answer told as one.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
 - `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an endpoint's key in the secrets, the origin it

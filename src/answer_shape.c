@@ -1,5 +1,6 @@
 #include "answer_shape.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -8,6 +9,7 @@
 #define BAD_GATEWAY_STATUS 502
 #define LEAST_ERROR_STATUS 400
 #define MOST_ERROR_STATUS 599
+#define STATUS_DIGITS 3
 
 /** An error's `type` or `code` as OpenAI and Anthropic document it, and the status it comes with. */
 typedef struct named_error {
@@ -37,17 +39,42 @@ static int64_t status_named(const cJSON *name) {
     return 0;
 }
 
+/** The status a code is, as a number or as its digits, 0 for none. */
+static int64_t status_in(const cJSON *code) {
+    double status = cJSON_IsNumber(code) ? code->valuedouble : 0;
+    if (cJSON_IsString(code) && strspn(code->valuestring, "0123456789") == STATUS_DIGITS &&
+        code->valuestring[STATUS_DIGITS] == '\0') {
+        status = atoi(code->valuestring);
+    }
+    return status >= LEAST_ERROR_STATUS && status <= MOST_ERROR_STATUS ? (int64_t)status : 0;
+}
+
 /** @implNote The `code` before the `type`, since OpenAI's `invalid_api_key` is of type `invalid_request_error`. */
 static int64_t status_of(const cJSON *error) {
     const cJSON *code = member(error, "code");
-    if (cJSON_IsNumber(code) && code->valuedouble >= LEAST_ERROR_STATUS && code->valuedouble <= MOST_ERROR_STATUS) {
-        return (int64_t)code->valuedouble;
+    int64_t status = status_in(code);
+    if (status == 0) {
+        status = status_named(code);
     }
-    int64_t status = status_named(code);
     if (status == 0) {
         status = status_named(member(error, "type"));
     }
     return status == 0 ? BAD_GATEWAY_STATUS : status;
+}
+
+static int is_empty(const cJSON *json) {
+    return cJSON_IsNull(json) || (cJSON_IsString(json) && json->valuestring[0] == '\0');
+}
+
+/** Whether the error says anything: a server may send one that is empty beside a whole answer. */
+static int says_something(const cJSON *error) {
+    const cJSON *said = NULL;
+    cJSON_ArrayForEach(said, error) {
+        if (!is_empty(said)) {
+            return 1;
+        }
+    }
+    return cJSON_IsString(error) && !is_empty(error);
 }
 
 static int is_error(const cJSON *error) {
@@ -66,17 +93,25 @@ static int fits(const wire_format *format, const cJSON *body) {
     return cJSON_IsObject(cJSON_GetArrayItem(member(body, "choices"), 0));
 }
 
+static answer_shape shape_of(const wire_format *format, const cJSON *body) {
+    const cJSON *error = member(body, "error");
+    int is_answer = fits(format, body);
+    if (is_error(error) && (says_something(error) || !is_answer)) {
+        return ANSWER_IS_ERROR;
+    }
+    return is_answer ? ANSWER_FITS : ANSWER_IS_OTHER;
+}
+
+/** @implNote A key written twice keeps its last value, as the formats' decoders read it. */
 answer_shape answer_shape_of(const wire_format *format, const char *body, size_t length, int64_t *status) {
     cJSON *root = NULL;
     const char *reason = NULL;
-    answer_shape shape = ANSWER_IS_OTHER;
-    if (naula_json_parse((const uint8_t *)body, length, &root, &reason) == NAULA_OUT_OF_MEMORY) {
-        shape = ANSWER_OUT_OF_MEMORY;
-    } else if (is_error(member(root, "error"))) {
-        shape = ANSWER_IS_ERROR;
+    if (naula_json_parse_keeping_last_value((const uint8_t *)body, length, &root, &reason) == NAULA_OUT_OF_MEMORY) {
+        return ANSWER_OUT_OF_MEMORY;
+    }
+    answer_shape shape = shape_of(format, root);
+    if (shape == ANSWER_IS_ERROR) {
         *status = status_of(member(root, "error"));
-    } else if (fits(format, root)) {
-        shape = ANSWER_FITS;
     }
     cJSON_Delete(root);
     return shape;

@@ -76,7 +76,7 @@ static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
     world_close(&world);
 }
 
-static void a_stream_that_is_cut_empty_or_none_says_so(void) {
+static void a_stream_that_is_cut_says_so(void) {
     static const char *const MODELS[] = {"open/small", "gem/flash", "ant/opus"};
     static const char OPENAI_CUT[] = OPENAI_STREAM_START OPENAI_STREAM_REST;
     static const char ANTHROPIC_CUT[] =
@@ -84,21 +84,34 @@ static void a_stream_that_is_cut_empty_or_none_says_so(void) {
         "\n\ndata: {\"type\":\"mess";
     const char *const cut[] = {
         OPENAI_CUT, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi there\"}]}}]}\n\n", ANTHROPIC_CUT};
-    static const char *const BODIES[] = {NULL, "", "<html>\n<body>login</body>\n\n</html>\n\n"};
-    for (size_t index = 0; index < 9; index++) {
+    for (size_t index = 0; index < 3; index++) {
+        static const char SAID[] = "Hi therethe stream ended before";
         provider_world world;
         read_reply reply;
-        const char *said = index < 3 ? "Hi there" : "";
-        const char *chunks[] = {index < 3 ? cut[index] : BODIES[index / 3]};
         world_open(&world);
-        world_script(&world, 200, chunks, 1);
-        forebay_provider_stream *stream = open_stream(&world, MODELS[index % 3], 1);
+        world_script(&world, 200, &cut[index], 1);
+        forebay_provider_stream *stream = open_stream(&world, MODELS[index], 1);
         read_stream(&world, stream, &reply);
-        if (strncmp(reply.text, said, strlen(said)) != 0 ||
-            strncmp(reply.text + strlen(said), "the stream ended before", strlen("the stream ended before")) != 0) {
-            check_fail(MODELS[index % 3], "a cut stream said \"%s\"", reply.text);
+        if (strncmp(reply.text, SAID, sizeof SAID - 1) != 0) {
+            check_fail(MODELS[index], "a cut stream said \"%s\"", reply.text);
         }
         end_stream(&world, stream);
+        world_close(&world);
+    }
+}
+
+/** Nothing of it has reached the client yet, so a status can still say what is wrong. */
+static void a_stream_that_never_began_is_a_502(void) {
+    static const char *const BODIES[] = {NULL, "\r\n\r\n", "<html>\n<body>login</body>\n\n</html>\n\n"};
+    for (size_t index = 0; index < 3; index++) {
+        provider_world world;
+        forebay_provider_handle_answer answer;
+        world_open(&world);
+        world_script(&world, 200, &BODIES[index], BODIES[index] == NULL ? 0 : 1);
+        CHECK(world_handle(&world, "ant/opus", 1, 1, &answer) == SPISOR_OK);
+        expect_own_failure(&answer, 502, "FOREBAY_REPLY_PROVIDER_FAILURE", "is not in its format");
+        end_stream(&world, answer.stream);
+        world_release(&world, &answer);
         world_close(&world);
     }
 }
@@ -161,6 +174,28 @@ static void a_cancel_ends_a_request_waiting_for_its_answer(void) {
     CHECK(call.status == SPISOR_OK);
     expect_thrown(&call.answer, CANCELLED);
     CHECK(strstr(world.log, "info " CANCELLED) != NULL);
+    world_release(&world, &call.answer);
+    world_close(&world);
+}
+
+static void ask_for_a_stream_on_thread(void *data) {
+    asking *call = data;
+    call->status = world_handle(call->world, call->model, 1, call->token, &call->answer);
+}
+
+static void a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(void) {
+    provider_world world;
+    test_thread thread;
+    world_open(&world);
+    world_script(&world, 200, NULL, 0);
+    world.http.script.hold_read = 1;
+    asking call = {&world, "open/small", 7, {0}, SPISOR_OK};
+    CHECK(start_test_thread(&thread, ask_for_a_stream_on_thread, &call));
+    fake_wait_until_held(&world.http);
+    world_cancel(&world, 7);
+    join_test_thread(&thread);
+    expect_thrown(&call.answer, CANCELLED);
+    end_stream(&world, call.answer.stream);
     world_release(&world, &call.answer);
     world_close(&world);
 }
@@ -299,10 +334,12 @@ int main(void) {
     streams_gemini();
     streams_anthropic();
     a_stream_that_breaks_gives_its_events_then_its_failure();
-    a_stream_that_is_cut_empty_or_none_says_so();
+    a_stream_that_is_cut_says_so();
+    a_stream_that_never_began_is_a_502();
     a_stream_that_never_completes_an_event_is_broken_at_the_limit();
     a_stream_released_before_its_end_leaves_nothing_held();
     a_cancel_ends_a_request_waiting_for_its_answer();
+    a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte();
     a_cancel_ends_a_whole_answer_being_read(200);
     a_cancel_ends_a_whole_answer_being_read(500);
     a_cancel_ends_a_stream_waiting_for_its_next_bytes();
