@@ -21,12 +21,4 @@ int text_starts_with(const char *text, const char *start);
 /** Replaces every byte past ASCII with '?' when `text` is not well-formed UTF-8. */
 void text_make_utf8(char *text);
 
-/**
- * Overwrites every occurrence of `secret` in `text` with '*'.
- *
- * @implNote A secret of fewer than 8 bytes is the made-up key of a server that checks none, and hiding it would only
- * garble the text.
- */
-void text_hide(char *text, const char *secret);
-
 #endif

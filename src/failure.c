@@ -7,6 +7,7 @@
 #include "cJSON.h"
 #include "forebay/reply.h"
 #include "named_wait.h"
+#include "secret_text.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -156,7 +157,7 @@ forebay_ir_failure *failure_of_own(const own_failure *failure) {
                                (!failure->retry.known || add_retry_after(block, failure->retry.milliseconds)));
 }
 
-forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry) {
+forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry, const char *key) {
     int in_range = failure->status >= 100 && failure->status <= 599;
     uint32_t status = in_range ? (uint32_t)failure->status : BAD_GATEWAY_STATUS;
     failure_block *block = new_block(status, retry, failure->header_count + 1);
@@ -168,10 +169,14 @@ forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry
     block->body = failure->body;
     block->failure.body = block->body;
     failure->body = NULL;
+    secret_hide(block->body, key);
     text_make_utf8(block->body);
     int whole = 1;
     for (size_t index = 0; whole && index < failure->header_count; index++) {
         whole = add_header(block, failure->headers[index].name, failure->headers[index].value);
+        if (whole) {
+            secret_hide((char *)block->headers[index].value, key);
+        }
     }
     return finished(block, whole);
 }

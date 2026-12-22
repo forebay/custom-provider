@@ -8,14 +8,23 @@
 #define REPLY_CANCELLED_MESSAGE "custom-provider: the request was cancelled"
 
 /**
- * A streamed answer read through its endpoint's decoder, holding the open call until it is released, so its token
- * still ends it. `body_limit` bounds the bytes that may arrive without yielding an event.
+ * What a stream is read from. `call` and `*key` are moved into the stream when it opens, else left to the caller;
+ * `body_limit` bounds the bytes that may arrive without yielding an event.
+ */
+typedef struct reply_source {
+    upstream_call *call;
+    wire_codec codec;
+    char **key;
+    size_t body_limit;
+} reply_source;
+
+/**
+ * A streamed answer read through its endpoint's decoder, its key hidden, holding the open call until it is released.
  *
- * @param call moved into the stream when it answers OK, else left to the caller.
  * @return OK; MALFORMED or REFUSED when the format's service opens no decoder; OUT_OF_MEMORY.
  */
-spisor_status reply_stream_open(upstream_call *call, wire_codec codec, size_t body_limit,
-                                forebay_provider_stream **stream, spisor_refusal *refusal);
+spisor_status reply_stream_open(const reply_source *source, forebay_provider_stream **stream,
+                                spisor_refusal *refusal);
 
 /** The contract's `next`: OK, or OUT_OF_MEMORY, after which the same event may be asked for again. */
 spisor_status reply_stream_next(forebay_provider_stream *stream, forebay_provider_next_answer *answer);
