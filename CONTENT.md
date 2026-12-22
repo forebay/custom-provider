@@ -12,7 +12,7 @@ The `endpoints` setting is a list, read at every request, so a change holds with
   "endpoints": [
     {"id": "groq", "label": "Groq", "baseUrl": "https://api.groq.com/openai/v1", "format": "openai", "models": ["llama-3.1-70b"]},
     {"id": "google", "baseUrl": "https://generativelanguage.googleapis.com/v1beta", "format": "gemini", "models": ["gemini-2.5-pro"]},
-    {"id": "local", "baseUrl": "http://localhost:11434/v1", "format": "openai", "models": ["qwen3"]}
+    {"id": "local", "baseUrl": "http://127.0.0.1:11434/v1", "format": "openai", "models": ["qwen3"]}
   ]
 }
 ```
@@ -25,6 +25,11 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `format` | `openai`, `gemini` or `anthropic` |
 | `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
 | `models` | the upstream's own model ids, at least one. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
+
+**Each endpoint listed receives its key and every prompt sent to it**, so list only a server you trust with both.
+
+**Write a server on this machine as `127.0.0.1`, not `localhost`**: that name leads to `[::1]` first, where another
+program can hold the same port and be handed the key and the prompts.
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
 because it decides where the plugin may send requests. An endpoint that breaks a rule is skipped, not the whole list;

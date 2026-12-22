@@ -50,7 +50,7 @@
     "endpoints": {
       "type": "structured",
       "layer": "portable",
-      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older. Each one listed receives its key and every prompt sent to it",
       "shape": {
         "list": {
           "fields": {
