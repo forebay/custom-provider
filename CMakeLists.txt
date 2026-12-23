@@ -28,6 +28,7 @@ find_package(Threads REQUIRED)
 
 add_library(custom_provider_objects OBJECT
     src/account_actions.c
+    src/account_notes.c
     src/account_record.c
     src/account_store.c
     src/answer_shape.c

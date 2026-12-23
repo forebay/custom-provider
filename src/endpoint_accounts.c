@@ -10,6 +10,8 @@
 
 #define KEY_REFUSED_COOLDOWN_MILLISECONDS 1000
 #define OTHERS_ANSWER_COOLDOWN_MILLISECONDS 60000
+/** Ten minutes once the accounts service took its jitter off, a quarter where none is given. */
+#define NO_CREDIT_COOLDOWN_MILLISECONDS 800000
 #define RATE_LIMIT_WITHOUT_RESET_MILLISECONDS 10000
 #define MOST_COOLDOWN_MILLISECONDS 86400000.0
 #define NO_CREDIT_STATUS 402
@@ -29,10 +31,10 @@ static spisor_status store_of(const endpoint_accounts *accounts, const char *id,
 }
 
 /** @implNote The name is no store's, since the accounts service locks a store by a file named after it. */
-spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
-                                     patient_lock **lock, spisor_refusal *refusal) {
+static spisor_status take_lock(const endpoint_accounts *accounts, const char *kind, const char *id, const lock_waiter *waiter,
+                               patient_lock **lock, spisor_refusal *refusal) {
     char *path = NULL;
-    char *name = text_joined("guard.", id, ".lock", NULL);
+    char *name = text_joined(kind, id, ".lock", NULL);
     spisor_status status = name == NULL ? SPISOR_OUT_OF_MEMORY : account_store_path(accounts, name, &path, refusal);
     if (status == SPISOR_OK) {
         status = patient_lock_take(path, waiter, lock);
@@ -47,6 +49,16 @@ spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const ch
     spisor_memory_release(path);
     spisor_memory_release(name);
     return status;
+}
+
+spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
+                                     patient_lock **lock, spisor_refusal *refusal) {
+    return take_lock(accounts, "guard.", id, waiter, lock, refusal);
+}
+
+spisor_status endpoint_actions_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
+                                    patient_lock **lock, spisor_refusal *refusal) {
+    return take_lock(accounts, "action.", id, waiter, lock, refusal);
 }
 
 /** Acquires the account into the claim, `*known` 0 when the store does not hold it. */
@@ -67,12 +79,29 @@ static spisor_status acquire(const endpoint_accounts *accounts, const char *stor
     return account_store_relayed(accounts, status, &given, refusal);
 }
 
-/** @implNote Only the first is added, since any other the store does not hold was removed. */
-static spisor_status acquire_or_add(const endpoint_accounts *accounts, const char *store, const char *account, double now,
-                                    endpoint_claim *claim, spisor_refusal *refusal) {
+/**
+ * Whether an account the store does not hold was lost with it, and not removed.
+ *
+ * @implNote The first counts as lost whatever the notes say, since its key serves although they were lost too.
+ */
+static spisor_status was_lost(const endpoint_accounts *accounts, const char *id, const char *account, int *lost,
+                              spisor_refusal *refusal) {
+    noted_accounts noted;
+    spisor_status status = account_notes_read(accounts, id, &noted, refusal);
+    *lost = strcmp(account, ENDPOINT_FIRST_ACCOUNT) == 0 || noted_accounts_hold(&noted, account);
+    noted_accounts_free(&noted);
+    return status;
+}
+
+static spisor_status acquire_or_add(const endpoint_accounts *accounts, const char *id, const char *store, const char *account,
+                                    double now, endpoint_claim *claim, spisor_refusal *refusal) {
     int known = 0;
+    int lost = 0;
     spisor_status status = acquire(accounts, store, account, now, claim, &known, refusal);
-    if (status == SPISOR_OK && !known && strcmp(account, ENDPOINT_FIRST_ACCOUNT) == 0) {
+    if (status == SPISOR_OK && !known) {
+        status = was_lost(accounts, id, account, &lost, refusal);
+    }
+    if (status == SPISOR_OK && lost) {
         const account_changes none = {0};
         status = account_record_write(accounts, store, account, &none, refusal);
         if (status == SPISOR_OK) {
@@ -118,11 +147,11 @@ static spisor_status claim_cooling(const endpoint_accounts *accounts, const char
     return account_record_write(accounts, store, account, &changes, refusal);
 }
 
-static spisor_status claim_in(const endpoint_accounts *accounts, const char *store, const char *account, double now,
-                              endpoint_claim *claim, spisor_refusal *refusal) {
+static spisor_status claim_in(const endpoint_accounts *accounts, const char *id, const char *store, const char *account,
+                              double now, endpoint_claim *claim, spisor_refusal *refusal) {
     account_state state;
     size_t count = 0;
-    spisor_status status = acquire_or_add(accounts, store, account, now, claim, refusal);
+    spisor_status status = acquire_or_add(accounts, id, store, account, now, claim, refusal);
     if (status == SPISOR_OK) {
         status = read_state(accounts, store, account, &state, &count, refusal);
         claim->set_at = state.set_at;
@@ -138,7 +167,7 @@ spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const c
     memset(claim, 0, sizeof *claim);
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = claim_in(accounts, store, account, now, claim, refusal);
+        status = claim_in(accounts, id, store, account, now, claim, refusal);
     }
     spisor_memory_release(store);
     return status;
@@ -149,8 +178,10 @@ static double base_cooldown(const endpoint_report *report, size_t account_count)
     if (report->outcome == FOREBAY_ACCOUNTS_RATE_LIMITED) {
         return RATE_LIMIT_WITHOUT_RESET_MILLISECONDS;
     }
-    return report->status == NO_CREDIT_STATUS || account_count > 1 ? OTHERS_ANSWER_COOLDOWN_MILLISECONDS
-                                                                   : KEY_REFUSED_COOLDOWN_MILLISECONDS;
+    if (report->status == NO_CREDIT_STATUS) {
+        return NO_CREDIT_COOLDOWN_MILLISECONDS;
+    }
+    return account_count > 1 ? OTHERS_ANSWER_COOLDOWN_MILLISECONDS : KEY_REFUSED_COOLDOWN_MILLISECONDS;
 }
 
 /** Reports to the accounts service, `*cooled` 1 when that set the cooldown. */
@@ -234,12 +265,6 @@ spisor_status endpoint_accounts_renew(const endpoint_accounts *accounts, const c
     return status;
 }
 
-/** Whether `id` is one this plugin gives: digits that fit, not led by a zero. */
-static int is_account_id(const char *id) {
-    size_t length = id == NULL ? 0 : strlen(id);
-    return length > 0 && length < ENDPOINT_ACCOUNT_BYTES - 2 && id[0] != '0' && strspn(id, "0123456789") == length;
-}
-
 /** Fills the empty `account` from its record; 0 out of memory. */
 static int read_account(const spisor_value *record_read, double now, endpoint_account *account) {
     const account_state state = account_record_state(record_read);
@@ -265,8 +290,17 @@ static void put_in_place(endpoint_account_list *list) {
     list->items[place] = added;
 }
 
-/** Fills the list from the store's records, with room for the first account beside them; 0 out of memory. */
-static int read_accounts(const forebay_accounts_list_answer *listed, double now, endpoint_account_list *list) {
+/** Lists an account the store does not hold, unless it does. */
+static void add_unstored(endpoint_account_list *list, const char *account) {
+    if (endpoint_accounts_find(list, account) == NULL) {
+        snprintf(list->items[list->count++].id, ENDPOINT_ACCOUNT_BYTES, "%s", account);
+        put_in_place(list);
+    }
+}
+
+/** Fills the list, which has room for them, from the store's records, the notes and the first account; 0 out of memory. */
+static int read_accounts(const forebay_accounts_list_answer *listed, const noted_accounts *noted, double now,
+                         endpoint_account_list *list) {
     for (size_t index = 0; index < listed->count; index++) {
         if (is_account_id(account_record_id(&listed->accounts[index]))) {
             if (!read_account(&listed->accounts[index], now, &list->items[list->count++])) {
@@ -275,24 +309,29 @@ static int read_accounts(const forebay_accounts_list_answer *listed, double now,
             put_in_place(list);
         }
     }
-    if (endpoint_accounts_find(list, ENDPOINT_FIRST_ACCOUNT) == NULL) {
-        snprintf(list->items[list->count++].id, ENDPOINT_ACCOUNT_BYTES, "%s", ENDPOINT_FIRST_ACCOUNT);
-        put_in_place(list);
+    add_unstored(list, ENDPOINT_FIRST_ACCOUNT);
+    for (size_t index = 0; index < noted->count; index++) {
+        add_unstored(list, noted->ids[index]);
     }
     return 1;
 }
 
-static spisor_status list_in(const endpoint_accounts *accounts, const char *store, double now, endpoint_account_list *list,
-                             spisor_refusal *refusal) {
+static spisor_status list_in(const endpoint_accounts *accounts, const char *id, const char *store, double now,
+                             endpoint_account_list *list, spisor_refusal *refusal) {
     forebay_accounts_list_answer listed;
+    noted_accounts noted = {NULL, 0};
     spisor_status status = account_records_list(accounts, store, &listed, refusal);
     if (status == SPISOR_OK) {
-        list->items = spisor_memory_allocate_zeroed(listed.count + 1, sizeof *list->items);
-        if (list->items == NULL || !read_accounts(&listed, now, list)) {
+        status = account_notes_read(accounts, id, &noted, refusal);
+    }
+    if (status == SPISOR_OK) {
+        list->items = spisor_memory_allocate_zeroed(listed.count + noted.count + 1, sizeof *list->items);
+        if (list->items == NULL || !read_accounts(&listed, &noted, now, list)) {
             endpoint_accounts_free(list);
             status = SPISOR_OUT_OF_MEMORY;
         }
     }
+    noted_accounts_free(&noted);
     account_records_release(accounts, &listed);
     return status;
 }
@@ -302,7 +341,7 @@ spisor_status endpoint_accounts_list(const endpoint_accounts *accounts, const ch
     char *name = store_name(id);
     char *store = name == NULL ? NULL : account_store_named(accounts, name);
     memset(list, 0, sizeof *list);
-    spisor_status status = store == NULL ? SPISOR_OUT_OF_MEMORY : list_in(accounts, store, now, list, refusal);
+    spisor_status status = store == NULL ? SPISOR_OUT_OF_MEMORY : list_in(accounts, id, store, now, list, refusal);
     spisor_memory_release(store);
     spisor_memory_release(name);
     return status;
@@ -366,7 +405,7 @@ static spisor_status change_list(const endpoint_accounts *accounts, const char *
     endpoint_account_list list = {NULL, 0};
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = list_in(accounts, store, now, &list, refusal);
+        status = list_in(accounts, id, store, now, &list, refusal);
     }
     if (status == SPISOR_OK) {
         status = change_in(accounts, store, &list, now, change, refusal);

@@ -136,7 +136,7 @@ static spisor_status answer_refused(serving *request, const endpoint_claim *clai
     int has_no_credit = claim->refused_status == NO_CREDIT_STATUS;
     own_failure refused = {has_no_credit ? NO_CREDIT_STATUS : KEY_REFUSED_STATUS, FOREBAY_REPLY_API_ERROR, NULL, retry};
     const char *why = has_no_credit
-                          ? " has no credit left: top it up at the vendor, and it is asked again within a minute"
+                          ? " has no credit left: top it up at the vendor, then use the try-again action, or wait ten minutes"
                           : " just refused the key: set another with the set-key action";
     return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ", why);
 }

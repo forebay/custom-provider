@@ -74,7 +74,7 @@ typedef struct error_case {
 
 static const error_case ERRORS[] = {
     {"open/small", "{\"error\":{\"code\":429,\"message\":\"slow down\"}}", 429},
-    {"open/small", "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}", 429},
+    {"open/small", "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}", 402},
     {"open/small", "{\"error\":{\"code\":\"invalid_api_key\",\"type\":\"invalid_request_error\"}}", 401},
     {"open/small", "{\"error\":{\"message\":\"nothing known\",\"code\":7}}", 502},
     {"open/small", "{\"error\":\"model not found\"}", 502},

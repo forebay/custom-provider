@@ -20,7 +20,7 @@ typedef struct named_error {
 static const named_error NAMED_ERRORS[] = {
     {"invalid_api_key", 401},       {"authentication_error", 401}, {"billing_error", 402},
     {"permission_error", 403},      {"not_found_error", 404},      {"request_too_large", 413},
-    {"insufficient_quota", 429},    {"rate_limit_exceeded", 429},  {"rate_limit_error", 429},
+    {"insufficient_quota", 402},    {"rate_limit_exceeded", 429},  {"rate_limit_error", 429},
     {"invalid_request_error", 400}, {"api_error", 500},            {"server_error", 500},
     {"timeout_error", 504},         {"overloaded_error", 529},     {"service_unavailable_error", 503},
 };
@@ -120,10 +120,9 @@ answer_shape answer_shape_of(const wire_format *format, const char *body, size_t
     return shape;
 }
 
-static int is_refused_key(const cJSON *name) {
-    static const char *const NAMES[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID"};
-    for (size_t index = 0; cJSON_IsString(name) && index < sizeof NAMES / sizeof NAMES[0]; index++) {
-        if (strcmp(name->valuestring, NAMES[index]) == 0) {
+static int is_one_of(const cJSON *name, const char *const *names) {
+    for (; cJSON_IsString(name) && *names != NULL; names++) {
+        if (strcmp(name->valuestring, *names) == 0) {
             return 1;
         }
     }
@@ -131,27 +130,33 @@ static int is_refused_key(const cJSON *name) {
 }
 
 /** @implNote Google names it in a detail, and sends the whole answer in a list to a request for a stream. */
-static int error_refuses_key(const cJSON *root) {
+static int error_is_one_of(const cJSON *root, const char *const *names) {
     const cJSON *error = member(cJSON_IsArray(root) ? cJSON_GetArrayItem(root, 0) : root, "error");
     const cJSON *detail = NULL;
-    int refuses = is_refused_key(member(error, "code")) || is_refused_key(member(error, "type"));
+    int is_named = is_one_of(member(error, "code"), names) || is_one_of(member(error, "type"), names);
     cJSON_ArrayForEach(detail, member(error, "details")) {
-        refuses = refuses || is_refused_key(member(detail, "reason"));
+        is_named = is_named || is_one_of(member(detail, "reason"), names);
     }
-    return refuses;
+    return is_named;
 }
 
-int answer_names_refused_key(const char *body, int *named) {
+int answer_names_fault(const char *body, account_fault *fault) {
+    static const char *const REFUSED_KEY[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID", NULL};
+    static const char *const NO_CREDIT[] = {"insufficient_quota", "billing_error", NULL};
     cJSON *root = NULL;
     const char *reason = NULL;
-    *named = 0;
+    *fault = ACCOUNT_FAULT_NONE;
     if (body == NULL) {
         return 1;
     }
     if (naula_json_parse_keeping_last_value((const uint8_t *)body, strlen(body), &root, &reason) == NAULA_OUT_OF_MEMORY) {
         return 0;
     }
-    *named = error_refuses_key(root);
+    if (error_is_one_of(root, REFUSED_KEY)) {
+        *fault = ACCOUNT_FAULT_KEY_REFUSED;
+    } else if (error_is_one_of(root, NO_CREDIT)) {
+        *fault = ACCOUNT_FAULT_NO_CREDIT;
+    }
     cJSON_Delete(root);
     return 1;
 }

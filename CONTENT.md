@@ -125,6 +125,7 @@ before its first byte, so a shorter limit is the user's to choose.
 | `add` | `endpoint`, `baseUrl`, `format`, `models`, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
 | `endpoints` | | lists each endpoint and the keys no endpoint has |
 | `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
+| `try-again` | `endpoint` | forgets every limit and refusal its accounts rest for, as after one was topped up |
 | `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has |
 | `first-account` | `endpoint`, `account` | has that account asked before the others |
 | `set-key` | `endpoint`, `account`, and `key` as a secret | stores the key of an account of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
@@ -133,7 +134,11 @@ before its first byte, so a shorter limit is the user's to choose.
 | `remove-key` | `endpoint` | deletes every key of an endpoint, also of one the setting no longer holds |
 
 `account` is an account's number or its name. Left out where there are several, the action changes nothing and answers
-`{"ask": {"input": "account", "say": "Which account? Type its number: 1, 2 (work)"}}`.
+`{"ask": {"input": "account", "say": "Which account? Type its number: 1, 2 (work)"}}`. A text with the length and the form of a
+key is refused as a name or an account and not repeated.
+
+**Actions on one endpoint wait for each other**, in every process, from their first look at its accounts to their last write, so
+the second is told what the first left. No request waits for them. An `add-account` that fails leaves neither account nor key.
 
 `add` and `remove` change the setting by the manifest's `setting`, which the host does on the user's word: the plugin
 itself may not write a setting that names what it may reach.
@@ -168,8 +173,9 @@ it.
 
 **Only `remove-account` and `remove-key` delete a key.** One whose endpoint left the setting stays, listed by `endpoints`, since
 applications have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints;
-until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` holds the ids that were
-given a key, since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on
+until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` notes which accounts of which
+endpoints were given a key, since the host's secrets cannot be listed: an endpoint whose store was lost has all of them back,
+without their names and their order. An id an endpoint spells in another case is not listed: on
 Windows the two name one secret.
 
 **The key is never part of the command.** `key` is a secret input, so `--input key=...` is refused:
@@ -253,8 +259,9 @@ failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h
 ### How long a key cools
 
 A 429 cools the account until the time it names, or for 7.5 seconds when it names none. A 401 cools it for under a second, or for
-45 where the endpoint has other accounts, so that not every request goes there first; a 402, an account without credit, for 45
-seconds. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
+45 where the endpoint has other accounts, so that not every request goes there first; an account without credit for ten
+minutes or until `try-again`. **A 429 is no limit but missing credit when its error says so** (`insufficient_quota`, OpenAI's,
+and `billing_error`), and is handed on as a 402. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
 `reason` (`invalid_api_key`, `authentication_error`, `API_KEY_INVALID`): a 403 is as often a model, a region or a text the
 account may not have. Google answers a key that is no good with a 400 and that reason
 ([error_reason.proto](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto)). A refusal told in a
@@ -272,7 +279,7 @@ until then. Read, whatever the endpoint's format, the first of these that lies a
 4. OpenRouter's `x-ratelimit-reset`, a time in milliseconds;
 5. Google's `RetryInfo` in the body.
 
-`set-key` forgets the cooldown, so it also ends one early. A wait told only in a sentence is not read, such as the 400
+`set-key` and `try-again` forget the cooldown, so they also end one early. A wait told only in a sentence is not read, such as the 400
 at a spend limit an organization set itself.
 
 A cooldown survives a restart. When the clock goes back, what was left of it when the key was last asked for is left
@@ -312,8 +319,8 @@ calls inside it have. What it had handed back stays valid until its holder relea
   `src/response_events.c` a whole answer told as one.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
-- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an account's key in the secrets, the origin it
-  is for, and which keys no endpoint names.
+- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/account_notes.c`, `src/noted_keys.c`: an account's key in the secrets,
+  the origin it is for, which accounts have one, and which keys no endpoint names.
 - `src/endpoint_accounts.c`, `src/account_record.c`, `src/account_store.c`, `src/patient_lock.c`: an endpoint's accounts with
   their cooldowns, names and order in `<plugin folder>/accounts/endpoint.<id>.json` through forebay-library's `accounts`, and
   the lock a cancel ends the wait for. `src/endpoint_pause.c`: the paused endpoints, in `paused.json` beside them.

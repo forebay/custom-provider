@@ -43,7 +43,7 @@ spisor_status account_put_first(const custom_provider *provider, const account_r
 spisor_status account_remove_all(const custom_provider *provider, const char *endpoint, cJSON *answer,
                                  spisor_refusal *refusal);
 
-/** Forgets the cooldown of every account of an endpoint that left the settings, whose keys stay. */
-spisor_status account_forget_cooldowns(const custom_provider *provider, const char *endpoint, spisor_refusal *refusal);
+/** Forgets every limit and refusal the endpoint's accounts rest for; configured or not. */
+spisor_status account_try_again(const custom_provider *provider, const char *endpoint, spisor_refusal *refusal);
 
 #endif

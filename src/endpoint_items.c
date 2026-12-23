@@ -27,7 +27,7 @@ static const item_words REPAIR_IT = {"problem", NULL,
                                      "repair it in the endpoints setting, or remove it and add it again"};
 static const item_words NEEDS_KEY = {"problem", "no key saved for this address", "set its key"};
 static const item_words REFUSED_KEY = {"problem", NULL, "set a new key"};
-static const item_words NO_CREDIT = {"problem", "the account has no credit left", "top it up at the vendor"};
+static const item_words NO_CREDIT = {"problem", "the account has no credit left", "top it up at the vendor, then try again"};
 static const item_words PAUSED = {"paused", "paused", NULL};
 static const item_words LIMITED = {"limited", NULL, NULL};
 static const item_words KEY_SAVED = {"ready", "key saved", NULL};
