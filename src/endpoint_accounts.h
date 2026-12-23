@@ -76,6 +76,15 @@ void endpoint_accounts_free(endpoint_account_list *list);
 /** The account of that id, NULL for none. */
 const endpoint_account *endpoint_accounts_find(const endpoint_account_list *list, const char *account);
 
+/** Whether the endpoint's store cannot be read, so that no request can be served; OK or OUT_OF_MEMORY. */
+spisor_status endpoint_accounts_are_damaged(const endpoint_accounts *accounts, const char *id, int *damaged);
+
+/**
+ * Replaces a damaged store, or damaged notes, by an empty one: the accounts whose keys are noted are back, without their names,
+ * their order and what they rest for.
+ */
+spisor_status endpoint_accounts_mend(const endpoint_accounts *accounts, const char *id, spisor_refusal *refusal);
+
 /**
  * Whether an account may be used now, and when not, when it frees, unknown for one that is not there; the status the
  * upstream refused it with when that is why it rests, 0 for a limit; and when its key was last set, 0 for never, as

@@ -39,10 +39,39 @@ static spisor_status refuse_endpoint(const account_request *request, const endpo
     return refuse_with(refusal, detail, request->is_endpoint_new ? CORRECT_FIX : REPAIR_FIX);
 }
 
-/** @implNote Waits as long as another's action takes, which may wait for its user to unlock the secrets. */
+/** What is done to an account while its endpoint's lock is held. */
+typedef spisor_status (*locked_change)(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+                                       spisor_refusal *refusal);
+
+static spisor_status change_locked(const custom_provider *provider, const char *id, const char *account,
+                                   locked_change change, spisor_refusal *refusal) {
+    const provider_hooks *hooks = &provider->hooks;
+    const lock_waiter waiter = custom_provider_waiter(provider);
+    patient_lock *lock = NULL;
+    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
+    if (status == SPISOR_OK) {
+        status = change(&hooks->accounts, id, account, hooks->now(), refusal);
+    }
+    patient_lock_release(lock);
+    return status;
+}
+
+static spisor_status mend(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+                          spisor_refusal *refusal) {
+    (void)account;
+    (void)now;
+    return endpoint_accounts_mend(accounts, id, refusal);
+}
+
+/**
+ * Has every other action on the endpoint wait, and mends its accounts' list when it is damaged, which nothing else can.
+ *
+ * @implNote Waits as long as another's action takes, which may wait for its user to unlock the secrets.
+ */
 static spisor_status lock_actions(const custom_provider *provider, const char *id, patient_lock **lock, spisor_refusal *refusal) {
     const lock_waiter waiter = custom_provider_waiter(provider);
-    return endpoint_actions_lock(&provider->hooks.accounts, id, &waiter, lock, refusal);
+    spisor_status status = endpoint_actions_lock(&provider->hooks.accounts, id, &waiter, lock, refusal);
+    return status == SPISOR_OK ? change_locked(provider, id, NULL, mend, refusal) : status;
 }
 
 /** Reads the usable endpoint the request names and, no other action on it meanwhile, its accounts; ended with end_action whatever it answers. */
@@ -135,23 +164,6 @@ static spisor_status choose(const account_request *request, const endpoint_accou
     }
     *chosen = &list->items[0];
     return SPISOR_OK;
-}
-
-/** What is done to an account while its endpoint's lock is held. */
-typedef spisor_status (*locked_change)(const endpoint_accounts *accounts, const char *id, const char *account, double now,
-                                       spisor_refusal *refusal);
-
-static spisor_status change_locked(const custom_provider *provider, const char *id, const char *account,
-                                   locked_change change, spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
-    const lock_waiter waiter = custom_provider_waiter(provider);
-    patient_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
-    if (status == SPISOR_OK) {
-        status = change(&hooks->accounts, id, account, hooks->now(), refusal);
-    }
-    patient_lock_release(lock);
-    return status;
 }
 
 /** Forgets the account and the note of its key. */

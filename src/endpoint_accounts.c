@@ -426,6 +426,31 @@ spisor_status endpoint_accounts_list(const endpoint_accounts *accounts, const ch
     return status;
 }
 
+spisor_status endpoint_accounts_are_damaged(const endpoint_accounts *accounts, const char *id, int *damaged) {
+    char *name = store_name(id);
+    char *store = name == NULL ? NULL : account_store_named(accounts, name);
+    *damaged = 0;
+    spisor_status status = store == NULL ? SPISOR_OUT_OF_MEMORY : account_store_is_damaged(store, damaged);
+    spisor_memory_release(store);
+    spisor_memory_release(name);
+    return status;
+}
+
+spisor_status endpoint_accounts_mend(const endpoint_accounts *accounts, const char *id, spisor_refusal *refusal) {
+    char *store = NULL;
+    char *notes = account_notes_path(accounts);
+    spisor_status status = notes == NULL ? SPISOR_OUT_OF_MEMORY : store_of(accounts, id, &store, refusal);
+    if (status == SPISOR_OK) {
+        status = account_store_mend(store, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = account_store_mend(notes, refusal);
+    }
+    spisor_memory_release(notes);
+    spisor_memory_release(store);
+    return status;
+}
+
 static void look_at_model(endpoint_account *account, const char *model) {
     double limited_until = model_rests_until(&account->models, model, 0);
     if (limited_until > account->resting_until) {

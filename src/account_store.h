@@ -30,4 +30,13 @@ spisor_status account_store_write(const endpoint_accounts *accounts, const char 
 spisor_status account_store_remove(const endpoint_accounts *accounts, const char *store, const char *id,
                                    spisor_refusal *refusal);
 
+/**
+ * Whether a store is there that the accounts service cannot read, into `*damaged`: it lists as empty and refuses every claim.
+ * OK or OUT_OF_MEMORY.
+ */
+spisor_status account_store_is_damaged(const char *store, int *damaged);
+
+/** Empties a damaged store, what it held kept beside it as `<store>.damaged`; one that is not is left as it is. */
+spisor_status account_store_mend(const char *store, spisor_refusal *refusal);
+
 #endif

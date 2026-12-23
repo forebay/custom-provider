@@ -641,6 +641,29 @@ static void a_lost_store_hides_no_key(void) {
     world_close(&world);
 }
 
+/** A row that says ready while every request fails leaves the user nothing to do. */
+static void a_damaged_store_is_told_and_mended_when_the_user_acts(void) {
+    provider_world world;
+    char store[WORLD_PATH_BYTES + 48];
+    char kept[WORLD_PATH_BYTES + 64];
+    const given open = {"open", NULL, NULL, NULL};
+    static const char *const DAMAGED[] = {"{\"accounts\": [{\"id\"", "[]"};
+    static const char *const METHODS[] = {"tryAgain", "remove"};
+    for (size_t index = 0; index < 2; index++) {
+        open_with_three(&world);
+        snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+        snprintf(kept, sizeof kept, "%s.damaged", store);
+        world_write(store, DAMAGED[index]);
+        expect_row(&world, "\"state\":\"problem\",\"said\":\"the list of its accounts is damaged, so no request is sent to it\",\"fix\":"
+                           "\"try again, which keeps every key and forgets the accounts' names, order and limits\"");
+        expect_done(&world, METHODS[index], open, "\"endpoint\":\"open\"");
+        expect_accounts(&world, "open/small", index == 0 ? "1:+ 2:+ 3:+" : "");
+        CHECK(remove(kept) == 0);
+        CHECK((world_secret_named(&world, "endpoint.open.key.3") == NULL) == (index == 1));
+        world_close(&world);
+    }
+}
+
 static void a_key_is_set_for_the_account_the_user_names(void) {
     provider_world world;
     const given which = {"open", NULL, NULL, "fresh-one"};
@@ -813,6 +836,7 @@ int main(void) {
     two_that_add_at_once_are_told_what_is_there_by_then();
     an_add_that_fails_leaves_no_key();
     a_lost_store_hides_no_key();
+    a_damaged_store_is_told_and_mended_when_the_user_acts();
     a_key_is_set_for_the_account_the_user_names();
     the_user_says_which_account_is_asked_first();
     a_removed_account_takes_its_key_with_it();

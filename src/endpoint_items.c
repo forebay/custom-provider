@@ -29,6 +29,8 @@ static const item_words REPAIR_IT = {"problem", NULL,
 static const item_words NEEDS_KEY = {"problem", "no key saved for this address", "set its key"};
 static const item_words REFUSED_KEY = {"problem", NULL, "set a new key"};
 static const item_words NO_CREDIT = {"problem", "the account has no credit left", "top it up at the vendor, then try again"};
+static const item_words DAMAGED = {"problem", "the list of its accounts is damaged, so no request is sent to it",
+                                   "try again, which keeps every key and forgets the accounts' names, order and limits"};
 static const item_words PAUSED = {"paused", "paused", NULL};
 static const item_words LIMITED = {"limited", NULL, NULL};
 static const item_words KEY_SAVED = {"ready", "key saved", NULL};
@@ -133,6 +135,7 @@ static spisor_status say_keyed(const provider_hooks *hooks, const endpoint *item
 static spisor_status say_of_endpoint(const provider_hooks *hooks, const endpoint *item, cJSON *shown,
                                      spisor_refusal *refusal) {
     int paused = 0;
+    int damaged = 0;
     if (item->problem != NULL) {
         item_words words = REPAIR_IT;
         words.said = item->problem;
@@ -142,7 +145,14 @@ static spisor_status say_of_endpoint(const provider_hooks *hooks, const endpoint
     if (status != SPISOR_OK) {
         return status;
     }
-    return paused ? say(shown, PAUSED) : say_keyed(hooks, item, shown, refusal);
+    if (paused) {
+        return say(shown, PAUSED);
+    }
+    status = endpoint_accounts_are_damaged(&hooks->accounts, item->id, &damaged);
+    if (status != SPISOR_OK) {
+        return status;
+    }
+    return damaged ? say(shown, DAMAGED) : say_keyed(hooks, item, shown, refusal);
 }
 
 /** @implNote A skipped endpoint's base url is left out, since one is skipped for holding a password. */

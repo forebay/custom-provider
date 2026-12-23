@@ -145,7 +145,7 @@ itself may not write a setting that names what it may reach.
 
 `endpoints` answers `{provider, items, models, problems}`, the shape an interface reads of any plugin. An item's `state`
 is `ready` for a saved key, which says "key saved" since only a request tells whether it works; `limited`, with `until`;
-`paused`; `problem`, for an endpoint that is skipped, has no key for its address, or whose key was refused and no request
+`paused`; `problem`, for an endpoint that is skipped, whose store is damaged, has no key for its address, or whose key was refused and no request
 since then went another way; and `unused` for a key no endpoint has. `fix` says what to do. An endpoint that is not
 skipped has its `baseUrl`, `format` and `models` too, and a `warning` when others in the network can read what it is
 sent, and each of the `models` names it as its `item`. `problems` tells which number a default stands in for.
@@ -176,7 +176,8 @@ it.
 applications have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints;
 until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` notes which accounts of which
 endpoints were given a key, since the host's secrets cannot be listed: an endpoint whose store was lost has all of them back,
-without their names and their order. An id an endpoint spells in another case is not listed: on
+without their names and their order. **A damaged store serves nothing and says so in the list.** The next action on its
+endpoint, such as `try-again`, sets it aside as `endpoint.<id>.json.damaged` and starts a new one in the same way. An id an endpoint spells in another case is not listed: on
 Windows the two name one secret.
 
 **The key is never part of the command.** `key` is a secret input, so `--input key=...` is refused:
