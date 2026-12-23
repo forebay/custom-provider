@@ -100,7 +100,7 @@ is `ready` for a saved key, which says "key saved" since only a request tells wh
 `paused`; `problem`, for an endpoint that is skipped, has no key for its address, or whose key was refused and no request
 since then went another way; and `unused` for a key no endpoint has. `fix` says what to do. An endpoint that is not
 skipped has its `baseUrl`, `format` and `models` too, and a `warning` when others in the network can read what it is
-sent. `problems` tells which number a default stands in for.
+sent, and each of the `models` names it as its `item`. `problems` tells which number a default stands in for.
 
 A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin

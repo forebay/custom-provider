@@ -133,7 +133,9 @@ static void expect_run_given(host_world *world, const char *plugin, const char *
     const char *arguments[MOST_ARGUMENTS] = {"action", LOADER_ID, plugin, action};
     size_t count = 4;
     for (size_t index = 0; inputs != NULL && inputs[index] != NULL; index++) {
-        arguments[count++] = "--input";
+        if (strncmp(inputs[index], "--", 2) != 0) {
+            arguments[count++] = "--input";
+        }
         arguments[count++] = inputs[index];
     }
     program run;
@@ -281,21 +283,27 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
 /** One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused. */
 static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *world, vendor_server *vendor) {
     char address[64];
+    char allowed[64];
     snprintf(address, sizeof address, "baseUrl=http://localhost:%u/v1", (unsigned)vendor_server_port(vendor));
-    const char *const ADDED[] = {"endpoint=quark", address, "format=openai", "models=small, large", NULL};
-    const char *const WRONG[] = {"endpoint=wrong", "baseUrl=ftp://a.example", "format=openai", "models=small", NULL};
+    snprintf(allowed, sizeof allowed, "--allow=%s", address + strlen("baseUrl="));
+    const char *const ADDED[] = {"endpoint=quark", address, "format=openai", "models=small, large", allowed, NULL};
+    const char *const WRONG[] = {"endpoint=wrong", "baseUrl=ftp://a.example", "format=openai", "models=small",
+                                 "--allow=ftp://a.example", NULL};
+    const char *const UNASKED[] = {"endpoint=quark", address, "format=openai", "models=small", NULL};
     static const char *const QUARK[] = {"endpoint=quark", NULL};
+    const char *const TAKEN_OUT[] = {"endpoint=quark", allowed, NULL};
+    expect_run_given(world, PROVIDER, "add", UNASKED, 1, 0, "was not allowed");
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 1, "\"hasKey\":true");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("quark"));
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 0, "there is already one called quark");
     expect_run_given(world, PROVIDER, "add", WRONG, 1, 0, "base URL must be http or https");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"quark/small\",\"name\":\"quark / small\"}");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"quark/small\",\"name\":\"quark / small\",\"item\":\"quark\"}");
     expect_reply(world, "quark/small", 1, "stream: Hi from openai, ended");
     expect_run(world, PROVIDER, "pause", QUARK, 1, "\"endpoint\":\"quark\"");
     expect_reply(world, "quark/small", 1, "is paused");
     expect_run(world, PROVIDER, "resume", QUARK, 1, "\"endpoint\":\"quark\"");
     expect_reply(world, "quark/small", 1, "stream: Hi from openai, ended");
-    expect_run(world, PROVIDER, "remove", QUARK, 1, "\"endpoint\":\"quark\"");
+    expect_run(world, PROVIDER, "remove", TAKEN_OUT, 1, "\"endpoint\":\"quark\"");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED("quark") "\"unused\"");
     expect_run(world, PROVIDER, "remove-key", QUARK, 1, "\"hasKey\":false");
 }

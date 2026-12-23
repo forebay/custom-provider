@@ -115,13 +115,17 @@ static spisor_status say_has_key(cJSON *answer, const char *id, int has_key) {
                : SPISOR_OUT_OF_MEMORY;
 }
 
-static spisor_status refuse_endpoint(const char *id, const endpoint *found, spisor_refusal *refusal) {
+#define REPAIR_FIX "repair the endpoints setting, then set the key again"
+/** For an endpoint being added, which nothing keeps once this refuses it. */
+#define CORRECT_FIX "correct it and send it again, since nothing was saved"
+
+static spisor_status refuse_endpoint(const char *id, const endpoint *found, const char *fix, spisor_refusal *refusal) {
     char *detail = found == NULL
                        ? text_joined("the endpoints setting holds no endpoint called ", id, NULL)
                        : text_joined("the endpoint ", id, " cannot be used: ", found->problem, NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY
-                       : spisor_refuse(refusal, detail, "repair the endpoints setting, then set the key again");
+                       : spisor_refuse(refusal, detail, fix);
     spisor_memory_release(detail);
     return status;
 }
@@ -172,15 +176,15 @@ static spisor_status say_key_is_set(const endpoint *item, cJSON *answer) {
     return status == SPISOR_OK && !add_warning(item, answer) ? SPISOR_OUT_OF_MEMORY : status;
 }
 
-/** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first. */
-static spisor_status store_key(const custom_provider *provider, const char *id, const char *key, cJSON *answer,
-                               spisor_refusal *refusal) {
+/** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first; else refuses with fix. */
+static spisor_status store_key(const custom_provider *provider, const char *id, const char *key, const char *fix,
+                               cJSON *answer, spisor_refusal *refusal) {
     const provider_hooks *hooks = &provider->hooks;
     provider_settings settings;
     spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
     if (status == SPISOR_OK) {
         const endpoint *found = endpoint_named(&settings.endpoints, id);
-        status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, refusal)
+        status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, fix, refusal)
                                                          : noted_keys_add(hooks, id, refusal);
         if (status == SPISOR_OK) {
             status = replace_key(provider, found, key, refusal);
@@ -200,7 +204,8 @@ static spisor_status set_key(const custom_provider *provider, const weivel_stand
                              "pass --input endpoint=<id>, and type the key when asked or write it to the command's "
                              "standard input");
     }
-    return store_key(provider, id, key, answer, refusal);
+    int is_added = text_argument(arguments, "baseUrl") != NULL;
+    return store_key(provider, id, key, is_added ? CORRECT_FIX : REPAIR_FIX, answer, refusal);
 }
 
 static spisor_status needs_an_endpoint(const char *action, spisor_refusal *refusal) {
@@ -251,7 +256,7 @@ static spisor_status change_paused(const custom_provider *provider, const weivel
     }
     spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_named(&settings.endpoints, id) == NULL ? refuse_endpoint(id, NULL, refusal)
+        status = endpoint_named(&settings.endpoints, id) == NULL ? refuse_endpoint(id, NULL, REPAIR_FIX, refusal)
                                                                  : mark_paused(provider, id, paused, refusal);
     }
     provider_settings_release(&settings);

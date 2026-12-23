@@ -1,6 +1,7 @@
 #include "endpoint_items.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "catalog.h"
 #include "endpoint_keys.h"
@@ -167,13 +168,28 @@ static int add_unused_key(void *items, const char *id) {
     return shown != NULL && say(shown, KEY_UNUSED) == SPISOR_OK;
 }
 
+/** Adds `item`, the endpoint that alone serves the model, whose id is led by the endpoint's and a slash. */
+static int add_serving_item(cJSON *shown, const char *id) {
+    size_t length = strcspn(id, "/");
+    char *endpoint = spisor_memory_allocate(length + 1);
+    if (endpoint == NULL) {
+        return 0;
+    }
+    memcpy(endpoint, id, length);
+    endpoint[length] = '\0';
+    int added = add_text(shown, "item", endpoint);
+    spisor_memory_release(endpoint);
+    return added;
+}
+
 static int add_served_model(cJSON *models, const forebay_catalog_model *served) {
     cJSON *shown = cJSON_CreateObject();
     if (!cJSON_AddItemToArray(models, shown)) {
         cJSON_Delete(shown);
         return 0;
     }
-    return add_text(shown, "id", served->id) && add_text(shown, "name", served->name);
+    return add_text(shown, "id", served->id) && add_text(shown, "name", served->name) &&
+           add_serving_item(shown, served->id);
 }
 
 /** Adds the models `forebay.provider` serves, under the ids and names it gives them. */

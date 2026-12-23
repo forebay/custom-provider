@@ -20,18 +20,18 @@ static int is_true(const void *data) {
     "\"fix\": \"add the endpoint again, or remove the key\"}"
 
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
-static weivel_c_status called(plugin_keys *keys, const char *name, const char *endpoint, const char *key,
-                              weivel_c_operation_answer *answer) {
-    weivel_standard_entry entries[2];
+static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *endpoint, const char *base_url,
+                                   const char *key, weivel_c_operation_answer *answer) {
+    weivel_standard_entry entries[3];
     weivel_standard_value arguments;
     weivel_c_operation_answer empty = WEIVEL_INIT(weivel_c_operation_answer);
-    const char *names[] = {"endpoint", "key"};
-    const char *texts[] = {endpoint, key};
+    const char *names[] = {"endpoint", "baseUrl", "key"};
+    const char *texts[] = {endpoint, base_url, key};
     memset(entries, 0, sizeof entries);
     memset(&arguments, 0, sizeof arguments);
     arguments.kind = WEIVEL_STANDARD_VALUE_RECORD;
     arguments.entries = entries;
-    for (size_t index = 0; index < 2; index++) {
+    for (size_t index = 0; index < 3; index++) {
         if (texts[index] != NULL) {
             weivel_standard_entry *entry = &entries[arguments.count++];
             entry->key = names[index];
@@ -72,6 +72,11 @@ static void expect_answered(weivel_c_status status, weivel_c_operation_answer *a
     cJSON_Delete(wanted);
     cJSON_Delete(result);
     finished(answer);
+}
+
+static weivel_c_status called(plugin_keys *keys, const char *name, const char *endpoint, const char *key,
+                              weivel_c_operation_answer *answer) {
+    return called_with(keys, name, endpoint, NULL, key, answer);
 }
 
 static void expect_failed(weivel_c_status status, weivel_c_operation_answer *answer, const char *part) {
@@ -136,7 +141,7 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
     expect_answered(listed, &answer,
                     "{\"provider\": \"custom-provider\", \"items\": [{\"id\": \"open\", \"label\": \"open\", " NO_KEY ", "
                     "\"baseUrl\": \"http://localhost/v1\", \"format\": \"openai\", \"models\": [\"small\"]}], "
-                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}]}");
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]}");
     CHECK(called(&keys, "set", "open", "fresh-key-2", &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
     expect_served(&world, "open/small", OPENAI_WHOLE);
@@ -155,7 +160,7 @@ static void ask_for_the_models(provider_world *world) {
 #define OPEN_ALONE_LISTED                                                                                          \
     "{\"id\": \"open\", \"label\": \"open\", " KEY_SAVED ", \"baseUrl\": \"https://open.example\", "              \
     "\"format\": \"openai\", \"models\": [\"small\"]}"
-#define OPEN_ALONE_MODELS "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}]}"
+#define OPEN_ALONE_MODELS "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]}"
 #define LISTED "{\"provider\": \"custom-provider\", \"items\": ["
 
 static void set_a_key(plugin_keys *keys, const char *endpoint) {
@@ -207,7 +212,7 @@ static void a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case(voi
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED "{\"id\": \"ANT\", \"label\": \"ANT\", " NO_KEY ", \"baseUrl\": "
                     "\"https://ant.example\", \"format\": \"openai\", \"models\": [\"small\"]}], "
-                    "\"models\": [{\"id\": \"ANT/small\", \"name\": \"ANT / small\"}]}");
+                    "\"models\": [{\"id\": \"ANT/small\", \"name\": \"ANT / small\", \"item\": \"ANT\"}]}");
     world_close(&world);
 }
 
@@ -512,6 +517,9 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     plugin_keys_describe(&keys, world.provider);
     expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no endpoint called ghost");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "at least one model id");
+    expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the endpoints setting");
+    expect_failed(called_with(&keys, "set", "broken", "https://open.example", "typed-key", &answer), &answer,
+                  "correct it and send it again, since nothing was saved");
     expect_failed(called(&keys, "set", "open", "typed key", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "typed\r\nx: 1", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "", &answer), &answer, "the key is empty");
@@ -553,8 +561,8 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                     "user name or a password: the key is set with the set-key action\", " REPAIR "}, "
                     "{\"label\": \"an endpoint without an id\", \"state\": \"problem\", \"said\": \"endpoint id is "
                     "required\", " REPAIR "}], "
-                    "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\"}, "
-                    "{\"id\": \"new/a\", \"name\": \"new / a\"}, {\"id\": \"new/b\", \"name\": \"new / b\"}]}");
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\", \"item\": \"open\"}, "
+                    "{\"id\": \"new/a\", \"name\": \"new / a\", \"item\": \"new\"}, {\"id\": \"new/b\", \"name\": \"new / b\", \"item\": \"new\"}]}");
     world_close(&world);
 }
 
@@ -577,9 +585,9 @@ static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_an
                     "\"format\": \"openai\", \"models\": [\"small\", \"large\"], " IN_CLEAR_WARNING "}, "
                     "{\"id\": \"ant\", \"label\": \"ant\", " KEY_SAVED ", \"baseUrl\": \"https://ant.example/v1\", "
                     "\"format\": \"anthropic\", \"models\": [\"opus\"]}], "
-                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}, "
-                    "{\"id\": \"open/large\", \"name\": \"open / large\"}, "
-                    "{\"id\": \"ant/opus\", \"name\": \"ant / opus\"}]}");
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}, "
+                    "{\"id\": \"open/large\", \"name\": \"open / large\", \"item\": \"open\"}, "
+                    "{\"id\": \"ant/opus\", \"name\": \"ant / opus\", \"item\": \"ant\"}]}");
     world_close(&world);
 }
 

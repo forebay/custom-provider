@@ -115,9 +115,9 @@
         }
       }
     },
-    "idle_seconds": {"type": "number", "layer": "portable", "label": "Seconds an endpoint may send nothing before a request to it is given up"},
-    "request_seconds": {"type": "number", "layer": "portable", "label": "Seconds a request to an endpoint may take in all"},
-    "body_limit_bytes": {"type": "number", "layer": "portable", "label": "The most bytes read of an endpoint's whole answer"}
+    "idle_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds an endpoint may send nothing before a request to it is given up"},
+    "request_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds a request to an endpoint may take in all"},
+    "body_limit_bytes": {"type": "number", "layer": "portable", "advanced": true, "label": "The most bytes read of an endpoint's whole answer"}
   },
   "access": [
     {
