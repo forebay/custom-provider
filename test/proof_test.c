@@ -296,7 +296,7 @@ static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *w
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 1, "\"hasKey\":true");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("quark"));
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 0, "there is already one called quark");
-    expect_run_given(world, PROVIDER, "add", WRONG, 1, 0, "base URL must be http or https");
+    expect_run_given(world, PROVIDER, "add", WRONG, 1, 0, "the address is neither an https url");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"quark/small\",\"name\":\"quark / small\",\"item\":\"quark\"}");
     expect_reply(world, "quark/small", 1, "stream: Hi from openai, ended");
     expect_run(world, PROVIDER, "pause", QUARK, 1, "\"endpoint\":\"quark\"");
