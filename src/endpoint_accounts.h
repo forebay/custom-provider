@@ -1,7 +1,7 @@
 #ifndef CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 #define CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 
-#include "account_store.h"
+#include "account_notes.h"
 #include "patient_lock.h"
 
 /**
@@ -18,8 +18,6 @@
 
 /** The account an endpoint has while its store names none, so a lost store does not lose the first key. */
 #define ENDPOINT_FIRST_ACCOUNT "1"
-/** Room for the digits of an account's id. */
-#define ENDPOINT_ACCOUNT_BYTES 12
 
 /**
  * Takes the lock of the endpoint `id` as patient_lock_take does, making the accounts' folder first. It is held over a
@@ -31,6 +29,13 @@ spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const ch
                                      patient_lock **lock, spisor_refusal *refusal);
 
 /**
+ * The same for what the user does to the endpoint's accounts, held from the first look at them to the last write: another's
+ * action then finds what this one left. No request takes it, so it may be held over the secrets.
+ */
+spisor_status endpoint_actions_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
+                                    patient_lock **lock, spisor_refusal *refusal);
+
+/**
  * One account as it stands: its `name`, NULL for none, the status it was last refused with, 0 once a request after that was
  * not refused, until when it rests, 0 for not at all, and whether a limit is why.
  */
@@ -40,7 +45,7 @@ typedef struct endpoint_account {
     uint32_t refused_status;
     double resting_until;
     int is_limited;
-    /** Whether the store holds it; the first account is listed without. */
+    /** Whether the store holds it; the first account and one whose key is noted are listed without. */
     int is_stored;
     double rank;
 } endpoint_account;
@@ -84,14 +89,14 @@ typedef struct endpoint_report {
     double now;
     int has_reset_at;
     double reset_at;
-    /** The status the upstream answered. */
+    /** The status the upstream answered, 402 for any that said that the account has no credit. */
     int64_t status;
     /** Whether it says that the key is no good, whatever the status. */
     int is_key_refused;
 } endpoint_report;
 
 /**
- * Claims the account at `now`, adding the first one to its store; OK, REFUSED or OUT_OF_MEMORY. A clock that went back
+ * Claims the account at `now`, adding one the store lost; OK, REFUSED or OUT_OF_MEMORY. A clock that went back
  * since the account was last seen, also over a restart, leaves of its cooldown what was left then.
  */
 spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const char *id, const char *account, double now,
@@ -99,7 +104,7 @@ spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const c
 
 /**
  * Records how a request went: a rate limit rests the account until its reset, but a day at most, since a limit may be
- * raised long before the time it names; an account without credit under a minute; and a refused key under a second when it
+ * raised long before the time it names; an account without credit ten minutes; and a refused key under a second when it
  * is the endpoint's only one, else under a minute, so that not every request is sent to it before another. None shortens a
  * cooldown that runs. Nothing is recorded when the key was set or removed since the request claimed it, `set_at` being its
  * claim's.

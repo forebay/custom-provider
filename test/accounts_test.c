@@ -7,6 +7,8 @@
 #include "answers.h"
 
 #include "plugin_keys.h"
+#include "pause.h"
+#include "threads.h"
 
 #define KEY_ONE WORLD_KEY
 #define KEY_TWO "second-key-abcdef"
@@ -242,7 +244,6 @@ static void a_refused_account_rests_while_another_answers(void) {
         const char *said;
     } REFUSALS[] = {{400, NAMES_THE_KEY, 401, "had its key refused with 400"},
                     {401, "{}", 401, "had its key refused with 401"},
-                    {402, "{}", 402, "has no credit left"},
                     {403, NAMES_THE_KEY, 401, "had its key refused with 403"}};
     for (size_t index = 0; index < sizeof REFUSALS / sizeof REFUSALS[0]; index++) {
         provider_world world;
@@ -256,6 +257,31 @@ static void a_refused_account_rests_while_another_answers(void) {
         expect_pick(&world, "2", KEY_TWO, "the first was refused");
         world_clock += 2000;
         expect_pick(&world, "1", KEY_ONE, "the refusal is over");
+        world_clock = began;
+        world_close(&world);
+    }
+}
+
+/** Nothing but a payment ends it, so it is not asked again and again; the user who paid says so with one action. */
+static void an_account_without_credit_rests_ten_minutes_or_until_the_user_says_so(void) {
+    static const char *const BODIES[] = {"{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}", "{}"};
+    static const int64_t STATUSES[] = {429, 402};
+    const given open = {"open", NULL, NULL, NULL};
+    const given listed = {NULL, NULL, NULL, NULL};
+    for (size_t index = 0; index < 2; index++) {
+        provider_world world;
+        double began = world_clock;
+        open_with_three(&world);
+        fail_with(&world, NULL, STATUSES[index], BODIES[index], NULL, 402);
+        expect_accounts(&world, "open/small", "1:- 2:+ 3:+");
+        expect_done(&world, "list", listed, "Account 1 has no credit left");
+        world_clock += 599000;
+        expect_pick(&world, "2", KEY_TWO, "the first has no credit");
+        expect_done(&world, "tryAgain", open, "\"endpoint\":\"open\"");
+        expect_pick(&world, "1", KEY_ONE, "the user says that it has");
+        fail_with(&world, NULL, STATUSES[index], BODIES[index], NULL, 402);
+        world_clock += 601000;
+        expect_pick(&world, "1", KEY_ONE, "ten minutes are over");
         world_clock = began;
         world_close(&world);
     }
@@ -373,6 +399,145 @@ static void an_account_that_cannot_be_used_is_refused_and_not_kept(void) {
     }
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
     CHECK(world_secret_named(&world, "endpoint.open.key.4") == NULL);
+    world_close(&world);
+}
+
+/** What a user types into the field beside the key's is not told to whoever reads the screen or the log. */
+static void a_key_typed_into_another_field_is_not_repeated(void) {
+    provider_world world;
+    static const char KEY_IN_PLACE[] = "sk-proj-4f9a8b7c6d5e4f3a2b1c";
+    const given as_name = {"open", NULL, KEY_IN_PLACE, "fourth"};
+    const given as_account = {"open", KEY_IN_PLACE, NULL, NULL};
+    static const char *const METHODS[] = {"add", "removeOne", "putFirst"};
+    open_with_three(&world);
+    for (size_t index = 0; index < 3; index++) {
+        char *text = done(&world, METHODS[index], index == 0 ? as_name : as_account);
+        CHECK(strstr(text, "looks like a key") != NULL && strstr(text, "4f9a") == NULL);
+        cJSON_free(text);
+    }
+    expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
+    world_close(&world);
+}
+
+/** Another window's add, begun at the first use of the secrets of the one that is measured. */
+typedef struct second_adder {
+    provider_world *world;
+    given texts;
+    test_thread thread;
+    int is_started;
+    char *answer;
+} second_adder;
+
+static void add_second(void *data) {
+    second_adder *second = data;
+    second->answer = done(second->world, "add", second->texts);
+}
+
+static void start_second(void *data) {
+    second_adder *second = data;
+    if (second->is_started) {
+        return;
+    }
+    second->is_started = 1;
+    CHECK(start_test_thread(&second->thread, add_second, second));
+    for (int waited = 0; waited < 50; waited++) {
+        pause_briefly();
+    }
+}
+
+/** Adds `first` while another adds `second`, which is answered with `told`; the accounts then are `expected`. */
+static void expect_two_adds(int has_key, given first, given second, const char *told, const char *expected) {
+    provider_world world;
+    second_adder adder;
+    world_open(&world);
+    if (!has_key) {
+        CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
+    }
+    memset(&adder, 0, sizeof adder);
+    adder.world = &world;
+    adder.texts = second;
+    world.during_secrets = start_second;
+    world.during_secrets_data = &adder;
+    char *answer = done(&world, "add", first);
+    CHECK(strstr(answer, "\"hasKey\":true") != NULL);
+    cJSON_free(answer);
+    join_test_thread(&adder.thread);
+    if (strstr(adder.answer, told) == NULL) {
+        check_fail(told, "the second add answered %s", adder.answer);
+    }
+    cJSON_free(adder.answer);
+    expect_accounts(&world, "open/small", expected);
+    world_close(&world);
+}
+
+static void two_that_add_at_once_are_told_what_is_there_by_then(void) {
+    const given two = {"open", NULL, "work", KEY_TWO};
+    const given three = {"open", NULL, "spare", KEY_THREE};
+    const given same_key = {"open", NULL, "spare", KEY_TWO};
+    const given same_name = {"open", NULL, "work", KEY_THREE};
+    expect_two_adds(0, two, three, "\"account\":\"2\"", "1:+ 2:+");
+    expect_two_adds(1, two, three, "\"account\":\"3\"", "1:+ 2:+ 3:+");
+    expect_two_adds(1, two, same_key, "this is the key account 2 (work) already has", "1:+ 2:+");
+    expect_two_adds(1, two, same_name, "another account of this endpoint has that name", "1:+ 2:+");
+}
+
+/** The accounts service with an upsert that fails for the record that would mark the key's second renewal. */
+typedef struct failing_store {
+    forebay_accounts_definition service;
+    const forebay_accounts_definition *real;
+    int left;
+} failing_store;
+
+static spisor_status upsert_until_it_fails(void *context, const forebay_accounts_upsert_argument *argument,
+                                           forebay_accounts_upsert_answer *answer, spisor_refusal *refusal) {
+    failing_store *failing = context;
+    if (strstr(argument->store, "endpoint.open.json") != NULL && failing->left-- <= 0) {
+        return spisor_refuse(refusal, "the disk is full", NULL);
+    }
+    return failing->real->upsert(failing->real->context, argument, answer, refusal);
+}
+
+/** A key that is in use although its add failed would pay for requests no screen explains. */
+static void an_add_that_fails_leaves_no_key(void) {
+    for (int written = 0; written < 3; written++) {
+        provider_world world;
+        failing_store failing;
+        const given added = {"open", NULL, "work", KEY_TWO};
+        world_open(&world);
+        CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
+        failing.real = world.hooks.accounts.service;
+        failing.service = *failing.real;
+        failing.service.context = &failing;
+        failing.service.upsert = upsert_until_it_fails;
+        failing.left = written;
+        world.provider->hooks.accounts.service = &failing.service;
+        expect_done(&world, "add", added, "failed: the disk is full");
+        CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
+        world.provider->hooks.accounts.service = failing.real;
+        expect_accounts(&world, "open/small", "");
+        world_close(&world);
+    }
+}
+
+/** The host's secrets cannot be listed, so nothing else would name a key whose account's record is gone. */
+static void a_lost_store_hides_no_key(void) {
+    provider_world world;
+    char store[WORLD_PATH_BYTES + 48];
+    const given open = {"open", NULL, NULL, NULL};
+    const given second = {"open", "2", NULL, NULL};
+    open_with_three(&world);
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+    CHECK(remove(store) == 0);
+    expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
+    fail_on(&world, "1", 429, "{}", "60");
+    expect_pick(&world, "2", KEY_TWO, "the store is new");
+    expect_done(&world, "removeOne", second, "\"hasKey\":true");
+    CHECK(world_secret_named(&world, "endpoint.open.key.2") == NULL);
+    expect_accounts(&world, "open/small", "1:60000 3:+");
+    CHECK(remove(store) == 0);
+    expect_done(&world, "remove", open, "\"hasKey\":false");
+    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
+    CHECK(world_secret_named(&world, "endpoint.open.key.3") == NULL);
     world_close(&world);
 }
 
@@ -516,7 +681,7 @@ static void one_account_without_credit_says_so(void) {
     forebay_provider_handle_answer answer;
     world_open(&world);
     fail_on(&world, NULL, 402, "{}", NULL);
-    expect_row(&world, "\"state\":\"problem\",\"said\":\"the account has no credit left\",\"fix\":\"top it up at the vendor\"");
+    expect_row(&world, "\"state\":\"problem\",\"said\":\"the account has no credit left\",\"fix\":\"top it up at the vendor, then try again\"");
     ask_on(&world, NULL, 200, OPENAI_WHOLE, NULL, &answer);
     expect_own_failure(&answer, 402, "FOREBAY_REPLY_API_ERROR", "has no credit left");
     world_release(&world, &answer);
@@ -529,6 +694,7 @@ int main(void) {
     with_all_limited_nothing_is_sent_and_the_first_end_is_told();
     a_named_account_is_asked_alone();
     a_refused_account_rests_while_another_answers();
+    an_account_without_credit_rests_ten_minutes_or_until_the_user_says_so();
     a_403_that_names_no_key_rests_nothing();
     two_windows_that_meet_one_limit_go_on_alike();
     lists_no_account_that_cannot_be_asked();
@@ -536,6 +702,10 @@ int main(void) {
     an_account_is_added_behind_the_others();
     the_first_account_added_to_an_endpoint_without_a_key_is_its_first();
     an_account_that_cannot_be_used_is_refused_and_not_kept();
+    a_key_typed_into_another_field_is_not_repeated();
+    two_that_add_at_once_are_told_what_is_there_by_then();
+    an_add_that_fails_leaves_no_key();
+    a_lost_store_hides_no_key();
     a_key_is_set_for_the_account_the_user_names();
     the_user_says_which_account_is_asked_first();
     a_removed_account_takes_its_key_with_it();

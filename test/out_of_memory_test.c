@@ -349,6 +349,8 @@ static int add_failing(provider_world *world, allocation_failure_mode mode, uint
     char store[WORLD_PATH_BYTES + 64];
     snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
     remove(store);
+    snprintf(store, sizeof store, "%s/keys.json", world->accounts_folder);
+    remove(store);
     world_remove_secret(world, "endpoint.open.key.2", NULL);
     return action_failing(world, 6, mode, attempt);
 }
@@ -360,6 +362,10 @@ static int remove_one_failing(provider_world *world, allocation_failure_mode mod
 
 static int put_first_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     return action_failing(world, 8, mode, attempt);
+}
+
+static int try_again_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 9, mode, attempt);
 }
 
 typedef int (*failing_step)(provider_world *world, allocation_failure_mode mode, uint64_t attempt);
@@ -419,6 +425,7 @@ int main(void) {
     with_every_failure(&world, list_failing, "endpoints with two accounts");
     with_every_failure(&world, remove_one_failing, "remove-account");
     with_every_failure(&world, put_first_failing, "first-account");
+    with_every_failure(&world, try_again_failing, "try-again");
     with_every_failure(&world, add_failing, "add-account");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");

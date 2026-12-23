@@ -31,12 +31,11 @@ static void leave_out(keyed_accounts *accounts, size_t index) {
     memmove(&accounts->has_key[index], &accounts->has_key[index + 1], behind * sizeof *accounts->has_key);
 }
 
-/** @implNote The list holds the first account even when it was removed, since a lost store must not hide its key. */
-static void leave_out_absent_first(keyed_accounts *accounts) {
-    for (size_t index = 0; accounts->list.count > 1 && index < accounts->list.count; index++) {
+/** @implNote The list holds what the store does not when it may only have been lost, since that must hide no key. */
+static void leave_out_absent(keyed_accounts *accounts) {
+    for (size_t index = accounts->list.count; index-- > 0 && accounts->list.count > 1;) {
         if (!accounts->list.items[index].is_stored && !accounts->has_key[index]) {
             leave_out(accounts, index);
-            return;
         }
     }
 }
@@ -56,7 +55,7 @@ static spisor_status read_keyed(const key_question *asked, keyed_accounts *accou
         keyed_accounts_free(accounts);
         return status;
     }
-    leave_out_absent_first(accounts);
+    leave_out_absent(accounts);
     return status;
 }
 

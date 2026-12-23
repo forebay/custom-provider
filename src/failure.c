@@ -53,30 +53,33 @@ const char **failure_header_names(size_t *count) {
     return names;
 }
 
-/** Whether a vendor answers the status for a key that is no good and for other faults too, so only its error's code tells. */
-static int may_mean_the_key(int64_t status) {
-    return status == BAD_REQUEST_STATUS || status == FORBIDDEN_STATUS;
+/** Whether a vendor answers the status for an account's fault and for others too, so only its error's code tells. */
+static int needs_the_code(int64_t status) {
+    return status == BAD_REQUEST_STATUS || status == FORBIDDEN_STATUS || status == RATE_LIMITED_STATUS;
 }
 
 /**
  * @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. Google
  * answers a key that is no good with a 400 (`API_KEY_INVALID`, google/api/error_reason.proto; "400 can indicate invalid API
- * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24).
+ * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24), and OpenAI an account without credit with a 429.
  */
 static spisor_status judge(const upstream_failure *failure, endpoint_report *verdict) {
-    int names_key = 0;
-    if (failure->status == RATE_LIMITED_STATUS) {
-        verdict->outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
-        return SPISOR_OK;
-    }
-    if (may_mean_the_key(failure->status) && !answer_names_refused_key(failure->body, &names_key)) {
+    account_fault fault = ACCOUNT_FAULT_NONE;
+    if (needs_the_code(failure->status) && !answer_names_fault(failure->body, &fault)) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    verdict->is_key_refused = names_key || failure->status == UNAUTHORIZED_STATUS;
-    if (verdict->is_key_refused || failure->status == NO_CREDIT_STATUS) {
+    verdict->is_key_refused = fault == ACCOUNT_FAULT_KEY_REFUSED || failure->status == UNAUTHORIZED_STATUS;
+    verdict->status = fault == ACCOUNT_FAULT_NO_CREDIT ? NO_CREDIT_STATUS : failure->status;
+    if (verdict->is_key_refused || verdict->status == NO_CREDIT_STATUS) {
         verdict->outcome = FOREBAY_ACCOUNTS_ERROR;
+    } else if (verdict->status == RATE_LIMITED_STATUS) {
+        verdict->outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
     }
     return SPISOR_OK;
+}
+
+int64_t failure_status_told(const endpoint_report *verdict) {
+    return verdict->is_key_refused ? UNAUTHORIZED_STATUS : verdict->status;
 }
 
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
@@ -84,7 +87,6 @@ spisor_status failure_verdict(const wire_services *formats, const upstream_failu
     const wait_source source = {failure->status, failure->headers, failure->header_count, failure->body};
     memset(verdict, 0, sizeof *verdict);
     verdict->now = now;
-    verdict->status = failure->status;
     if (judge(failure, verdict) != SPISOR_OK) {
         return SPISOR_OUT_OF_MEMORY;
     }

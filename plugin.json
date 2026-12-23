@@ -57,6 +57,14 @@
       "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
       "call": {"service": "custom-provider:keys", "method": "resume"}
     },
+    "try-again": {
+      "label": "Try again now",
+      "note": "Forgets the limits and refusals seen so far, so the next prompt asks every account again.",
+      "item": "endpoint",
+      "states": ["ready", "limited", "problem"],
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "tryAgain"}
+    },
     "add-account": {
       "label": "Add another account",
       "note": "When an account reaches its limit, the next one answers the same request. The first free one answers, so a limited one is asked again as soon as its limit ends.",

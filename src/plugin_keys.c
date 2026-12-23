@@ -224,8 +224,19 @@ static spisor_status forget_endpoint(const custom_provider *provider, const weiv
     }
     spisor_status status = endpoint_pause_set(&provider->hooks.accounts, id, 0, refusal);
     if (status == SPISOR_OK) {
-        status = account_forget_cooldowns(provider, id, refusal);
+        status = account_try_again(provider, id, refusal);
     }
+    return status == SPISOR_OK ? say_endpoint(answer, id) : status;
+}
+
+/** Has the next request ask every account again, as when the user topped one up, which nothing else tells. */
+static spisor_status try_again(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
+                               spisor_refusal *refusal) {
+    const char *id = text_argument(arguments, "endpoint");
+    if (id == NULL || !text_is_name(id)) {
+        return needs_an_endpoint("try-again", refusal);
+    }
+    spisor_status status = account_try_again(provider, id, refusal);
     return status == SPISOR_OK ? say_endpoint(answer, id) : status;
 }
 
@@ -271,11 +282,15 @@ static weivel_c_status put_first(void *data, const weivel_standard_value *argume
     return answered_by(data, put_account_first, arguments, answer);
 }
 
+static weivel_c_status ask_again(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answered_by(data, try_again, arguments, answer);
+}
+
 void plugin_keys_describe(plugin_keys *keys, const custom_provider *provider) {
     static const char *const NAMES[PLUGIN_KEYS_COUNT] = {"set",    "remove", "list",       "pause",         "resume",
-                                                         "forget", "add",    "removeOne", "putFirst"};
+                                                         "forget", "add",    "removeOne", "putFirst", "tryAgain"};
     static const weivel_c_operation_function CALLS[PLUGIN_KEYS_COUNT] = {set,    drop, list,     pause_one, resume,
-                                                                          forget, add,  drop_one, put_first};
+                                                                          forget, add,  drop_one, put_first, ask_again};
     keys->provider = provider;
     for (size_t index = 0; index < PLUGIN_KEYS_COUNT; index++) {
         keys->operations[index].size = (uint32_t)sizeof keys->operations[index];
