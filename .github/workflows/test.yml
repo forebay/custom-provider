@@ -13,3 +13,9 @@ jobs:
       gradle_test: check
     secrets:
       envPAT: ${{ secrets.PAT }}
+
+  promote:
+    needs: test
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    permissions:
+      contents: write
