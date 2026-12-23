@@ -1,0 +1,50 @@
+{
+  "source": "the openai service's CONTENT.md: older compatible servers",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "a",
+        "format": "openai",
+        "dialect": "older",
+        "baseUrl": "https://a.example/v1",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "b",
+        "format": "openai",
+        "dialect": "newer",
+        "baseUrl": "https://a.example/v1",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "c",
+        "format": "gemini",
+        "dialect": "older",
+        "baseUrl": "https://a.example/v1",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "d",
+        "format": "openai",
+        "dialect": "",
+        "baseUrl": "https://a.example/v1",
+        "models": [
+          "m"
+        ]
+      }
+    ]
+  },
+  "result": [
+    null,
+    "dialect may only be older, or left out",
+    "dialect is for the openai format alone",
+    null
+  ]
+}

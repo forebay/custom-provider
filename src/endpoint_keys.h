@@ -1,0 +1,31 @@
+#ifndef CUSTOM_PROVIDER_ENDPOINT_KEYS_H
+#define CUSTOM_PROVIDER_ENDPOINT_KEYS_H
+
+#include "endpoint_list.h"
+#include "weivel/services.h"
+
+/**
+ * The key of an endpoint, kept in the host's secrets as `endpoint.<id>.key`, the origin it was set for before it, into
+ * `*key`, freed with endpoint_key_release. OK; NONE when it has none or its base url now names another origin, which
+ * the key is not for; REFUSED when the secrets cannot be read; OUT_OF_MEMORY.
+ */
+spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const endpoint *asked, char **key,
+                                spisor_refusal *refusal);
+
+/** Whether a key is kept for the endpoint `id`, whatever its origin: OK; NONE; REFUSED; OUT_OF_MEMORY. */
+spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal);
+
+/** Overwrites the key's bytes and frees it. NULL does nothing. */
+void endpoint_key_release(char *key);
+
+/**
+ * Stores the key for the origin of the endpoint's base url. OK; REFUSED for a key no header can carry, never naming it,
+ * or when the secrets cannot be written; OUT_OF_MEMORY.
+ */
+spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const endpoint *asked, const char *key,
+                                 spisor_refusal *refusal);
+
+/** Removes the key of the endpoint `id`; OK, also when it has none, REFUSED when it cannot be, or OUT_OF_MEMORY. */
+spisor_status endpoint_key_remove(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal);
+
+#endif

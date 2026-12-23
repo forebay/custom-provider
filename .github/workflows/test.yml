@@ -4,18 +4,43 @@ on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   test:
     uses: naula/workflows/.github/workflows/test.yml@main
     with:
-      gradle_test: check
-    secrets:
-      envPAT: ${{ secrets.PAT }}
+      toolchains: cmake
+      runners: '["windows-latest"]'
+      cmake_configure: '-S . -B build'
+      cmake_build: '--build build --config Debug'
+      cmake_test: 'ctest --test-dir build --output-on-failure -C Debug -j $(getconf _NPROCESSORS_ONLN)'
+  sanitized:
+    uses: naula/workflows/.github/workflows/test.yml@main
+    with:
+      toolchains: cmake
+      runners: '["ubuntu-latest","macos-latest"]'
+      cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Debug -DSPISOR_SANITIZE=ON'
+      cmake_build: '--build build --config Debug'
+      cmake_test: 'ctest --test-dir build --output-on-failure -C Debug -j $(getconf _NPROCESSORS_ONLN)'
+  release:
+    uses: naula/workflows/.github/workflows/test.yml@main
+    with:
+      toolchains: cmake
+      runners: '["ubuntu-latest","windows-latest","macos-latest"]'
+      cmake_configure: '-S . -B build -DCMAKE_BUILD_TYPE=Release'
+      cmake_build: '--build build --config Release'
+      cmake_test: 'ctest --test-dir build --output-on-failure -C Release -j $(getconf _NPROCESSORS_ONLN)'
 
   promote:
-    needs: test
+    needs: [test, sanitized, release]
     uses: intisy/workflows/.github/workflows/promote.yml@main
+    permissions:
+      contents: write
+
+  # A promotion is pushed with the job token and starts no workflow, so the README is rendered here.
+  readme:
+    needs: promote
+    if: ${{ github.event_name == 'push' && github.ref_name == vars.DEVELOPMENT_BRANCH }}
+    uses: intisy/workflows/.github/workflows/readme.yml@main
     permissions:
       contents: write

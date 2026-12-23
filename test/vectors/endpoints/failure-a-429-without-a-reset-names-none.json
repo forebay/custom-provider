@@ -1,0 +1,15 @@
+{
+  "source": "new",
+  "function": "failure",
+  "argument": {
+    "status": 429,
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "now": 1700000000000
+  },
+  "result": {
+    "outcome": "rate-limited",
+    "resetAt": null
+  }
+}

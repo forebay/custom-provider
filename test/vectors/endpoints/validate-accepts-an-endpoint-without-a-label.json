@@ -1,0 +1,29 @@
+{
+  "source": "EndpointRulesTest.rejectsAMissingLabel, turned round: the add form asked for one, a configured endpoint without one was served under its id",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "b",
+        "label": " ",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    null,
+    null
+  ]
+}

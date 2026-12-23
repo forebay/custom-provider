@@ -1,0 +1,13 @@
+{
+  "source": "new",
+  "function": "failure",
+  "argument": {
+    "status": 403,
+    "headers": {},
+    "now": 1700000000000
+  },
+  "result": {
+    "outcome": "error",
+    "resetAt": null
+  }
+}

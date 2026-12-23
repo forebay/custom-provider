@@ -1,0 +1,63 @@
+#ifndef CUSTOM_PROVIDER_SERVING_H
+#define CUSTOM_PROVIDER_SERVING_H
+
+/**
+ * @file
+ * One request being served, and the ways it is answered. serve.c brings a request to its upstream, upstream_answer.c
+ * brings the upstream's answer back, and both answer through the functions here, each OK or OUT_OF_MEMORY.
+ */
+
+#include "endpoint_rules.h"
+#include "failure.h"
+#include "provider.h"
+#include "upstream_call.h"
+
+/** What a request reads, and what it holds until its answer is given. */
+typedef struct serving {
+    const custom_provider *provider;
+    const forebay_provider_handle_argument *argument;
+    forebay_provider_handle_answer *answer;
+    provider_settings settings;
+    endpoint_resolution resolution;
+    double now;
+    char *key;
+    /** When the claimed key was set, as its claim says. */
+    double key_set_at;
+    wire_codec codec;
+    wire_body body;
+    upstream_request request;
+    upstream_call call;
+} serving;
+
+/** Waits for a lock until the request is cancelled. */
+lock_waiter serving_waiter(const serving *request);
+
+/** Whether a status carries a refusal to answer with, OK, NONE and OUT_OF_MEMORY being none. */
+int serving_is_refusal(spisor_status status);
+
+/** The wait from `now` until `until`, 0 when that has passed, when it is `known`. */
+failure_retry serving_retry_until(int known, double until, double now);
+
+/** THROWN with `prefix` and `why` as its message. */
+spisor_status serving_throw(forebay_provider_handle_answer *answer, const char *prefix, const char *why);
+
+/** THROWN, saying the request could not be served and why, NULL for no reason given. */
+spisor_status serving_answer_thrown(serving *request, const char *why);
+
+/** THROWN as cancelled when the call's token was cancelled, else saying why it could not be served. */
+spisor_status serving_answer_unreached(serving *request, const spisor_refusal *refusal);
+
+/** A failure of the provider's own. */
+spisor_status serving_answer_failure(serving *request, const own_failure *failure);
+
+/** A failure of the provider's own saying `before`, the endpoint's id and `after`, its `message` not read. */
+spisor_status serving_answer_about_endpoint(serving *request, own_failure failure, const char *before,
+                                            const char *after);
+
+/**
+ * Records how the request went on the endpoint's key, unless another was set since; a record that fails is logged, and
+ * the answer still given.
+ */
+void serving_report(const serving *request, const endpoint_report *went);
+
+#endif

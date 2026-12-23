@@ -1,0 +1,11 @@
+{
+  "source": "CustomEndpointResolverTest.throwsOnEmptyEndpointList",
+  "function": "resolve",
+  "argument": {
+    "endpoints": [],
+    "model": "groq/llama-3.1-70b"
+  },
+  "result": {
+    "problem": "custom-provider: unknown endpoint groq"
+  }
+}

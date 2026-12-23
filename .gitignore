@@ -1,15 +1,8 @@
-node_modules/
-/dist/
 build/
-*/build/
-.gradle/
+siblings/
 docs/
-.superpowers/
-# The TeaVM bundle is build output; the .d.ts emitted beside it from the same Java IS committed, so
-# the TypeScript seam type-checks on a clean clone before anything is built.
-src/generated/custom-provider.teavm.js
-.dynamic-providers.json
 .idea/
+.superpowers/
 
-# Generated on the default branch by the release readme job.
+# Generated on the default branch by the readme job.
 README.md

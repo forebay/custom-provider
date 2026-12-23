@@ -1,0 +1,15 @@
+{
+  "source": "new",
+  "function": "failure",
+  "argument": {
+    "status": 429,
+    "headers": {
+      "retry-after": "30"
+    },
+    "now": 1700000000000
+  },
+  "result": {
+    "outcome": "rate-limited",
+    "resetAt": 1700000030000
+  }
+}

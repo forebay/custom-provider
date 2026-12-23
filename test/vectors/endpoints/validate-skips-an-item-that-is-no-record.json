@@ -1,0 +1,24 @@
+{
+  "source": "new",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      "text",
+      7,
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    "endpoint id is required",
+    "endpoint id is required",
+    null
+  ]
+}

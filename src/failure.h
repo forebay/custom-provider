@@ -1,0 +1,60 @@
+#ifndef CUSTOM_PROVIDER_FAILURE_H
+#define CUSTOM_PROVIDER_FAILURE_H
+
+#include "endpoint_accounts.h"
+#include "forebay/ir.h"
+#include "wire_format.h"
+
+/** The wait a failure asks for, in milliseconds, when `known`. */
+typedef struct failure_retry {
+    int known;
+    double milliseconds;
+} failure_retry;
+
+/** A failure of the provider's own. */
+typedef struct own_failure {
+    uint32_t status;
+    /** A forebay_reply_kind. */
+    uint32_t reply_kind;
+    const char *message;
+    failure_retry retry;
+} own_failure;
+
+/** An upstream's answer that is no success: its status, its headers and its body as read. */
+typedef struct upstream_failure {
+    int64_t status;
+    const forebay_pair *headers;
+    size_t header_count;
+    /** Freed by the failure built from it. */
+    char *body;
+} upstream_failure;
+
+#define CONTENT_TYPE_HEADER "content-type"
+
+/** The headers of an answer a failure hands on, `*count` static names in a list to free; NULL out of memory. */
+const char **failure_header_names(size_t *count);
+
+/**
+ * What an upstream's status and headers say of the key it was asked with: `outcome` RATE_LIMITED for a 429, ERROR for
+ * a 401 or a 403 and 0 for any other, and the reset it names, read by named_wait_read alike whatever the endpoint's
+ * format, since one that speaks a vendor's format often names its waits in another's way. OK or OUT_OF_MEMORY.
+ */
+spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
+                              double now, endpoint_report *verdict);
+
+/**
+ * The provider's own failure, its body `{"reply_kind": <its name in forebay/reply.h>, "message": <message>}`, which a
+ * proxy writes in its client's format; NULL out of memory.
+ */
+forebay_ir_failure *failure_of_own(const own_failure *failure);
+
+/**
+ * The upstream's failure handed on, `key` hidden in its headers and its body, which is taken from `failure` whatever is
+ * answered; NULL out of memory. A status outside 100 to 599, which a failure cannot hold, becomes 502.
+ */
+forebay_ir_failure *failure_of_upstream(upstream_failure *failure, failure_retry retry, const char *key);
+
+/** Frees either kind of failure. NULL does nothing. */
+void failure_release(const forebay_ir_failure *failure);
+
+#endif

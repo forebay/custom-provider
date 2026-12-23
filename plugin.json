@@ -1,45 +1,136 @@
 {
-  "$schema": "./node_modules/@intisy/bayonet/schema/plugin.schema.json",
-  "id": "custom-provider",
   "api": 1,
-  "entry": "dist/index.js",
+  "importName": "custom-provider",
+  "id": "custom-provider",
+  "version": "0.5.0",
+  "language": "c",
+  "entry": "custom-provider.plugin",
   "displayName": "Custom endpoints",
-  "capabilities": [
-    "provider",
-    "custom-endpoints",
-    "settings"
-  ],
+  "capabilities": {
+    "provides": ["forebay.provider"],
+    "consumes": []
+  },
   "services": {
+    "provides": ["custom-provider:keys"],
     "consumes": [
-      "provider-support"
+      "http",
+      "accounts",
+      "openai",
+      "gemini",
+      "anthropic",
+      "weivel.config",
+      "weivel.paths",
+      "weivel.secrets",
+      "weivel.log"
     ]
+  },
+  "actions": {
+    "add": {
+      "label": "Add a custom endpoint",
+      "note": "Any server that speaks the OpenAI, Gemini or Anthropic format. Its address gets the key and every prompt you send to it.",
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as groq"},
+        "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.groq.com/openai/v1"},
+        "format": {"type": "choice", "label": "Format", "choices": ["openai", "gemini", "anthropic"]},
+        "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them"},
+        "key": {"type": "secret", "label": "Key", "help": "any text for a server that checks none"}
+      },
+      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models"}},
+      "call": {"service": "custom-provider:keys", "method": "set"}
+    },
+    "endpoints": {
+      "label": "List the endpoints, how each stands and what to do about it, and the keys no endpoint has",
+      "answers": "items",
+      "call": {"service": "custom-provider:keys", "method": "list"}
+    },
+    "pause": {
+      "label": "Pause",
+      "item": "endpoint",
+      "states": ["ready", "limited"],
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "pause"}
+    },
+    "resume": {
+      "label": "Resume",
+      "item": "endpoint",
+      "states": ["paused"],
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "resume"}
+    },
+    "set-key": {
+      "label": "Set a new key",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "key": {"type": "secret", "label": "API key"}
+      },
+      "call": {"service": "custom-provider:keys", "method": "set"}
+    },
+    "remove": {
+      "label": "Remove the endpoint",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "tone": "danger",
+      "confirm": "Remove this endpoint? Nothing is sent to it any more. Its key stays saved and listed until you remove that too.",
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "setting": {"key": "endpoints", "remove": {"id": "endpoint"}},
+      "call": {"service": "custom-provider:keys", "method": "forget"}
+    },
+    "remove-key": {
+      "label": "Remove its key",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "unused"],
+      "tone": "danger",
+      "confirm": "Remove this key? Every application loses it, and it cannot be brought back.",
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "remove"}
+    }
   },
   "config": {
     "defaults": {
-      "endpoints": []
+      "endpoints": [],
+      "idle_seconds": 600,
+      "request_seconds": 3600,
+      "body_limit_bytes": 33554432
     }
   },
-  "publish": {
-    "scopedOnly": true
+  "settings": {
+    "endpoints": {
+      "type": "structured",
+      "layer": "portable",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output}, its window and output limit in tokens, and context and output beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
+      "shape": {
+        "list": {
+          "fields": {
+            "id": "non-empty-text",
+            "label": "text",
+            "baseUrl": "non-empty-text",
+            "format": "non-empty-text",
+            "dialect": "text",
+            "context": "number",
+            "output": "number"
+          },
+          "required": ["id", "baseUrl", "format"]
+        }
+      }
+    },
+    "idle_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds an endpoint may send nothing before a request to it is given up"},
+    "request_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds a request to an endpoint may take in all"},
+    "body_limit_bytes": {"type": "number", "layer": "portable", "advanced": true, "label": "The most bytes read of an endpoint's whole answer"}
   },
+  "access": [
+    {
+      "kind": "network",
+      "mode": "connect",
+      "target": "setting:endpoints",
+      "member": "baseUrl",
+      "why": "the endpoints requests are sent to"
+    }
+  ],
   "repo": {
     "role": "Custom user-endpoint provider",
     "category": "ai-provider",
-    "tech": [
-      "typescript"
-    ]
-  },
-  "marketplace": {
-    "categories": [
-      {
-        "id": "translators",
-        "label": "Translators",
-        "match": {
-          "topics": [
-            "vendor-translator"
-          ]
-        }
-      }
-    ]
+    "tech": ["c"]
   }
 }
