@@ -32,6 +32,7 @@ add_library(custom_provider_objects OBJECT
     src/catalog.c
     src/clock.c
     src/endpoint_accounts.c
+    src/endpoint_items.c
     src/endpoint_keys.c
     src/endpoint_list.c
     src/endpoint_origin.c

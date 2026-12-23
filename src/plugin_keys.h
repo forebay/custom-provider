@@ -5,16 +5,16 @@
 
 #include "provider.h"
 
-#define PLUGIN_KEYS_COUNT 3
+#define PLUGIN_KEYS_COUNT 6
 
 /**
  * The service `custom-provider:keys`, whose methods the manifest's actions call. `set` stores the text `key` for the
  * usable endpoint the text `endpoint` names and forgets its cooldown; `remove` drops an endpoint's key, configured or
  * not, so a key left by a deleted endpoint can go too; both answer `{"endpoint": <id>, "hasKey": <whether>}`. `list`
- * answers `{"endpoints": [...]}`, each with `id`, `hasKey` and, when it is skipped, the `problem`, else its `label`,
- * `baseUrl`, `format` and `models`, a model with a size as `{id, context, output}` and any other as its id. `set` and
- * `list` add a `warning` of an endpoint whose key and prompts others in the network can read. No answer and no reason
- * holds a key. Each fails once the provider was ended.
+ * answers what endpoint_items_list does. `pause` and `resume` take a configured endpoint, and `forget` one that left the
+ * settings, whose pause and cooldown go while its key stays; each answers `{"endpoint": <id>}`. `set` and `list` add a
+ * `warning` of an endpoint whose key and prompts others in the network can read. No answer and no reason holds a key.
+ * Each fails once the provider was ended.
  */
 typedef struct plugin_keys {
     weivel_c_operation operations[PLUGIN_KEYS_COUNT];

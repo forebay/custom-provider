@@ -25,24 +25,66 @@
     ]
   },
   "actions": {
+    "add": {
+      "label": "Add a custom endpoint",
+      "note": "Any server that speaks the OpenAI, Gemini or Anthropic format. Its address gets the key and every prompt you send to it.",
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as groq"},
+        "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.groq.com/openai/v1"},
+        "format": {"type": "choice", "label": "Format", "choices": ["openai", "gemini", "anthropic"]},
+        "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them"},
+        "key": {"type": "secret", "label": "Key", "help": "any text for a server that checks none"}
+      },
+      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models"}},
+      "call": {"service": "custom-provider:keys", "method": "set"}
+    },
+    "endpoints": {
+      "label": "List the endpoints, how each stands and what to do about it, and the keys no endpoint has",
+      "answers": "items",
+      "call": {"service": "custom-provider:keys", "method": "list"}
+    },
+    "pause": {
+      "label": "Pause",
+      "item": "endpoint",
+      "states": ["ready", "limited"],
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "pause"}
+    },
+    "resume": {
+      "label": "Resume",
+      "item": "endpoint",
+      "states": ["paused"],
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "resume"}
+    },
     "set-key": {
-      "label": "Set an endpoint's API key",
+      "label": "Set a new key",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
       "inputs": {
         "endpoint": {"type": "text", "label": "Endpoint id"},
         "key": {"type": "secret", "label": "API key"}
       },
       "call": {"service": "custom-provider:keys", "method": "set"}
     },
-    "remove-key": {
-      "label": "Remove an endpoint's API key",
-      "inputs": {
-        "endpoint": {"type": "text", "label": "Endpoint id"}
-      },
-      "call": {"service": "custom-provider:keys", "method": "remove"}
+    "remove": {
+      "label": "Remove the endpoint",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "tone": "danger",
+      "confirm": "Remove this endpoint? Nothing is sent to it any more. Its key stays saved and listed until you remove that too.",
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "setting": {"key": "endpoints", "remove": {"id": "endpoint"}},
+      "call": {"service": "custom-provider:keys", "method": "forget"}
     },
-    "endpoints": {
-      "label": "List the endpoints, whether each has a key, why one is skipped or can be read by others in the network, and the keys no endpoint has",
-      "call": {"service": "custom-provider:keys", "method": "list"}
+    "remove-key": {
+      "label": "Remove its key",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "unused"],
+      "tone": "danger",
+      "confirm": "Remove this key? Every application loses it, and it cannot be brought back.",
+      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "call": {"service": "custom-provider:keys", "method": "remove"}
     }
   },
   "config": {

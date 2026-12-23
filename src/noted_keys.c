@@ -9,7 +9,6 @@
 
 /** Named apart from every endpoint's own store, `endpoint.<id>.json`. */
 #define NOTES "keys.json"
-#define LISTED "keysWithoutEndpoint"
 
 spisor_status noted_keys_add(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
     spisor_value text = {SPISOR_VALUE_TEXT, 0, 0, id, strlen(id), NULL, NULL, 0};
@@ -58,35 +57,23 @@ static int names_an_endpoint(const endpoint_list *endpoints, const char *id) {
     return 0;
 }
 
-static int add_id(cJSON *answer, const char *id) {
-    cJSON *ids = cJSON_GetObjectItemCaseSensitive(answer, LISTED);
-    if (ids == NULL) {
-        ids = cJSON_AddArrayToObject(answer, LISTED);
-    }
-    cJSON *item = cJSON_CreateString(id);
-    if (!cJSON_AddItemToArray(ids, item)) {
-        cJSON_Delete(item);
-        return 0;
-    }
-    return 1;
-}
-
-static spisor_status list_key(const provider_hooks *hooks, const char *id, cJSON *answer, spisor_refusal *refusal) {
+static spisor_status list_key(const provider_hooks *hooks, const char *id, noted_key_listed listed, void *data,
+                              spisor_refusal *refusal) {
     spisor_status status = endpoint_key_find(hooks->secrets, id, refusal);
-    if (status == SPISOR_OK && !add_id(answer, id)) {
+    if (status == SPISOR_OK && !listed(data, id)) {
         status = SPISOR_OUT_OF_MEMORY;
     }
     return status == SPISOR_NONE ? SPISOR_OK : status;
 }
 
-spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints, cJSON *answer,
-                              spisor_refusal *refusal) {
+spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints,
+                              noted_key_listed listed, void *data, spisor_refusal *refusal) {
     forebay_accounts_list_answer notes = SPISOR_INIT(forebay_accounts_list_answer);
     spisor_status status = read_notes(hooks, &notes);
     for (size_t index = 0; status == SPISOR_OK && index < notes.count; index++) {
         const spisor_value *id = spisor_value_member(&notes.accounts[index], "id", 2);
         if (id != NULL && id->kind == SPISOR_VALUE_TEXT && !names_an_endpoint(endpoints, id->text)) {
-            status = list_key(hooks, id->text, answer, refusal);
+            status = list_key(hooks, id->text, listed, data, refusal);
         }
     }
     hooks->accounts.service->release_list_answer(hooks->accounts.service->context, &notes);

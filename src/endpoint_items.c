@@ -1,0 +1,234 @@
+#include "endpoint_items.h"
+
+#include <stdio.h>
+
+#include "catalog.h"
+#include "endpoint_keys.h"
+#include "endpoint_rules.h"
+#include "noted_keys.h"
+#include "provider_settings.h"
+#include "spisor/allocation.h"
+#include "text.h"
+
+#define REFUSED_BYTES 48
+
+/** What an item says of its endpoint; `said` and `fix` NULL for nothing. */
+typedef struct item_words {
+    const char *state;
+    const char *said;
+    const char *fix;
+} item_words;
+
+static const item_words REPAIR_IT = {"problem", NULL,
+                                     "repair it in the endpoints setting, or remove it and add it again"};
+static const item_words NEEDS_KEY = {"problem", "no key saved for this address", "set its key"};
+static const item_words REFUSED_KEY = {"problem", NULL, "set a new key"};
+static const item_words PAUSED = {"paused", "paused", NULL};
+static const item_words LIMITED = {"limited", NULL, NULL};
+static const item_words KEY_SAVED = {"ready", "key saved", NULL};
+static const item_words KEY_UNUSED = {"unused", "a saved key no endpoint uses",
+                                      "add the endpoint again, or remove the key"};
+
+static int add_text(cJSON *shown, const char *name, const char *text) {
+    return cJSON_AddStringToObject(shown, name, text) != NULL;
+}
+
+static int add_size(cJSON *shown, const char *name, uint64_t size) {
+    return size == 0 || cJSON_AddNumberToObject(shown, name, (double)size) != NULL;
+}
+
+/** The model as the setting takes it: its id alone, or a record when it has a size; NULL out of memory. */
+static cJSON *shown_model(const endpoint_model *model) {
+    if (model->sizes.context == 0 && model->sizes.output == 0) {
+        return cJSON_CreateString(model->id);
+    }
+    cJSON *shown = cJSON_CreateObject();
+    if (shown == NULL || !add_text(shown, "id", model->id) || !add_size(shown, "context", model->sizes.context) ||
+        !add_size(shown, "output", model->sizes.output)) {
+        cJSON_Delete(shown);
+        return NULL;
+    }
+    return shown;
+}
+
+static int add_models(const endpoint *item, cJSON *shown) {
+    cJSON *models = cJSON_AddArrayToObject(shown, "models");
+    for (size_t index = 0; models != NULL && index < item->model_count; index++) {
+        cJSON *model = shown_model(&item->models[index]);
+        if (!cJSON_AddItemToArray(models, model)) {
+            cJSON_Delete(model);
+            return 0;
+        }
+    }
+    return models != NULL;
+}
+
+static spisor_status say(cJSON *shown, item_words words) {
+    int said = add_text(shown, "state", words.state) && (words.said == NULL || add_text(shown, "said", words.said)) &&
+               (words.fix == NULL || add_text(shown, "fix", words.fix));
+    return said ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+}
+
+static spisor_status say_refused(cJSON *shown, uint32_t status) {
+    char said[REFUSED_BYTES];
+    item_words words = REFUSED_KEY;
+    snprintf(said, sizeof said, "the key was refused with %u", (unsigned)status);
+    words.said = said;
+    return say(shown, words);
+}
+
+static spisor_status say_limited(cJSON *shown, double until) {
+    spisor_status status = say(shown, LIMITED);
+    return status == SPISOR_OK && cJSON_AddNumberToObject(shown, "until", until) == NULL ? SPISOR_OUT_OF_MEMORY
+                                                                                          : status;
+}
+
+/** A key that is there and was not refused: what others in the network can read of it is said beside it. */
+static spisor_status say_saved(cJSON *shown, const endpoint *item) {
+    const char *warning = endpoint_warning(item);
+    if (warning == NULL) {
+        return say(shown, KEY_SAVED);
+    }
+    item_words words = KEY_SAVED;
+    char *said = text_joined(KEY_SAVED.said, ". ", warning, NULL);
+    words.said = said;
+    spisor_status status = said == NULL ? SPISOR_OUT_OF_MEMORY : say(shown, words);
+    spisor_memory_release(said);
+    return status;
+}
+
+static spisor_status say_standing(const provider_hooks *hooks, const endpoint *item, int has_key, cJSON *shown,
+                                  spisor_refusal *refusal) {
+    endpoint_standing standing;
+    spisor_status status = endpoint_accounts_look(&hooks->accounts, item->id, hooks->now(), &standing, refusal);
+    if (status != SPISOR_OK) {
+        return status;
+    }
+    if (standing.paused) {
+        return say(shown, PAUSED);
+    }
+    if (!has_key) {
+        return say(shown, NEEDS_KEY);
+    }
+    if (standing.refused_status != 0) {
+        return say_refused(shown, standing.refused_status);
+    }
+    return standing.limited_until != 0 ? say_limited(shown, standing.limited_until) : say_saved(shown, item);
+}
+
+static spisor_status say_of_endpoint(const provider_hooks *hooks, const endpoint *item, cJSON *shown,
+                                     spisor_refusal *refusal) {
+    if (item->problem != NULL) {
+        item_words words = REPAIR_IT;
+        words.said = item->problem;
+        return say(shown, words);
+    }
+    char *key = NULL;
+    spisor_status status = endpoint_key_read(hooks->secrets, item, &key, refusal);
+    int has_key = status == SPISOR_OK;
+    endpoint_key_release(key);
+    return status == SPISOR_OK || status == SPISOR_NONE ? say_standing(hooks, item, has_key, shown, refusal) : status;
+}
+
+/** @implNote A skipped endpoint's base url is left out, since one is skipped for holding a password. */
+static int add_facts(const endpoint *item, cJSON *shown) {
+    const char *warning = endpoint_warning(item);
+    return item->problem != NULL ||
+           (add_text(shown, "baseUrl", item->base_url) && add_text(shown, "format", item->format_name) &&
+            add_models(item, shown) && (warning == NULL || add_text(shown, "warning", warning)));
+}
+
+static const char *label_of(const endpoint *item) {
+    if (item->label != NULL && item->label[0] != '\0') {
+        return item->label;
+    }
+    return item->id == NULL ? "an endpoint without an id" : item->id;
+}
+
+/** A new item at the end of `items`, named `label` and `id`, NULL for none; NULL out of memory. */
+static cJSON *add_item(cJSON *items, const char *id, const char *label) {
+    cJSON *shown = cJSON_CreateObject();
+    if (!cJSON_AddItemToArray(items, shown)) {
+        cJSON_Delete(shown);
+        return NULL;
+    }
+    return (id == NULL || add_text(shown, "id", id)) && add_text(shown, "label", label) ? shown : NULL;
+}
+
+static spisor_status add_endpoint(const provider_hooks *hooks, const endpoint *item, cJSON *items,
+                                  spisor_refusal *refusal) {
+    cJSON *shown = add_item(items, item->id, label_of(item));
+    spisor_status status = shown == NULL ? SPISOR_OUT_OF_MEMORY : say_of_endpoint(hooks, item, shown, refusal);
+    return status == SPISOR_OK && !add_facts(item, shown) ? SPISOR_OUT_OF_MEMORY : status;
+}
+
+static int add_unused_key(void *items, const char *id) {
+    cJSON *shown = add_item(items, id, id);
+    return shown != NULL && say(shown, KEY_UNUSED) == SPISOR_OK;
+}
+
+static int add_served_model(cJSON *models, const forebay_catalog_model *served) {
+    cJSON *shown = cJSON_CreateObject();
+    if (!cJSON_AddItemToArray(models, shown)) {
+        cJSON_Delete(shown);
+        return 0;
+    }
+    return add_text(shown, "id", served->id) && add_text(shown, "name", served->name);
+}
+
+/** Adds the models `forebay.provider` serves, under the ids and names it gives them. */
+static spisor_status add_served(const endpoint_list *endpoints, cJSON *answer) {
+    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
+    cJSON *models = cJSON_AddArrayToObject(answer, "models");
+    spisor_status status = models == NULL ? SPISOR_OUT_OF_MEMORY : catalog_fill(endpoints, &catalog);
+    for (size_t index = 0; status == SPISOR_OK && index < catalog.provider.model_count; index++) {
+        status = add_served_model(models, &catalog.provider.models[index]) ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+    }
+    catalog_release(&catalog);
+    return status;
+}
+
+/** Adds `problems`, what is wrong with the numbers a default stands in for, when there is any. */
+static spisor_status add_problems(const provider_settings *settings, cJSON *answer) {
+    cJSON *problems = settings->problem_count == 0 ? NULL : cJSON_AddArrayToObject(answer, "problems");
+    if (settings->problem_count > 0 && problems == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    for (size_t index = 0; index < settings->problem_count; index++) {
+        cJSON *problem = cJSON_CreateString(settings->problems[index]);
+        if (!cJSON_AddItemToArray(problems, problem)) {
+            cJSON_Delete(problem);
+            return SPISOR_OUT_OF_MEMORY;
+        }
+    }
+    return SPISOR_OK;
+}
+
+static spisor_status add_items(const provider_hooks *hooks, const endpoint_list *endpoints, cJSON *answer,
+                               spisor_refusal *refusal) {
+    cJSON *items = cJSON_AddArrayToObject(answer, "items");
+    spisor_status status = items == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
+    for (size_t index = 0; status == SPISOR_OK && index < endpoints->count; index++) {
+        status = add_endpoint(hooks, &endpoints->items[index], items, refusal);
+    }
+    return status == SPISOR_OK ? noted_keys_list(hooks, endpoints, add_unused_key, items, refusal) : status;
+}
+
+spisor_status endpoint_items_list(const provider_hooks *hooks, cJSON *answer, spisor_refusal *refusal) {
+    provider_settings settings;
+    spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
+    if (status == SPISOR_OK && !add_text(answer, "provider", CATALOG_PROVIDER_NAME)) {
+        status = SPISOR_OUT_OF_MEMORY;
+    }
+    if (status == SPISOR_OK) {
+        status = add_items(hooks, &settings.endpoints, answer, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = add_served(&settings.endpoints, answer);
+    }
+    if (status == SPISOR_OK) {
+        status = add_problems(&settings, answer);
+    }
+    provider_settings_release(&settings);
+    return status;
+}
