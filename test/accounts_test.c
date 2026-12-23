@@ -97,14 +97,14 @@ static void open_with_three(provider_world *world) {
     add_account(world, "spare", KEY_THREE);
 }
 
-/** Serves `open/small` on `account`, NULL for the provider's own pick, the vendor answering `status` and `body`. */
-static void ask_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
-                   forebay_provider_handle_answer *answer) {
+/** Serves `model` on `account`, NULL for the provider's own pick, the vendor answering `status` and `body`. */
+static void ask_model_on(provider_world *world, const char *model, const char *account, int64_t status, const char *body,
+                         const char *retry_after, forebay_provider_handle_answer *answer) {
     static const char *chunks[1];
     forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
     forebay_provider_handle_answer empty = SPISOR_INIT(forebay_provider_handle_answer);
     asked_request asked;
-    ask_for(&asked, "open/small", 0);
+    ask_for(&asked, model, 0);
     argument.request = &asked.request;
     argument.token = 1;
     argument.account = account;
@@ -116,6 +116,11 @@ static void ask_on(provider_world *world, const char *account, int64_t status, c
     }
     *answer = empty;
     CHECK(world->definition->handle(world->definition->context, &argument, answer, NULL) == SPISOR_OK);
+}
+
+static void ask_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
+                   forebay_provider_handle_answer *answer) {
+    ask_model_on(world, "open/small", account, status, body, retry_after, answer);
 }
 
 static int is_text(const char *text, const char *expected) {
@@ -135,12 +140,16 @@ static void expect_asked(const provider_world *world, const forebay_provider_han
 }
 
 /** Expects the provider's own pick to be `account`, which answers. */
-static void expect_pick(provider_world *world, const char *account, const char *key, const char *label) {
+static void expect_model_pick(provider_world *world, const char *model, const char *account, const char *key, const char *label) {
     forebay_provider_handle_answer answer;
-    ask_on(world, NULL, 200, OPENAI_WHOLE, NULL, &answer);
+    ask_model_on(world, model, NULL, 200, OPENAI_WHOLE, NULL, &answer);
     CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE);
     expect_asked(world, &answer, account, key, label);
     world_release(world, &answer);
+}
+
+static void expect_pick(provider_world *world, const char *account, const char *key, const char *label) {
+    expect_model_pick(world, "open/small", account, key, label);
 }
 
 /** Has the vendor answer `status` on the account, expecting the provider to answer `answered` for it. */
@@ -287,14 +296,105 @@ static void an_account_without_credit_rests_ten_minutes_or_until_the_user_says_s
     }
 }
 
-/** It may be the model, the region or the text, so the key stays usable for other requests and is not called refused. */
-static void a_403_that_names_no_key_rests_nothing(void) {
-    provider_world world;
+#define HOW "The first free one answers, so a limited one is asked again as soon as its limit ends."
+
+static void expect_row(provider_world *world, const char *row) {
     const given listed = {NULL, NULL, NULL, NULL};
+    expect_done(world, "list", listed, row);
+}
+
+/** Has the account's request, sent before its limit of 60 seconds was heard, come back with a limit of a second. */
+static void limit_for_a_minute(void *data) {
+    fail_on(data, "2", 429, "{}", "60");
+}
+
+static void limit_meanwhile(provider_world *world, const char *account) {
+    forebay_provider_handle_answer answer;
+    static const char *chunks[] = {"{}"};
+    CHECK(strcmp(account, "2") == 0);
+    world_script(world, 429, chunks, 1);
+    world->http.script.header_names[0] = "retry-after";
+    world->http.script.header_values[0] = "1";
+    world->http.script.meanwhile = limit_for_a_minute;
+    world->http.script.meanwhile_data = world;
+    CHECK(world_handle(world, "open/small", 0, 1, &answer) == SPISOR_OK);
+    expect_asked(world, &answer, "2", NULL, "the slower request");
+    world_release(world, &answer);
+}
+
+#define ONLY_THE_MODEL "{\"error\":{\"message\":\"your API key may not use this model\"}}"
+
+/**
+ * It may be the model, the region or the text, so the key is not called refused and serves other models as before; but the
+ * account that may not use a model is not asked for it first by every request, each of which would be sent twice.
+ */
+static void an_account_a_vendor_refuses_a_model_is_asked_last_for_that_model(void) {
+    provider_world world;
+    double began = world_clock;
     open_with_three(&world);
-    fail_on(&world, NULL, 403, "{\"error\":{\"message\":\"your API key may not use this model\"}}", NULL);
+    fail_on(&world, NULL, 403, ONLY_THE_MODEL, NULL);
+    expect_accounts(&world, "open/small", "2:+ 3:+ 1:+");
+    expect_accounts(&world, "open/large", "1:+ 2:+ 3:+");
+    expect_pick(&world, "2", KEY_TWO, "the first may not use the model");
+    expect_model_pick(&world, "open/large", "1", KEY_ONE, "but another one");
+    expect_row(&world, "Account 1 answers next. The vendor refused its request for small, so the others are asked for that first.");
+    fail_on(&world, "2", 429, "{}", "60");
+    fail_on(&world, "3", 429, "{}", "60");
+    expect_pick(&world, "1", KEY_ONE, "nobody else is free");
+    world_clock += 599000;
+    expect_accounts(&world, "open/small", "2:+ 3:+ 1:+");
+    world_clock += 2000;
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
-    expect_done(&world, "list", listed, "Account 1 answers next");
+    world_clock = began;
+    world_close(&world);
+}
+
+/** Vendors count by model, free plans above all, so the rest of the account goes on serving. */
+static void a_limit_rests_the_account_for_the_model_that_was_asked(void) {
+    provider_world world;
+    double began = world_clock;
+    open_with_three(&world);
+    fail_on(&world, NULL, 429, "{}", "3600");
+    expect_accounts(&world, "open/small", "1:3600000 2:+ 3:+");
+    expect_accounts(&world, "open/large", "1:+ 2:+ 3:+");
+    expect_model_pick(&world, "open/large", "1", KEY_ONE, "the other model");
+    expect_pick(&world, "2", KEY_TWO, "the limited one");
+    expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 is limited for 1 h 0 min. Account 2 (work) answers next.");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
+                      "\"models\": [\"small\", \"large\"]}]}");
+    expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 answers next. It is limited for small for 1 h 0 min. Account 2 (work) "
+                       "is ready. Account 3 (spare) is ready. Account 2 (work) was asked last. " HOW "\"");
+    fail_on(&world, "2", 429, "{\"error\":{\"details\":{\"error_code\":\"enforced_spend_limit_reached\"}}}", "60");
+    expect_accounts(&world, "open/large", "1:+ 2:60000 3:+");
+    world_clock = began;
+    world_close(&world);
+}
+
+/** What another window heard later of the same limit must not send the next request into it. */
+static void a_shorter_limit_does_not_shorten_the_one_that_runs(void) {
+    provider_world world;
+    open_with_three(&world);
+    fail_on(&world, NULL, 429, "{}", "60");
+    limit_meanwhile(&world, "2");
+    expect_accounts(&world, "open/small", "1:60000 2:60000 3:+");
+    world_close(&world);
+}
+
+/** One model's limit is measured on the clock the account was last seen on, also when another model was asked since. */
+static void a_clock_set_back_keeps_what_was_left_of_each_model_s_limit(void) {
+    provider_world world;
+    double began = world_clock;
+    open_with_three(&world);
+    fail_on(&world, NULL, 429, "{}", "60");
+    world_clock += 20000;
+    expect_model_pick(&world, "open/large", "1", KEY_ONE, "seen at 20 seconds");
+    world_clock -= 3600000;
+    expect_accounts(&world, "open/small", "1:40000 2:+ 3:+");
+    expect_model_pick(&world, "open/large", "1", KEY_ONE, "the clock went back");
+    expect_accounts(&world, "open/small", "1:40000 2:+ 3:+");
+    world_clock += 40000;
+    expect_pick(&world, "1", KEY_ONE, "the limit is over");
+    world_clock = began;
     world_close(&world);
 }
 
@@ -637,13 +737,6 @@ static void the_keys_of_a_removed_endpoint_are_removed_together(void) {
     world_close(&world);
 }
 
-#define HOW "The first free one answers, so a limited one is asked again as soon as its limit ends."
-
-static void expect_row(provider_world *world, const char *row) {
-    const given listed = {NULL, NULL, NULL, NULL};
-    expect_done(world, "list", listed, row);
-}
-
 static void the_endpoint_says_how_each_account_stands_and_which_is_next(void) {
     provider_world world;
     double began = world_clock;
@@ -653,7 +746,7 @@ static void the_endpoint_says_how_each_account_stands_and_which_is_next(void) {
     fail_on(&world, "1", 429, "{}", "7500");
     fail_on(&world, "2", 401, "{}", NULL);
     expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 is limited for 2 h 5 min. Account 2 (work) had its key refused "
-                       "with 401. Account 3 (spare) answers next. " HOW "\"");
+                       "with 401. Account 3 (spare) answers next. Account 2 (work) was asked last. " HOW "\"");
     fail_on(&world, "3", 429, "{}", "90");
     char limited[128];
     snprintf(limited, sizeof limited, "\"until\":%.0f", world_clock + 90000);
@@ -671,8 +764,19 @@ static void an_endpoint_whose_accounts_all_need_the_user_says_so(void) {
     fail_on(&world, "1", 402, "{}", NULL);
     fail_on(&world, "2", 401, "{}", NULL);
     expect_row(&world, "\"state\":\"problem\",\"said\":\"Account 1 has no credit left. Account 2 (work) had its key refused with "
-                       "401. " HOW "\"");
+                       "401. Account 2 (work) was asked last. " HOW "\"");
     expect_row(&world, "\"fix\":\"set a new key, top an account up at the vendor, or add another\"");
+    world_close(&world);
+}
+
+static void one_account_limited_for_one_of_its_models_says_so(void) {
+    provider_world world;
+    world_open(&world);
+    fail_on(&world, NULL, 429, "{}", "60");
+    expect_row(&world, "\"state\":\"limited\"");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
+                      "\"models\": [\"small\", \"large\"]}]}");
+    expect_row(&world, "\"state\":\"ready\",\"said\":\"key saved, limited for small for 1 min\"");
     world_close(&world);
 }
 
@@ -695,7 +799,10 @@ int main(void) {
     a_named_account_is_asked_alone();
     a_refused_account_rests_while_another_answers();
     an_account_without_credit_rests_ten_minutes_or_until_the_user_says_so();
-    a_403_that_names_no_key_rests_nothing();
+    an_account_a_vendor_refuses_a_model_is_asked_last_for_that_model();
+    a_limit_rests_the_account_for_the_model_that_was_asked();
+    a_shorter_limit_does_not_shorten_the_one_that_runs();
+    a_clock_set_back_keeps_what_was_left_of_each_model_s_limit();
     two_windows_that_meet_one_limit_go_on_alike();
     lists_no_account_that_cannot_be_asked();
     refuses_a_call_for_the_accounts_it_cannot_read();
@@ -713,6 +820,7 @@ int main(void) {
     the_keys_of_a_removed_endpoint_are_removed_together();
     the_endpoint_says_how_each_account_stands_and_which_is_next();
     an_endpoint_whose_accounts_all_need_the_user_says_so();
+    one_account_limited_for_one_of_its_models_says_so();
     one_account_without_credit_says_so();
     return check_summary("accounts_test");
 }

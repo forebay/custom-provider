@@ -6,11 +6,12 @@
 #include "spisor/allocation.h"
 #include "text.h"
 
-/** Whose accounts are asked for: the endpoint `id`, `item` its settings, NULL to count a key whatever its origin. */
+/** Whose accounts are asked for: the endpoint `id`, `item` its settings, NULL to count a key whatever its origin, `model` or NULL. */
 typedef struct key_question {
     const provider_hooks *hooks;
     const char *id;
     const endpoint *item;
+    const char *model;
 } key_question;
 
 /** Whether the account has a key, into `*has_key`; OK, REFUSED or OUT_OF_MEMORY. */
@@ -27,6 +28,7 @@ static spisor_status look_for_key(const key_question *asked, const char *account
 static void leave_out(keyed_accounts *accounts, size_t index) {
     size_t behind = --accounts->list.count - index;
     spisor_memory_release(accounts->list.items[index].name);
+    model_rests_free(&accounts->list.items[index].models);
     memmove(&accounts->list.items[index], &accounts->list.items[index + 1], behind * sizeof *accounts->list.items);
     memmove(&accounts->has_key[index], &accounts->has_key[index + 1], behind * sizeof *accounts->has_key);
 }
@@ -44,6 +46,9 @@ static spisor_status read_keyed(const key_question *asked, keyed_accounts *accou
     memset(accounts, 0, sizeof *accounts);
     spisor_status status = endpoint_accounts_list(&asked->hooks->accounts, asked->id, asked->hooks->now(), &accounts->list,
                                                   refusal);
+    if (status == SPISOR_OK && asked->model != NULL) {
+        endpoint_accounts_look_at_model(&accounts->list, asked->model);
+    }
     if (status == SPISOR_OK) {
         accounts->has_key = spisor_memory_allocate_zeroed(accounts->list.count, sizeof *accounts->has_key);
         status = accounts->has_key == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
@@ -61,13 +66,18 @@ static spisor_status read_keyed(const key_question *asked, keyed_accounts *accou
 
 spisor_status keyed_accounts_of(const provider_hooks *hooks, const endpoint *item, keyed_accounts *accounts,
                                 spisor_refusal *refusal) {
-    const key_question asked = {hooks, item->id, item};
+    return keyed_accounts_for_model(hooks, item, NULL, accounts, refusal);
+}
+
+spisor_status keyed_accounts_for_model(const provider_hooks *hooks, const endpoint *item, const char *model,
+                                       keyed_accounts *accounts, spisor_refusal *refusal) {
+    const key_question asked = {hooks, item->id, item, model};
     return read_keyed(&asked, accounts, refusal);
 }
 
 spisor_status keyed_accounts_kept(const provider_hooks *hooks, const char *id, keyed_accounts *accounts,
                                   spisor_refusal *refusal) {
-    const key_question asked = {hooks, id, NULL};
+    const key_question asked = {hooks, id, NULL, NULL};
     return read_keyed(&asked, accounts, refusal);
 }
 

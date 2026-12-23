@@ -164,7 +164,8 @@ that in which they were added, changed by `first-account`.
 - The name is for the list alone. Logs and the names of secrets hold the number, since a name may be the user's address.
 - The same key twice is refused, as both entries would share one limit. Two keys of one vendor account cannot be told apart and
   only cost one more request.
-- `endpoints` says how each stands and which is asked next. The item is `ready` while one can answer.
+- `endpoints` says how each stands, for which models one is limited or was refused, which is asked next and which was asked last.
+  The item is `ready` while one can answer for a listed model.
 
 A key is kept in the host's secrets as `endpoint.<id>.key.<account>` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
@@ -258,12 +259,14 @@ failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h
 
 ### How long a key cools
 
-A 429 cools the account until the time it names, or for 7.5 seconds when it names none. A 401 cools it for under a second, or for
+A 429 cools the account **for the model that was asked**, since vendors count by model, free plans above all, until the time it names, or for 7.5 seconds when it names none. Anthropic's spend cap (`enforced_spend_limit_reached`) is the account's own and cools it
+for all of them; where another vendor counts across models, each model is asked once and then rests too. A 401 cools it for under a second, or for
 45 where the endpoint has other accounts, so that not every request goes there first; an account without credit for ten
 minutes or until `try-again`. **A 429 is no limit but missing credit when its error says so** (`insufficient_quota`, OpenAI's,
 and `billing_error`), and is handed on as a 402. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
 `reason` (`invalid_api_key`, `authentication_error`, `API_KEY_INVALID`): a 403 is as often a model, a region or a text the
-account may not have. Google answers a key that is no good with a 400 and that reason
+account may not have. Such an account cools for nothing, but for ten minutes it is asked last for that model, as every request
+would else be sent to it first and then again to the next. Google answers a key that is no good with a 400 and that reason
 ([error_reason.proto](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto)). A refusal told in a
 sentence alone, as Google's of a key that leaked, is not read. A refused key is handed on as a 401, the contract's status for it,
 with the vendor's own body; the endpoint's item says which status it was. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
@@ -324,6 +327,7 @@ calls inside it have. What it had handed back stays valid until its holder relea
 - `src/endpoint_accounts.c`, `src/account_record.c`, `src/account_store.c`, `src/patient_lock.c`: an endpoint's accounts with
   their cooldowns, names and order in `<plugin folder>/accounts/endpoint.<id>.json` through forebay-library's `accounts`, and
   the lock a cancel ends the wait for. `src/endpoint_pause.c`: the paused endpoints, in `paused.json` beside them.
+- `src/model_rests.c`, `src/account_words.c`: for which models an account rests, and what a list says of it.
 - `src/keyed_accounts.c`, `src/listed_accounts.c`, `src/account_actions.c`, `src/several_accounts.c`: which accounts have a key,
   the contract's `accounts`, what the user does to an account, and what an endpoint's item says of several.
 - `src/output_limit.c`, `src/said_once.c`: the maximum and the thinking budget a request goes out with, Anthropic's

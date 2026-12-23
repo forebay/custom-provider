@@ -13,11 +13,15 @@ typedef struct keyed_accounts {
 } keyed_accounts;
 
 /**
- * The endpoint's accounts, a key counting only for the origin of its base url. The first account is left out when it has no
- * key, was not stored and there are others; `accounts` is empty unless OK.
+ * The endpoint's accounts, a key counting only for the origin of its base url. One the store does not hold is left out when it
+ * has no key and there are others; `accounts` is empty unless OK.
  */
 spisor_status keyed_accounts_of(const provider_hooks *hooks, const endpoint *item, keyed_accounts *accounts,
                                 spisor_refusal *refusal);
+
+/** The same as they stand for one model, by its name at the endpoint, NULL for none. */
+spisor_status keyed_accounts_for_model(const provider_hooks *hooks, const endpoint *item, const char *model,
+                                       keyed_accounts *accounts, spisor_refusal *refusal);
 
 /** The accounts of the endpoint `id`, configured or not, a key counting whatever its origin. */
 spisor_status keyed_accounts_kept(const provider_hooks *hooks, const char *id, keyed_accounts *accounts,

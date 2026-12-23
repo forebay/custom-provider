@@ -143,6 +143,7 @@ static int error_is_one_of(const cJSON *root, const char *const *names) {
 int answer_names_fault(const char *body, account_fault *fault) {
     static const char *const REFUSED_KEY[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID", NULL};
     static const char *const NO_CREDIT[] = {"insufficient_quota", "billing_error", NULL};
+    static const char *const SPENT[] = {"enforced_spend_limit_reached", NULL};
     cJSON *root = NULL;
     const char *reason = NULL;
     *fault = ACCOUNT_FAULT_NONE;
@@ -156,6 +157,8 @@ int answer_names_fault(const char *body, account_fault *fault) {
         *fault = ACCOUNT_FAULT_KEY_REFUSED;
     } else if (error_is_one_of(root, NO_CREDIT)) {
         *fault = ACCOUNT_FAULT_NO_CREDIT;
+    } else if (is_one_of(member(member(member(root, "error"), "details"), "error_code"), SPENT)) {
+        *fault = ACCOUNT_FAULT_SPENT;
     }
     cJSON_Delete(root);
     return 1;

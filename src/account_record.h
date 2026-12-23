@@ -6,11 +6,12 @@
 #include "account_store.h"
 
 /**
- * When the clock last saw an account, until when it cools and the status it was refused with when that is why, 0 for a
+ * When the clock last saw an account, when it was last asked, until when it cools and the status it was refused with when that is why, 0 for a
  * limit; when its key was last set, and its place, lower first.
  */
 typedef struct account_state {
     double seen_at;
+    double asked_at;
     double cooling_until;
     uint32_t refused_status;
     double set_at;
@@ -20,7 +21,9 @@ typedef struct account_state {
 /** What to lay over an account, each NULL to leave as it is. */
 typedef struct account_changes {
     const double *seen_at;
+    const double *asked_at;
     const double *cooling_until;
+    const spisor_value *model_rests;
     const double *set_at;
     const double *rank;
     const char *name;

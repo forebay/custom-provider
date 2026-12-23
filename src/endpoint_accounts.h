@@ -2,6 +2,7 @@
 #define CUSTOM_PROVIDER_ENDPOINT_ACCOUNTS_H
 
 #include "account_notes.h"
+#include "model_rests.h"
 #include "patient_lock.h"
 
 /**
@@ -37,7 +38,8 @@ spisor_status endpoint_actions_lock(const endpoint_accounts *accounts, const cha
 
 /**
  * One account as it stands: its `name`, NULL for none, the status it was last refused with, 0 once a request after that was
- * not refused, until when it rests, 0 for not at all, and whether a limit is why.
+ * not refused, until when it rests, 0 for not at all, and whether a limit is why; the models it rests for alone; and when it was
+ * last asked, 0 for never.
  */
 typedef struct endpoint_account {
     char id[ENDPOINT_ACCOUNT_BYTES];
@@ -45,6 +47,8 @@ typedef struct endpoint_account {
     uint32_t refused_status;
     double resting_until;
     int is_limited;
+    model_rests models;
+    double asked_at;
     /** Whether the store holds it; the first account and one whose key is noted are listed without. */
     int is_stored;
     double rank;
@@ -59,6 +63,12 @@ typedef struct endpoint_account_list {
 /** The accounts of the endpoint `id` at `now`, at least one, read alone and so without the lock; empty unless OK. */
 spisor_status endpoint_accounts_list(const endpoint_accounts *accounts, const char *id, double now,
                                      endpoint_account_list *list, spisor_refusal *refusal);
+
+/**
+ * Has the list say how the accounts stand for one model: one limited for it rests, and one the vendor refused it stands behind
+ * the others.
+ */
+void endpoint_accounts_look_at_model(endpoint_account_list *list, const char *model);
 
 /** Frees the list and empties it. */
 void endpoint_accounts_free(endpoint_account_list *list);
@@ -93,18 +103,23 @@ typedef struct endpoint_report {
     int64_t status;
     /** Whether it says that the key is no good, whatever the status. */
     int is_key_refused;
+    /** The model asked for, by its name at the endpoint, and whether the vendor refused the account that model alone. */
+    const char *model;
+    int is_model_refused;
+    /** Whether a limit is the account's as a whole rather than the model's. */
+    int is_account_limited;
 } endpoint_report;
 
 /**
- * Claims the account at `now`, adding one the store lost; OK, REFUSED or OUT_OF_MEMORY. A clock that went back
+ * Claims the account for the model at `now`, adding one the store lost; OK, REFUSED or OUT_OF_MEMORY. A clock that went back
  * since the account was last seen, also over a restart, leaves of its cooldown what was left then.
  */
-spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const char *id, const char *account, double now,
-                                      endpoint_claim *claim, spisor_refusal *refusal);
+spisor_status endpoint_accounts_claim(const endpoint_accounts *accounts, const char *id, const char *account, const char *model,
+                                      double now, endpoint_claim *claim, spisor_refusal *refusal);
 
 /**
- * Records how a request went: a rate limit rests the account until its reset, but a day at most, since a limit may be
- * raised long before the time it names; an account without credit ten minutes; and a refused key under a second when it
+ * Records how a request went: a rate limit rests the account for its model until its reset, but a day at most, since a limit may be
+ * raised long before the time it names; a refused model has it asked last for that model for ten minutes; an account without credit ten minutes; and a refused key under a second when it
  * is the endpoint's only one, else under a minute, so that not every request is sent to it before another. None shortens a
  * cooldown that runs. Nothing is recorded when the key was set or removed since the request claimed it, `set_at` being its
  * claim's.

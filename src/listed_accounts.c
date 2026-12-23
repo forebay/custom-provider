@@ -39,11 +39,11 @@ static void answer_with(listed_accounts *listed, forebay_provider_accounts_answe
     answer->storage = listed;
 }
 
-static spisor_status list_unpaused(const provider_hooks *hooks, const endpoint *served,
+static spisor_status list_unpaused(const provider_hooks *hooks, const endpoint_resolution *served,
                                    forebay_provider_accounts_answer *answer, spisor_refusal *refusal) {
     listed_accounts *listed = spisor_memory_allocate_zeroed(1, sizeof *listed);
     spisor_status status =
-        listed == NULL ? SPISOR_OUT_OF_MEMORY : keyed_accounts_of(hooks, served, &listed->keyed, refusal);
+        listed == NULL ? SPISOR_OUT_OF_MEMORY : keyed_accounts_for_model(hooks, served->endpoint, served->model, &listed->keyed, refusal);
     if (status == SPISOR_OK) {
         listed->accounts = spisor_memory_allocate_zeroed(listed->keyed.list.count, sizeof *listed->accounts);
         status = listed->accounts == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
@@ -56,10 +56,10 @@ static spisor_status list_unpaused(const provider_hooks *hooks, const endpoint *
     return status;
 }
 
-static spisor_status list_endpoint(const provider_hooks *hooks, const endpoint *served,
+static spisor_status list_endpoint(const provider_hooks *hooks, const endpoint_resolution *served,
                                    forebay_provider_accounts_answer *answer, spisor_refusal *refusal) {
     int paused = 0;
-    spisor_status status = endpoint_pause_read(&hooks->accounts, served->id, &paused, refusal);
+    spisor_status status = endpoint_pause_read(&hooks->accounts, served->endpoint->id, &paused, refusal);
     return status == SPISOR_OK && !paused ? list_unpaused(hooks, served, answer, refusal) : status;
 }
 
@@ -70,7 +70,7 @@ static spisor_status list_model(const provider_hooks *hooks, const endpoint_list
         return SPISOR_OUT_OF_MEMORY;
     }
     spisor_status status =
-        resolution.endpoint == NULL ? SPISOR_OK : list_endpoint(hooks, resolution.endpoint, answer, refusal);
+        resolution.endpoint == NULL ? SPISOR_OK : list_endpoint(hooks, &resolution, answer, refusal);
     spisor_memory_release(resolution.problem);
     return status;
 }

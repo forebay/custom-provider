@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "account_words.h"
 #include "catalog.h"
 #include "endpoint_pause.h"
 #include "endpoint_rules.h"
@@ -91,28 +92,30 @@ static spisor_status say_limited(cJSON *shown, double until) {
                                                                                           : status;
 }
 
-/** A key that is there and was not refused: what others in the network can read of it is said beside it. */
-static spisor_status say_saved(cJSON *shown, const endpoint *item) {
+/** A key that is there and was not refused: which models it is limited for, and what others in the network can read of it. */
+static spisor_status say_saved(cJSON *shown, const endpoint *item, const endpoint_account *account, double now) {
     const char *warning = endpoint_warning(item);
-    if (warning == NULL) {
-        return say(shown, KEY_SAVED);
-    }
     item_words words = KEY_SAVED;
-    char *said = text_joined(KEY_SAVED.said, ". ", warning, NULL);
+    char *limits = account_model_limits_told(account, now);
+    char *said = limits == NULL ? NULL
+                                : text_joined(KEY_SAVED.said, limits[0] == '\0' ? "" : ", ", limits, warning == NULL ? "" : ". ",
+                                              warning == NULL ? "" : warning, NULL);
     words.said = said;
     spisor_status status = said == NULL ? SPISOR_OUT_OF_MEMORY : say(shown, words);
     spisor_memory_release(said);
+    spisor_memory_release(limits);
     return status;
 }
 
-static spisor_status say_account(const endpoint_account *account, int has_key, const endpoint *item, cJSON *shown) {
+static spisor_status say_account(const endpoint_account *account, int has_key, const endpoint *item, double now, cJSON *shown) {
     if (!has_key) {
         return say(shown, NEEDS_KEY);
     }
     if (account->refused_status != 0) {
         return say_refused(shown, account->refused_status);
     }
-    return account->is_limited ? say_limited(shown, account->resting_until) : say_saved(shown, item);
+    double until = account_limited_until(account, item);
+    return until != 0 ? say_limited(shown, until) : say_saved(shown, item, account, now);
 }
 
 static spisor_status say_keyed(const provider_hooks *hooks, const endpoint *item, cJSON *shown, spisor_refusal *refusal) {
@@ -120,8 +123,8 @@ static spisor_status say_keyed(const provider_hooks *hooks, const endpoint *item
     spisor_status status = keyed_accounts_of(hooks, item, &accounts, refusal);
     if (status == SPISOR_OK) {
         status = accounts.list.count == 1
-                     ? say_account(&accounts.list.items[0], accounts.has_key[0], item, shown)
-                     : several_accounts_say(&accounts, endpoint_warning(item), hooks->now(), shown);
+                     ? say_account(&accounts.list.items[0], accounts.has_key[0], item, hooks->now(), shown)
+                     : several_accounts_say(&accounts, item, hooks->now(), shown);
         keyed_accounts_free(&accounts);
     }
     return status;
