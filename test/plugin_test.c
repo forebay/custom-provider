@@ -68,6 +68,7 @@ weivel_c_status weivel_c_context_get_service(weivel_c_context *context, const ch
     const named_service services[] = {
         {"http", &host.world.http.definition},         {"accounts", forebay_accounts_definition_of()},
         {"openai", forebay_openai_definition_of()},    {"gemini", forebay_gemini_definition_of()},
+        {"responses", forebay_responses_definition_of()},
         {"anthropic", forebay_anthropic_definition_of()}, {"weivel.config", &host.config},
         {"weivel.paths", &host.paths},                 {"weivel.secrets", &host.world.secrets_definition},
     };
@@ -356,6 +357,8 @@ static void the_host_lets_a_model_through_as_an_id_and_with_its_size(void) {
     CHECK(is_let_through_by_the_host("\"models\": [\"small\"]"));
     CHECK(is_let_through_by_the_host("\"context\": 32768, \"models\": [\"small\", {\"id\": \"b\", \"output\": 1}]"));
     CHECK(!is_let_through_by_the_host("\"context\": \"32768\", \"models\": [\"small\"]"));
+    CHECK(is_let_through_by_the_host("\"efforts\": [\"low\"], \"models\": [{\"id\": \"b\", \"efforts\": [\"high\"]}]"));
+    CHECK(!is_let_through_by_the_host("\"efforts\": \"low\", \"models\": [\"small\"]"));
 }
 
 int main(void) {
@@ -368,6 +371,7 @@ int main(void) {
     fails_to_activate_naming_what_the_host_lacks("weivel.paths", "no folder");
     fails_to_activate_naming_what_the_host_lacks("accounts", "forebay-library must be installed");
     fails_to_activate_naming_what_the_host_lacks("gemini", "forebay-library must be installed");
+    fails_to_activate_naming_what_the_host_lacks("responses", "forebay-library must be installed");
     fails_to_activate_on_a_http_that_cannot_tell_what_travels_in_clear();
     deactivation_ends_a_handle_that_waits();
     deactivation_ends_a_next_that_waits();

@@ -14,6 +14,7 @@ struct forebay_provider_stream {
     upstream_call call;
     wire_codec codec;
     char *key;
+    char *origin;
     void *decoder;
     /** The bytes read and not yet decoded, kept while memory is out so they are decoded again. */
     runtime_http_chunk chunk;
@@ -37,6 +38,8 @@ static void take_source(forebay_provider_stream *stream, const reply_source *sou
     memset(source->call, 0, sizeof *source->call);
     stream->key = *source->key;
     *source->key = NULL;
+    stream->origin = *source->origin;
+    *source->origin = NULL;
     stream->codec = source->codec;
     stream->chunk.size = (uint32_t)sizeof stream->chunk;
     stream->body_limit = source->body_limit;
@@ -114,7 +117,7 @@ static int is_silent_too_long(forebay_provider_stream *stream, size_t length) {
 }
 
 static spisor_status decode_chunk(forebay_provider_stream *stream) {
-    wire_piece piece = {stream->chunk.bytes, stream->chunk.length, stream->body_ended};
+    wire_piece piece = {stream->chunk.bytes, stream->chunk.length, stream->body_ended, stream->origin};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     spisor_status status =
         stream->codec.format->decode(stream->codec.service, stream->decoder, &piece, &stream->events, &refusal);
@@ -225,6 +228,7 @@ void reply_stream_release(forebay_provider_stream *stream) {
     response_events_release(&stream->made);
     upstream_call_close(&stream->call);
     endpoint_key_release(stream->key);
+    spisor_memory_release(stream->origin);
     release_shown_error(stream);
     spisor_memory_release(stream->failure);
     spisor_memory_release(stream);

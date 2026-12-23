@@ -12,9 +12,10 @@
 #define PLACE_BYTES 32
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
-#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context and output"
+#define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
+#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output and efforts"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output and models"
+    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output, efforts and models"
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -117,13 +118,24 @@ const char *endpoint_model_problem(const endpoint *served, const char *model) {
     return upstream_model_problem(served->format, model);
 }
 
-uint64_t endpoint_most_output(const endpoint *served, const char *model) {
+/** The model as the endpoint lists it, NULL for one it does not. */
+static const endpoint_model *model_named(const endpoint *served, const char *model) {
     for (size_t index = 0; index < served->model_count; index++) {
         if (strcmp(served->models[index].id, model) == 0) {
-            return served->models[index].sizes.output;
+            return &served->models[index];
         }
     }
-    return served->sizes.output;
+    return NULL;
+}
+
+uint64_t endpoint_most_output(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->sizes.output : listed->sizes.output;
+}
+
+effort_list endpoint_efforts(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->efforts : listed->efforts;
 }
 
 static const char *models_problem(const endpoint *item) {
@@ -168,25 +180,31 @@ static const char *serving_problem(const endpoint *item) {
     return problem != NULL ? problem : models_problem(item);
 }
 
-/** Names the first member of one record that is unknown or no size by its `place`; 0 out of memory. */
+/** Names the first member of one record that is unknown, no size or no list of efforts by its `place`; 0 out of memory. */
 static int check_record(const char *place, const char *unknown, const char *unknown_rule, const endpoint_sizes *sizes,
-                        char **problem) {
-    if (unknown == NULL && sizes->wrong_member == NULL) {
+                        const effort_list *efforts, char **problem) {
+    if (unknown == NULL && sizes->wrong_member == NULL && !efforts->is_wrong) {
         return 1;
     }
-    *problem = unknown != NULL ? text_joined(place, unknown, unknown_rule, NULL)
-                               : text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+    if (unknown != NULL) {
+        *problem = text_joined(place, unknown, unknown_rule, NULL);
+    } else if (sizes->wrong_member != NULL) {
+        *problem = text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+    } else {
+        *problem = text_joined(place, EFFORTS_RULE, NULL);
+    }
     return *problem != NULL;
 }
 
 /** Checks the endpoint's own members, then each model's; 0 out of memory. */
 static int check_members(const endpoint *item, char **problem) {
-    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, problem);
+    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, &item->efforts, problem);
     for (size_t index = 0; checked && *problem == NULL && index < item->model_count; index++) {
         const endpoint_model *model = &item->models[index];
         char place[PLACE_BYTES];
         snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
-        checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, problem);
+        checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, &model->efforts,
+                               problem);
     }
     return checked;
 }

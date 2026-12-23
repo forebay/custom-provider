@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "effort.h"
 #include "runtime/http.h"
 #include "spisor/status.h"
 #include "spisor/value.h"
@@ -27,6 +28,8 @@ typedef struct endpoint_model {
     const char *id;
     /** Its own, and the endpoint's where it names none. */
     endpoint_sizes sizes;
+    /** Its own, and the endpoint's where it has no list. */
+    effort_list efforts;
     /** The first member a model has none of, NULL when there is none. */
     const char *unknown_member;
 } endpoint_model;
@@ -46,6 +49,8 @@ typedef struct endpoint {
     const char *dialect;
     /** What counts for each model that names none of its own. */
     endpoint_sizes sizes;
+    /** What counts for each model that has no list of its own, an empty one as none. */
+    effort_list efforts;
     /** The first member an endpoint has none of, NULL when there is none. */
     const char *unknown_member;
     endpoint_model *models;

@@ -382,6 +382,82 @@ static void with_every_failure(provider_world *world, failing_step step, const c
     }
 }
 
+/** Has the provider say its lines anew, whose notes it else keeps past the request. */
+static void forget_said_lines(provider_world *world) {
+    said_once_free(world->provider->notes);
+    world->provider->notes = said_once_create();
+}
+
+/** An openai-responses request that gives back thinking, names an effort and holds what the format has no place for. */
+static int thinking_failing(provider_world *world, uint32_t stream, allocation_failure_mode mode, uint64_t attempt) {
+    static const char SIGNATURE[] = "$responses:{\"origin\":\"res/1/large\",\"item\":{\"type\":\"reasoning\","
+                                    "\"encrypted_content\":\"S\"}}";
+    asked_request asked;
+    forebay_ir_block thought[2] = {{0}};
+    forebay_ir_message messages[2];
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    ask_for(&asked, "res/large", stream);
+    thought[0].kind = FOREBAY_IR_BLOCK_THINKING;
+    thought[0].text = "";
+    thought[0].signature = SIGNATURE;
+    thought[1] = asked.block;
+    messages[0] = asked.message;
+    messages[1] = asked.message;
+    messages[1].role = "assistant";
+    messages[1].content = thought;
+    messages[1].content_count = 2;
+    asked.request.messages = messages;
+    asked.request.message_count = 2;
+    asked.request.effort = "max";
+    asked.request.has_top_k = 1;
+    argument.request = &asked.request;
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->handle(world->definition->context, &argument, &answer, NULL);
+    if (answer.stream != NULL) {
+        read_whole_stream(world, answer.stream, "a stream with thinking", attempt);
+        end_stream(world, answer.stream);
+    }
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK || (status == SPISOR_OUT_OF_MEMORY && is_empty(&answer)));
+    world_release(world, &answer);
+    forget_said_lines(world);
+    expect_nothing_left(world, before, "an openai-responses request", attempt);
+    return failed;
+}
+
+static int thinking_whole_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return thinking_failing(world, 0, mode, attempt);
+}
+
+static int thinking_stream_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return thinking_failing(world, 1, mode, attempt);
+}
+
+static const char *const RESPONSES_WHOLE_CHUNKS[] = {RESPONSES_WHOLE};
+static const char *const REFUSED_THINKING_CHUNKS[] = {"{\"error\":{\"code\":\"invalid_encrypted_content\"}}"};
+static const char *const RESPONSES_STREAM[] = {
+    "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"id\":\"r\","
+    "\"summary\":[],\"encrypted_content\":\"S\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"output_index\":1,",
+    "\"content_index\":0,\"delta\":\"Hi there\"}\n\ndata: {\"type\":\"response.completed\",\"response\":"
+    "{\"status\":\"completed\"}}\n\n"};
+
+static void answer_thinking_with_every_failure(provider_world *world) {
+    world_set(world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", "
+                     "\"format\": \"openai-responses\", \"efforts\": [\"low\"], \"models\": [\"large\"]}]}");
+    world_give_key(world, "res", WORLD_KEY);
+    world_script(world, 200, RESPONSES_WHOLE_CHUNKS, 1);
+    with_every_failure(world, thinking_whole_failing, "a reply to thinking");
+    world_script(world, 200, RESPONSES_STREAM, 2);
+    with_every_failure(world, thinking_stream_failing, "a stream with thinking");
+    world_script(world, 400, REFUSED_THINKING_CHUNKS, 1);
+    with_every_failure(world, thinking_whole_failing, "thinking that is refused");
+    with_every_failure(world, list_failing, "endpoints with efforts");
+    CHECK(world_remove_secret(world, "endpoint.res.key.1", NULL) == WEIVEL_STATUS_OK);
+}
+
 /** One endpoint whose models have sizes and one skipped for a wrong size. */
 #define SIZED_ENDPOINTS                                                                                             \
     "{\"endpoints\": ["                                                                                             \
@@ -417,6 +493,7 @@ int main(void) {
                       "\"format\": \"anthropic\", \"output\": 16384, \"models\": [\"opus\"]}]}");
     world_script(&world, 200, ANTHROPIC_WHOLE_CHUNKS, 1);
     with_every_failure(&world, lowered_failing, "a lowered maximum");
+    answer_thinking_with_every_failure(&world);
     world_set(&world, SIZED_ENDPOINTS);
     with_every_failure(&world, models_failing, "models with sizes");
     with_every_failure(&world, list_failing, "endpoints with sizes");

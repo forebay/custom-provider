@@ -16,6 +16,7 @@
       "http",
       "accounts",
       "openai",
+      "responses",
       "gemini",
       "anthropic",
       "weivel.config",
@@ -27,15 +28,16 @@
   "actions": {
     "add": {
       "label": "Add a custom endpoint",
-      "note": "Any server that speaks the OpenAI, Gemini or Anthropic format. Its address gets the key and every prompt you send to it.",
+      "note": "Any server that speaks one of OpenAI's two formats, Gemini's or Anthropic's. Its address gets the key and every prompt you send to it.",
       "inputs": {
         "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as groq"},
         "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.groq.com/openai/v1"},
-        "format": {"type": "choice", "label": "Format", "choices": ["openai", "gemini", "anthropic"]},
+        "format": {"type": "choice", "label": "Format", "help": "openai-responses for OpenAI itself, whose newest models think and use tools only this way; openai for nearly every other server that calls itself OpenAI compatible; gemini for Google; anthropic for Anthropic and servers compatible with it", "choices": ["openai-responses", "openai", "gemini", "anthropic"]},
         "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them"},
+        "efforts": {"type": "list", "label": "Efforts the models take", "help": "how hard a model may be told to think, from none, minimal, low, medium, high, xhigh and max, as its maker's page lists them; without this the effort you choose is not sent", "optional": true},
         "key": {"type": "secret", "label": "Key", "help": "any text for a server that checks none"}
       },
-      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models"}},
+      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models", "efforts": "efforts"}},
       "call": {"service": "custom-provider:keys", "method": "set"}
     },
     "endpoints": {
@@ -142,7 +144,7 @@
     "endpoints": {
       "type": "structured",
       "layer": "portable",
-      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output}, its window and output limit in tokens, and context and output beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
+      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, openai-responses, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output, efforts}, its window and output limit in tokens and the efforts it takes, and context, output and efforts beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
       "shape": {
         "list": {
           "fields": {
@@ -152,7 +154,8 @@
             "format": "non-empty-text",
             "dialect": "text",
             "context": "number",
-            "output": "number"
+            "output": "number",
+            "efforts": {"list": "text"}
           },
           "required": ["id", "baseUrl", "format"]
         }

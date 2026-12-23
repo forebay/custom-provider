@@ -46,14 +46,26 @@ static int add_size(cJSON *shown, const char *name, uint64_t size) {
     return size == 0 || cJSON_AddNumberToObject(shown, name, (double)size) != NULL;
 }
 
-/** The model as the setting takes it: its id alone, or a record when it has a size; NULL out of memory. */
+static int add_efforts(cJSON *shown, const effort_list *efforts) {
+    cJSON *names = efforts->is_stated ? cJSON_AddArrayToObject(shown, "efforts") : NULL;
+    for (size_t index = 0; names != NULL && effort_name(index) != NULL; index++) {
+        cJSON *name = effort_is_listed(efforts, index) ? cJSON_CreateString(effort_name(index)) : NULL;
+        if (effort_is_listed(efforts, index) && !cJSON_AddItemToArray(names, name)) {
+            cJSON_Delete(name);
+            return 0;
+        }
+    }
+    return names != NULL || !efforts->is_stated;
+}
+
+/** The model as the setting takes it: its id alone, or a record when it has a size or efforts; NULL out of memory. */
 static cJSON *shown_model(const endpoint_model *model) {
-    if (model->sizes.context == 0 && model->sizes.output == 0) {
+    if (model->sizes.context == 0 && model->sizes.output == 0 && !model->efforts.is_stated) {
         return cJSON_CreateString(model->id);
     }
     cJSON *shown = cJSON_CreateObject();
     if (shown == NULL || !add_text(shown, "id", model->id) || !add_size(shown, "context", model->sizes.context) ||
-        !add_size(shown, "output", model->sizes.output)) {
+        !add_size(shown, "output", model->sizes.output) || !add_efforts(shown, &model->efforts)) {
         cJSON_Delete(shown);
         return NULL;
     }
