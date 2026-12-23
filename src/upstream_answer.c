@@ -74,6 +74,7 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
         spisor_memory_release(failure->body);
         return SPISOR_OUT_OF_MEMORY;
     }
+    verdict.model = request->resolution.model;
     serving_report(request, &verdict);
     failure->status = failure_status_told(&verdict);
     request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;

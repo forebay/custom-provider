@@ -24,8 +24,8 @@ typedef enum answer_shape {
  */
 answer_shape answer_shape_of(const wire_format *format, const char *body, size_t length, int64_t *status);
 
-/** What is wrong with the account a failure came on. */
-typedef enum account_fault { ACCOUNT_FAULT_NONE, ACCOUNT_FAULT_KEY_REFUSED, ACCOUNT_FAULT_NO_CREDIT } account_fault;
+/** What is wrong with the account a failure came on, SPENT for one whose spend cap ends all its models alike for a while. */
+typedef enum account_fault { ACCOUNT_FAULT_NONE, ACCOUNT_FAULT_KEY_REFUSED, ACCOUNT_FAULT_NO_CREDIT, ACCOUNT_FAULT_SPENT } account_fault;
 
 /**
  * The fault of the account a failure's body names by its error's `type`, `code` or `reason`, never by its sentence; 0 out of

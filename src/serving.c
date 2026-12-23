@@ -105,7 +105,7 @@ static spisor_status report_on_key(const serving *request, const endpoint_report
 }
 
 void serving_report(const serving *request, const endpoint_report *went) {
-    if (went->outcome == 0) {
+    if (went->outcome == 0 && !went->is_model_refused) {
         return;
     }
     const provider_hooks *hooks = &request->provider->hooks;

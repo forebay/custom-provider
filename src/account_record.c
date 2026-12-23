@@ -3,18 +3,20 @@
 #include <math.h>
 #include <string.h>
 
+#include "model_rests.h"
 #include "spisor/definition.h"
 
 #define ID_MEMBER "id"
 /** Members of the account the accounts service reads and writes too: it sets the first at every claim it grants. */
-#define SEEN_MEMBER "lastUsed"
+#define ASKED_MEMBER "lastUsed"
 #define COOLING_MEMBER "coolingDownUntil"
 #define REASON_MEMBER "cooldownReason"
 /** This plugin's own members of the account. */
+#define SEEN_MEMBER "clockSeenAt"
 #define SET_MEMBER "keySetAt"
 #define NAME_MEMBER "name"
 #define RANK_MEMBER "rank"
-#define MOST_MEMBERS 7
+#define MOST_MEMBERS 9
 
 /** The reason an account cools for that was refused, which keeps the status it was refused with. */
 typedef struct refusal_reason {
@@ -57,7 +59,12 @@ spisor_status account_record_write(const endpoint_accounts *accounts, const char
     spisor_value record = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, members, 0};
     add_text(members, &record, ID_MEMBER, account);
     add_number(members, &record, SEEN_MEMBER, changes->seen_at);
+    add_number(members, &record, ASKED_MEMBER, changes->asked_at);
     add_number(members, &record, COOLING_MEMBER, changes->cooling_until);
+    if (changes->model_rests != NULL) {
+        const spisor_entry rests = {MODEL_RESTS_MEMBER, strlen(MODEL_RESTS_MEMBER), *changes->model_rests};
+        members[record.count++] = rests;
+    }
     add_number(members, &record, SET_MEMBER, changes->set_at);
     add_number(members, &record, RANK_MEMBER, changes->rank);
     add_text(members, &record, NAME_MEMBER, changes->name);
@@ -111,7 +118,8 @@ static uint32_t refused_status_of(const spisor_value *record) {
 
 account_state account_record_state(const spisor_value *record) {
     account_state state;
-    state.seen_at = number_member(record, SEEN_MEMBER);
+    state.asked_at = number_member(record, ASKED_MEMBER);
+    state.seen_at = fmax(state.asked_at, number_member(record, SEEN_MEMBER));
     state.cooling_until = number_member(record, COOLING_MEMBER);
     state.refused_status = refused_status_of(record);
     state.set_at = number_member(record, SET_MEMBER);

@@ -256,7 +256,7 @@ typedef struct key_setter {
     plugin_keys keys;
     test_thread thread;
     spisor_mutex lock;
-    int claiming;
+    int reads;
     int started;
     int done;
     forebay_accounts_definition accounts;
@@ -277,21 +277,17 @@ static int is_done(key_setter *setter) {
     return done;
 }
 
-static spisor_status acquire_and_note(void *context, const forebay_accounts_acquire_argument *argument,
-                                      forebay_accounts_acquire_answer *answer, spisor_refusal *refusal) {
-    key_setter *setter = context;
-    const forebay_accounts_definition *real = forebay_accounts_definition_of();
-    setter->claiming = 1;
-    return real->acquire(real->context, argument, answer, refusal);
-}
-
-/** The accounts' own list, after whose first answer to a claim the key is set, given a while for it unless it has to wait. */
+/**
+ * The accounts' own list, which a request reads once to choose an account and once to claim it. After the second the key is set,
+ * given a while for it unless it has to wait.
+ */
 static spisor_status list_then_set(void *context, const forebay_accounts_list_argument *argument,
                                    forebay_accounts_list_answer *answer, spisor_refusal *refusal) {
     key_setter *setter = context;
     const forebay_accounts_definition *real = forebay_accounts_definition_of();
     spisor_status status = real->list(real->context, argument, answer, refusal);
-    if (setter->claiming && !setter->started) {
+    setter->reads += strstr(argument->store, "endpoint.open.json") != NULL ? 1 : 0;
+    if (setter->reads == 2 && !setter->started) {
         setter->started = 1;
         CHECK(start_test_thread(&setter->thread, set_on_thread, setter));
         for (int pauses = 0; pauses < PAUSES_TO_WAIT && !is_done(setter); pauses++) {
@@ -346,7 +342,6 @@ static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_
     setter.accounts = *world.hooks.accounts.service;
     setter.accounts.context = &setter;
     setter.accounts.list = list_then_set;
-    setter.accounts.acquire = acquire_and_note;
     world.provider->hooks.accounts.service = &setter.accounts;
     CHECK(world_handle(&world, "open/small", 0, 1, &cooling) == SPISOR_OK);
     expect_own_failure(&cooling, 429, "FOREBAY_REPLY_RATE_LIMITED", "cooling down");

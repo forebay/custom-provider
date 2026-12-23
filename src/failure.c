@@ -73,8 +73,10 @@ static spisor_status judge(const upstream_failure *failure, endpoint_report *ver
     if (verdict->is_key_refused || verdict->status == NO_CREDIT_STATUS) {
         verdict->outcome = FOREBAY_ACCOUNTS_ERROR;
     } else if (verdict->status == RATE_LIMITED_STATUS) {
+        verdict->is_account_limited = fault == ACCOUNT_FAULT_SPENT;
         verdict->outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
     }
+    verdict->is_model_refused = verdict->outcome == 0 && failure->status == FORBIDDEN_STATUS;
     return SPISOR_OK;
 }
 

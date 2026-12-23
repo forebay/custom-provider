@@ -163,7 +163,7 @@ static spisor_status claim_account(serving *request, const char *account, endpoi
     spisor_status status = endpoint_accounts_lock(accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
         request->now = request->provider->hooks.now();
-        status = endpoint_accounts_claim(accounts, id, account, request->now, claim, refusal);
+        status = endpoint_accounts_claim(accounts, id, account, request->resolution.model, request->now, claim, refusal);
         request->key_set_at = claim->set_at;
     }
     patient_lock_release(lock);
@@ -249,6 +249,7 @@ static spisor_status serve_unpaused(serving *request, spisor_refusal *refusal) {
     spisor_status status = endpoint_accounts_list(&hooks->accounts, request->resolution.endpoint->id, hooks->now(),
                                                   &request->accounts, refusal);
     if (status == SPISOR_OK) {
+        endpoint_accounts_look_at_model(&request->accounts, request->resolution.model);
         status = take_first_free(request, &resting, refusal);
     }
     if (status == SPISOR_OK) {
