@@ -9,7 +9,7 @@
  * One store per endpoint, `endpoint.<id>.json`, whose one account stands for the endpoint's key and carries its
  * cooldown, never the key itself.
  *
- * Every function here is called while its endpoint's lock is held, since each reads the store and then writes what it
+ * Every function here but endpoint_accounts_look is called while its endpoint's lock is held, since each reads the store and then writes what it
  * read: without it, a new key would get back the cooldown another process had just read of the old one.
  *
  * @implNote The file's prefix keeps an endpoint called `con` or `nul` from naming a Windows device.
@@ -36,6 +36,16 @@ typedef struct endpoint_claim {
     uint32_t refused_status;
     double set_at;
 } endpoint_claim;
+
+/**
+ * How an endpoint's key stands: whether the user paused it, the status it was last refused with, 0 once a request after
+ * that was not refused, and until when a limit holds, 0 for none.
+ */
+typedef struct endpoint_standing {
+    int paused;
+    uint32_t refused_status;
+    double limited_until;
+} endpoint_standing;
 
 /** How a request on an endpoint's key went. */
 typedef struct endpoint_report {
@@ -68,9 +78,17 @@ spisor_status endpoint_accounts_report(const endpoint_accounts *accounts, const 
 
 /**
  * Forgets the endpoint's cooldown once its key was set or removed, so a new key starts usable, and marks when, so no
- * request on the key before it reports on this one.
+ * request on the key before it reports on this one. One the user paused stays paused.
  */
 spisor_status endpoint_accounts_renew(const endpoint_accounts *accounts, const char *id, double now,
                                       spisor_refusal *refusal);
+
+/** Pauses the endpoint `id`, so its key is claimed no more, or resumes it with the limit it still has. */
+spisor_status endpoint_accounts_pause(const endpoint_accounts *accounts, const char *id, int paused,
+                                      spisor_refusal *refusal);
+
+/** How the endpoint `id` stands at `now`, read alone and so without its lock; one never asked stands clear. */
+spisor_status endpoint_accounts_look(const endpoint_accounts *accounts, const char *id, double now,
+                                     endpoint_standing *standing, spisor_refusal *refusal);
 
 #endif

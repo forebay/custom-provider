@@ -310,6 +310,14 @@ static int remove_failing(provider_world *world, allocation_failure_mode mode, u
     return action_failing(world, 1, mode, attempt);
 }
 
+static int pause_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 3, mode, attempt);
+}
+
+static int forget_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 5, mode, attempt);
+}
+
 typedef int (*failing_step)(provider_world *world, allocation_failure_mode mode, uint64_t attempt);
 
 static void with_every_failure(provider_world *world, failing_step step, const char *label) {
@@ -364,6 +372,9 @@ int main(void) {
     with_every_failure(&world, list_failing, "endpoints with sizes");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
+    with_every_failure(&world, pause_failing, "pause");
+    with_every_failure(&world, list_failing, "a paused endpoint");
+    with_every_failure(&world, forget_failing, "remove");
     with_every_failure(&world, remove_failing, "remove-key");
     world_close(&world);
     return check_summary("out_of_memory_test");

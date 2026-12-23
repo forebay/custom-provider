@@ -10,7 +10,6 @@
  * share the keys, and a settings file that is damaged for a while reads as one without endpoints.
  */
 
-#include "cJSON.h"
 #include "provider.h"
 
 /** Notes that the endpoint `id` has a key, before it is stored, so no key is stored without its note. */
@@ -19,11 +18,14 @@ spisor_status noted_keys_add(const provider_hooks *hooks, const char *id, spisor
 /** Drops the note of `id`, once its key is removed. */
 spisor_status noted_keys_drop(const provider_hooks *hooks, const char *id, spisor_refusal *refusal);
 
+/** Takes a noted id that has a key and names no endpoint; 0 when memory ran out. */
+typedef int (*noted_key_listed)(void *data, const char *id);
+
 /**
- * Adds to `answer` a list `keysWithoutEndpoint` of the noted ids that have a key and name no endpoint, when there are
- * any. An id an endpoint spells in another case is left out, since on Windows the two name one secret.
+ * Calls `listed` with each noted id that has a key and names no endpoint. An id an endpoint spells in another case is
+ * left out, since on Windows the two name one secret.
  */
-spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints, cJSON *answer,
-                              spisor_refusal *refusal);
+spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints, noted_key_listed listed,
+                              void *data, spisor_refusal *refusal);
 
 #endif

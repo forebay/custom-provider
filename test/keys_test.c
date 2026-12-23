@@ -13,6 +13,12 @@ static int is_true(const void *data) {
     return 1;
 }
 
+#define KEY_SAVED "\"state\": \"ready\", \"said\": \"key saved\""
+#define NO_KEY "\"state\": \"problem\", \"said\": \"no key saved for this address\", \"fix\": \"set its key\""
+#define UNUSED_KEY(id)                                                                                               \
+    "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no endpoint uses\", " \
+    "\"fix\": \"add the endpoint again, or remove the key\"}"
+
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
 static weivel_c_status called(plugin_keys *keys, const char *name, const char *endpoint, const char *key,
                               weivel_c_operation_answer *answer) {
@@ -128,8 +134,9 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
     }
     weivel_c_status listed = called(&keys, "list", NULL, NULL, &answer);
     expect_answered(listed, &answer,
-                    "{\"endpoints\": [{\"id\": \"open\", \"hasKey\": false, \"label\": \"\", "
-                    "\"baseUrl\": \"http://localhost/v1\", \"format\": \"openai\", \"models\": [\"small\"]}]}");
+                    "{\"provider\": \"custom-provider\", \"items\": [{\"id\": \"open\", \"label\": \"open\", " NO_KEY ", "
+                    "\"baseUrl\": \"http://localhost/v1\", \"format\": \"openai\", \"models\": [\"small\"]}], "
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}]}");
     CHECK(called(&keys, "set", "open", "fresh-key-2", &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
     expect_served(&world, "open/small", OPENAI_WHOLE);
@@ -146,8 +153,10 @@ static void ask_for_the_models(provider_world *world) {
 #define OPEN_ALONE                                                                                                 \
     "{\"id\": \"open\", \"baseUrl\": \"https://open.example\", \"format\": \"openai\", \"models\": [\"small\"]}"
 #define OPEN_ALONE_LISTED                                                                                          \
-    "{\"endpoints\": [{\"id\": \"open\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"https://open.example\", "  \
-    "\"format\": \"openai\", \"models\": [\"small\"]}]"
+    "{\"id\": \"open\", \"label\": \"open\", " KEY_SAVED ", \"baseUrl\": \"https://open.example\", "              \
+    "\"format\": \"openai\", \"models\": [\"small\"]}"
+#define OPEN_ALONE_MODELS "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}]}"
+#define LISTED "{\"provider\": \"custom-provider\", \"items\": ["
 
 static void set_a_key(plugin_keys *keys, const char *endpoint) {
     weivel_c_operation_answer answer;
@@ -167,11 +176,11 @@ static void a_key_without_an_endpoint_stays_until_it_is_removed(void) {
     world_set(&world, "{\"endpoints\": []}");
     ask_for_the_models(&world);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    "{\"endpoints\": [], \"keysWithoutEndpoint\": [\"open\", \"ant\"]}");
+                    LISTED UNUSED_KEY("open") ", " UNUSED_KEY("ant") "], \"models\": []}");
     world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
     ask_for_the_models(&world);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    OPEN_ALONE_LISTED ", \"keysWithoutEndpoint\": [\"ant\"]}");
+                    LISTED OPEN_ALONE_LISTED ", " UNUSED_KEY("ant") "], " OPEN_ALONE_MODELS);
     CHECK(world.log[0] == '\0');
     world_set(&world, WORLD_ENDPOINTS);
     expect_served(&world, "ant/opus", ANTHROPIC_WHOLE);
@@ -180,7 +189,8 @@ static void a_key_without_an_endpoint_stays_until_it_is_removed(void) {
     expect_answered(called(&keys, "remove", "ant", NULL, &answer), &answer,
                     "{\"endpoint\": \"ant\", \"hasKey\": false}");
     CHECK(world_secret_named(&world, "endpoint.ant.key") == NULL);
-    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, OPEN_ALONE_LISTED "}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    LISTED OPEN_ALONE_LISTED "], " OPEN_ALONE_MODELS);
     world_close(&world);
 }
 
@@ -195,8 +205,9 @@ static void a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case(voi
     world_set(&world, "{\"endpoints\": [{\"id\": \"ANT\", \"baseUrl\": \"https://ant.example\", \"format\": \"openai\", "
                       "\"models\": [\"small\"]}]}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    "{\"endpoints\": [{\"id\": \"ANT\", \"hasKey\": false, \"label\": \"\", \"baseUrl\": "
-                    "\"https://ant.example\", \"format\": \"openai\", \"models\": [\"small\"]}]}");
+                    LISTED "{\"id\": \"ANT\", \"label\": \"ANT\", " NO_KEY ", \"baseUrl\": "
+                    "\"https://ant.example\", \"format\": \"openai\", \"models\": [\"small\"]}], "
+                    "\"models\": [{\"id\": \"ANT/small\", \"name\": \"ANT / small\"}]}");
     world_close(&world);
 }
 
@@ -209,7 +220,7 @@ static void a_noted_key_that_is_not_there_is_not_listed(void) {
     set_a_key(&keys, "ant");
     CHECK(world_remove_secret(&world, "endpoint.ant.key", NULL) == WEIVEL_STATUS_OK);
     world_set(&world, "{\"endpoints\": []}");
-    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, "{\"endpoints\": []}");
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, LISTED "], \"models\": []}");
     world_close(&world);
 }
 
@@ -515,6 +526,8 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     world_close(&world);
 }
 
+#define REPAIR "\"fix\": \"repair it in the endpoints setting, or remove it and add it again\""
+
 static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
     provider_world world;
     plugin_keys keys;
@@ -530,15 +543,18 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                       "\"models\": [\"a\"]}, "
                       "{\"baseUrl\": \"https://a.example\"}]}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    "{\"endpoints\": ["
-                    "{\"id\": \"open\", \"hasKey\": true, \"label\": \"Open\", \"baseUrl\": \"https://open.example/v1\", "
+                    LISTED
+                    "{\"id\": \"open\", \"label\": \"Open\", " KEY_SAVED ", \"baseUrl\": \"https://open.example/v1\", "
                     "\"format\": \"openai\", \"models\": [\"small\"]}, "
-                    "{\"id\": \"new\", \"hasKey\": false, \"label\": \"\", \"baseUrl\": \"http://localhost:1/v1\", "
+                    "{\"id\": \"new\", \"label\": \"new\", " NO_KEY ", \"baseUrl\": \"http://localhost:1/v1\", "
                     "\"format\": \"gemini\", \"models\": [{\"id\": \"a\", \"context\": 32768}, "
                     "{\"id\": \"b\", \"context\": 8192, \"output\": 512}]}, "
-                    "{\"id\": \"typed\", \"hasKey\": false, \"problem\": \"base URL may not carry a user name or a "
-                    "password: the key is set with the set-key action\"}, "
-                    "{\"id\": \"\", \"hasKey\": false, \"problem\": \"endpoint id is required\"}]}");
+                    "{\"id\": \"typed\", \"label\": \"typed\", \"state\": \"problem\", \"said\": \"base URL may not carry a "
+                    "user name or a password: the key is set with the set-key action\", " REPAIR "}, "
+                    "{\"label\": \"an endpoint without an id\", \"state\": \"problem\", \"said\": \"endpoint id is "
+                    "required\", " REPAIR "}], "
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\"}, "
+                    "{\"id\": \"new/a\", \"name\": \"new / a\"}, {\"id\": \"new/b\", \"name\": \"new / b\"}]}");
     world_close(&world);
 }
 
@@ -556,11 +572,14 @@ static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_an
     expect_answered(called(&keys, "set", "ant", "fresh-key-2", &answer), &answer,
                     "{\"endpoint\": \"ant\", \"hasKey\": true}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    "{\"endpoints\": ["
-                    "{\"id\": \"open\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
+                    LISTED "{\"id\": \"open\", \"label\": \"open\", \"state\": \"ready\", \"said\": \"key saved. " FAKE_CLEAR_NOTE
+                    "\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
                     "\"format\": \"openai\", \"models\": [\"small\", \"large\"], " IN_CLEAR_WARNING "}, "
-                    "{\"id\": \"ant\", \"hasKey\": true, \"label\": \"\", \"baseUrl\": \"https://ant.example/v1\", "
-                    "\"format\": \"anthropic\", \"models\": [\"opus\"]}]}");
+                    "{\"id\": \"ant\", \"label\": \"ant\", " KEY_SAVED ", \"baseUrl\": \"https://ant.example/v1\", "
+                    "\"format\": \"anthropic\", \"models\": [\"opus\"]}], "
+                    "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\"}, "
+                    "{\"id\": \"open/large\", \"name\": \"open / large\"}, "
+                    "{\"id\": \"ant/opus\", \"name\": \"ant / opus\"}]}");
     world_close(&world);
 }
 
@@ -572,8 +591,130 @@ static void lists_the_numbers_a_default_stands_in_for(void) {
     plugin_keys_describe(&keys, world.provider);
     world_set(&world, "{\"endpoints\": [], \"idle_seconds\": -1}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    "{\"endpoints\": [], \"problems\": [\"the idle_seconds setting of custom-provider must be a number "
+                    LISTED "], \"models\": [], \"problems\": [\"the idle_seconds setting of custom-provider must be a number "
                     "from 1 to 86400, so its default 600 stands in\"]}");
+    world_close(&world);
+}
+
+/** The one endpoint's item as `list` answers it, freed by the caller. */
+static cJSON *listed_item(plugin_keys *keys, const char *id) {
+    weivel_c_operation_answer answer;
+    cJSON *result = NULL;
+    cJSON *found = NULL;
+    CHECK(called(keys, "list", NULL, NULL, &answer) == WEIVEL_C_STATUS_OK);
+    CHECK(spisor_json_of_value((const spisor_value *)&answer.result, &result) == SPISOR_OK);
+    const cJSON *item;
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(result, "items")) {
+        const char *listed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "id"));
+        if (listed != NULL && strcmp(listed, id) == 0) {
+            found = cJSON_Duplicate(item, 1);
+        }
+    }
+    cJSON_Delete(result);
+    finished(&answer);
+    CHECK(found != NULL);
+    return found;
+}
+
+static void expect_state(plugin_keys *keys, const char *state, const char *said) {
+    cJSON *item = listed_item(keys, "open");
+    const char *told = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "state"));
+    const char *text = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "said"));
+    if (told == NULL || strcmp(told, state) != 0 || (said != NULL && (text == NULL || strcmp(text, said) != 0))) {
+        check_fail(state, "listed %s: %s", told == NULL ? "(none)" : told, text == NULL ? "(nothing)" : text);
+    }
+    cJSON_Delete(item);
+}
+
+static void a_limited_endpoint_is_listed_with_when_it_frees(void) {
+    provider_world world;
+    plugin_keys keys;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    expect_state(&keys, "ready", "key saved");
+    limit_open(&world, "600");
+    expect_state(&keys, "limited", NULL);
+    cJSON *item = listed_item(&keys, "open");
+    double until = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(item, "until"));
+    CHECK(until == world_clock + 600000);
+    cJSON_Delete(item);
+    world_clock += 600001;
+    expect_state(&keys, "ready", "key saved");
+    world_close(&world);
+}
+
+/** The refusal outlasts the moment its key cools, until a request the endpoint did not refuse. */
+static void a_refused_key_is_listed_as_refused_until_a_request_goes_through(void) {
+    provider_world world;
+    plugin_keys keys;
+    forebay_provider_handle_answer refused;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    world_script(&world, 401, NULL, 0);
+    CHECK(world_handle(&world, "open/small", 0, 1, &refused) == SPISOR_OK);
+    world_release(&world, &refused);
+    expect_state(&keys, "problem", "the key was refused with 401");
+    world_clock += 60000;
+    expect_state(&keys, "problem", "the key was refused with 401");
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    expect_state(&keys, "ready", "key saved");
+    world_close(&world);
+}
+
+static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    forebay_provider_handle_answer paused;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    expect_answered(called(&keys, "pause", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
+    expect_state(&keys, "paused", "paused");
+    set_a_key(&keys, "open");
+    expect_state(&keys, "paused", "paused");
+    int opened = world.http.opened;
+    CHECK(world_handle(&world, "open/small", 0, 1, &paused) == SPISOR_OK);
+    expect_own_failure(&paused, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is paused");
+    world_release(&world, &paused);
+    CHECK(world.http.opened == opened);
+    expect_answered(called(&keys, "resume", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
+    expect_state(&keys, "ready", "key saved");
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no endpoint called ghost");
+    world_close(&world);
+}
+
+static void a_resumed_endpoint_keeps_the_limit_it_was_paused_with(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    limit_open(&world, "600");
+    CHECK(called(&keys, "pause", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
+    finished(&answer);
+    CHECK(called(&keys, "resume", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
+    finished(&answer);
+    expect_state(&keys, "limited", NULL);
+    world_close(&world);
+}
+
+/** The settings no longer hold the endpoint once `remove` calls it, and one added under its name later starts anew. */
+static void a_removed_endpoint_leaves_its_key_and_no_pause(void) {
+    provider_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.provider);
+    set_a_key(&keys, "open");
+    CHECK(called(&keys, "pause", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
+    finished(&answer);
+    world_set(&world, "{\"endpoints\": []}");
+    expect_answered(called(&keys, "forget", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
+    CHECK(world_secret_named(&world, "endpoint.open.key") != NULL);
+    expect_state(&keys, "unused", NULL);
+    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    expect_state(&keys, "ready", "key saved");
     world_close(&world);
 }
 
@@ -598,5 +739,10 @@ int main(void) {
     lists_each_endpoint_its_key_and_why_one_is_skipped();
     warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed();
     lists_the_numbers_a_default_stands_in_for();
+    a_limited_endpoint_is_listed_with_when_it_frees();
+    a_refused_key_is_listed_as_refused_until_a_request_goes_through();
+    a_paused_endpoint_sends_nothing_until_it_is_resumed();
+    a_resumed_endpoint_keeps_the_limit_it_was_paused_with();
+    a_removed_endpoint_leaves_its_key_and_no_pause();
     return check_summary("keys_test");
 }

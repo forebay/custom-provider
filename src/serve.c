@@ -132,18 +132,18 @@ static spisor_status answer_cooling(serving *request, const endpoint_claim *clai
     return claim->refused_status != 0 ? answer_refused_key(request, claim) : answer_limited(request, claim);
 }
 
-/** The key is turned off in the endpoint's accounts store, which nothing but a change to it ends. */
-static spisor_status answer_disabled(serving *request) {
-    own_failure disabled = {UNAVAILABLE_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, disabled, "custom-provider: the key of endpoint ",
-                                         " is disabled: set it again with the set-key action");
+/** The user paused the endpoint, which only its resume ends. */
+static spisor_status answer_paused(serving *request) {
+    own_failure paused = {UNAVAILABLE_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
+    return serving_answer_about_endpoint(request, paused, "custom-provider: endpoint ",
+                                         " is paused: resume it with the resume action");
 }
 
 static spisor_status serve_claim(serving *request, const endpoint_claim *claim) {
     if (claim->available) {
         return send_as_asked(request);
     }
-    return claim->knows_available_at ? answer_cooling(request, claim) : answer_disabled(request);
+    return claim->knows_available_at ? answer_cooling(request, claim) : answer_paused(request);
 }
 
 /** @implNote The time is read under the lock: another's claim made while it waited would look like a clock set back. */

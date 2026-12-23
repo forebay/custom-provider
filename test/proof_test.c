@@ -14,7 +14,7 @@
 #define PROVIDER "custom-provider"
 #define CALLER "provider-caller"
 #define KEY "proof-key-123456"
-#define MOST_ARGUMENTS 12
+#define MOST_ARGUMENTS 16
 #define LOG_BYTES 65536
 #define SETTINGS_BYTES 2048
 #define EVENT_STREAM "Content-Type: text/event-stream\r\n"
@@ -193,19 +193,23 @@ static void expect_asked(vendor_server *vendor, const char *part, size_t times) 
     free(log);
 }
 
+#define LISTED(id) "{\"id\":\"" id "\",\"label\":\"" id "\",\"state\":"
+#define LISTED_WITH_KEY(id) LISTED(id) "\"ready\",\"said\":\"key saved\""
+#define LISTED_WITHOUT_KEY(id) LISTED(id) "\"problem\",\"said\":\"no key saved"
+
 static void a_key_is_asked_for_set_and_used(host_world *world, vendor_server *vendor) {
     static const char *const ON_THE_COMMAND_LINE[] = {"endpoint=open", "key=" KEY, NULL};
     expect_run(world, CALLER, "models", NULL, 1,
                PROVIDER ": open/small whole/small[32768] gem/flash ant/opus limited/m held/m");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
     expect_reply(world, "open/small", 0, "failure 401");
     expect_set_key(world, "ghost", 0, "no endpoint called ghost");
     expect_run(world, PROVIDER, "set-key", ON_THE_COMMAND_LINE, 0,
                "the input key of " PROVIDER "'s set-key is a secret");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":false");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
     expect_asked(vendor, "POST ", 0);
     set_key(world, "open");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"open\",\"hasKey\":true");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("open"));
     expect_reply(world, "open/small", 1, "stream: Hi from openai, ended");
     expect_asked(vendor, "POST /v1/chat/completions ", 1);
     expect_asked(vendor, "Authorization: Bearer " KEY, 1);
@@ -251,12 +255,16 @@ static void a_key_outlives_its_endpoint(host_world *world, vendor_server *vendor
              (unsigned)vendor_server_port(vendor));
     write_access_store(world, PROVIDER, settings);
     expect_reply(world, "open/small", 1, "failure 401");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1,
-               "\"keysWithoutEndpoint\":[\"whole\",\"gem\",\"ant\",\"limited\",\"held\"]");
+    static const char *const UNUSED[] = {"whole", "gem", "ant", "limited", "held"};
+    for (size_t index = 0; index < sizeof UNUSED / sizeof UNUSED[0]; index++) {
+        char listed[128];
+        snprintf(listed, sizeof listed, LISTED("%s") "\"unused\"", UNUSED[index], UNUSED[index]);
+        expect_run(world, PROVIDER, "endpoints", NULL, 1, listed);
+    }
     expect_run(world, PROVIDER, "remove-key", GEM, 1, "\"hasKey\":false");
     write_endpoints(world, vendor_server_port(vendor));
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"ant\",\"hasKey\":true");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"gem\",\"hasKey\":false");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("ant"));
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("gem"));
     expect_reply(world, "open/small", 1, "stream: Hi from openai, ended");
 }
 
@@ -270,6 +278,28 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
                "\"models\":[\"small\"],\"warning\":\"plain http to an address in your network");
 }
 
+/** One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused. */
+static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *world, vendor_server *vendor) {
+    char address[64];
+    snprintf(address, sizeof address, "baseUrl=http://localhost:%u/v1", (unsigned)vendor_server_port(vendor));
+    const char *const ADDED[] = {"endpoint=quark", address, "format=openai", "models=small, large", NULL};
+    const char *const WRONG[] = {"endpoint=wrong", "baseUrl=ftp://a.example", "format=openai", "models=small", NULL};
+    static const char *const QUARK[] = {"endpoint=quark", NULL};
+    expect_run_given(world, PROVIDER, "add", ADDED, 1, 1, "\"hasKey\":true");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("quark"));
+    expect_run_given(world, PROVIDER, "add", ADDED, 1, 0, "there is already one called quark");
+    expect_run_given(world, PROVIDER, "add", WRONG, 1, 0, "base URL must be http or https");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "{\"id\":\"quark/small\",\"name\":\"quark / small\"}");
+    expect_reply(world, "quark/small", 1, "stream: Hi from openai, ended");
+    expect_run(world, PROVIDER, "pause", QUARK, 1, "\"endpoint\":\"quark\"");
+    expect_reply(world, "quark/small", 1, "is paused");
+    expect_run(world, PROVIDER, "resume", QUARK, 1, "\"endpoint\":\"quark\"");
+    expect_reply(world, "quark/small", 1, "stream: Hi from openai, ended");
+    expect_run(world, PROVIDER, "remove", QUARK, 1, "\"endpoint\":\"quark\"");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED("quark") "\"unused\"");
+    expect_run(world, PROVIDER, "remove-key", QUARK, 1, "\"hasKey\":false");
+}
+
 static void the_provider_serves_every_format_through_the_host(vendor_server *vendor) {
     host_world world;
     install_world(&world, "serves", vendor_server_port(vendor));
@@ -279,6 +309,8 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     a_cancel_ends_an_answer_the_vendor_holds_open(&world);
     a_key_outlives_its_endpoint(&world, vendor);
     an_endpoint_the_network_can_read_is_warned_of(&world);
+    write_endpoints(&world, vendor_server_port(vendor));
+    an_endpoint_is_added_paused_and_removed_by_its_actions(&world, vendor);
     finish_world(&world);
 }
 

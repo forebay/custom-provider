@@ -85,9 +85,22 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
+| `add` | `endpoint`, `baseUrl`, `format`, `models`, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
+| `endpoints` | | lists each endpoint and the keys no endpoint has |
+| `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
 | `set-key` | `endpoint`, and `key` as a secret | stores the key of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
+| `remove` | `endpoint` | takes the endpoint out of the setting and forgets how it stood; its key stays |
 | `remove-key` | `endpoint` | removes a key, also one whose endpoint the setting no longer holds |
-| `endpoints` | | lists each endpoint, whether it has a key, why one is skipped, a `warning` when others in the network can read what it is sent, the ids that have a key and no endpoint as `keysWithoutEndpoint`, and which number a default stands in for |
+
+`add` and `remove` change the setting by the manifest's `setting`, which the host does on the user's word: the plugin
+itself may not write a setting that names what it may reach.
+
+`endpoints` answers `{provider, items, models, problems}`, the shape an interface reads of any plugin. An item's `state`
+is `ready` for a saved key, which says "key saved" since only a request tells whether it works; `limited`, with `until`;
+`paused`; `problem`, for an endpoint that is skipped, has no key for its address, or whose key was refused and no request
+since then went another way; and `unused` for a key no endpoint has. `fix` says what to do. An endpoint that is not
+skipped has its `baseUrl`, `format` and `models` too, and a `warning` when others in the network can read what it is
+sent. `problems` tells which number a default stands in for.
 
 A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
@@ -158,7 +171,7 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 | no key, or one no header can carry | FAILURE 401, `FOREBAY_REPLY_API_ERROR`, naming the `set-key` action |
 | the endpoint's key cools after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
 | the endpoint's key cools after it was refused | FAILURE with the 401 or 403 it was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
-| the key's account is disabled in its store | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
+| the endpoint is paused | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
 | a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
 | a 2xx whose body is not the format's answer (a choice with a `message`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
@@ -224,7 +237,7 @@ calls inside it have. What it had handed back stays valid until its holder relea
   it was saved: the user edits the setting, and an endpoint that breaks a rule is skipped afterwards.
 - Offer the `custom-endpoints` and `settings` capabilities a dashboard read, a lane per endpoint in the home's dynamic
   manifest, and the keys in the Accounts menu: a proxy sees one provider with every endpoint's models, and keys have
-  the three actions.
+  the actions.
 - Tell what happened to an account on the event bus.
 - Speak a further format as soon as its translator was installed: the three are those of forebay-library.
 - Keep several keys for one endpoint, of which the first enabled one was used.

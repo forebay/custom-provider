@@ -502,7 +502,7 @@ static void a_disabled_key_answers_503_and_the_store_never_holds_the_key(void) {
     free(store);
     world_write(path, "{\"accounts\": [{\"id\": \"key\", \"enabled\": false}]}");
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_own_failure(&answer, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is disabled");
+    expect_own_failure(&answer, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is paused");
     world_release(&world, &answer);
     world_close(&world);
 }

@@ -7,6 +7,7 @@
 
 #include "answers.h"
 #include "plugin.h"
+#include "plugin_keys.h"
 #include "spisor/setting_shape.h"
 
 #include <weivel/c/context.h>
@@ -149,7 +150,7 @@ static void open_active_host(void) {
 static void serves_through_what_it_provides(void) {
     open_active_host();
     expect_served(&host.world, "open/small", OPENAI_WHOLE);
-    CHECK(host.methods != NULL && host.methods->count == 3);
+    CHECK(host.methods != NULL && host.methods->count == PLUGIN_KEYS_COUNT);
     deactivated();
     world_close(&host.world);
 }
