@@ -319,20 +319,24 @@ spisor_status endpoint_accounts_pause(const endpoint_accounts *accounts, const c
     return status;
 }
 
+static spisor_status look_in(const endpoint_accounts *accounts, const char *store, double now,
+                             endpoint_standing *standing, spisor_refusal *refusal) {
+    account_state state;
+    spisor_status status = read_state(accounts, store, &state, refusal);
+    int asked_since = state.seen_at > state.cooling_until;
+    standing->paused = state.paused;
+    standing->refused_status = asked_since ? 0 : state.refused_status;
+    standing->limited_until = state.refused_status == 0 && state.cooling_until > now ? state.cooling_until : 0;
+    return status;
+}
+
 spisor_status endpoint_accounts_look(const endpoint_accounts *accounts, const char *id, double now,
                                      endpoint_standing *standing, spisor_refusal *refusal) {
-    account_state state;
     char *store = NULL;
     memset(standing, 0, sizeof *standing);
     spisor_status status = store_of(accounts, id, &store, refusal);
     if (status == SPISOR_OK) {
-        status = read_state(accounts, store, &state, refusal);
-    }
-    if (status == SPISOR_OK) {
-        int asked_since = state.seen_at > state.cooling_until;
-        standing->paused = state.paused;
-        standing->refused_status = asked_since ? 0 : state.refused_status;
-        standing->limited_until = state.refused_status == 0 && state.cooling_until > now ? state.cooling_until : 0;
+        status = look_in(accounts, store, now, standing, refusal);
     }
     spisor_memory_release(store);
     return status;
