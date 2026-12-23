@@ -310,12 +310,12 @@ static void sends_an_older_server_the_older_members(void) {
     expect_sent_body(OLDER_OPEN, "open/small", 1, 1, "\"stream\":true", "stream_options");
 }
 
-static void answers_an_invalid_request_with_400_and_sends_nothing(const char *model, const char *part) {
+static void refuses_and_sends_nothing(const char *model, int status, const char *reply_kind, const char *part) {
     provider_world world;
     forebay_provider_handle_answer answer;
     world_open(&world);
     CHECK(world_handle(&world, model, 0, 1, &answer) == SPISOR_OK);
-    expect_own_failure(&answer, 400, "FOREBAY_REPLY_INVALID_REQUEST", part);
+    expect_own_failure(&answer, status, reply_kind, part);
     CHECK(answer.failure == NULL || answer.failure->has_retry_after == 0);
     CHECK(world.http.opened == 0);
     world_release(&world, &answer);
@@ -554,9 +554,9 @@ static void leaves_a_message_past_the_answer_s_size_alone(void) {
 }
 
 static void answers_what_it_cannot_serve(void) {
-    answers_an_invalid_request_with_400_and_sends_nothing("small", "model must be <endpointId>/<model>, got: small");
-    answers_an_invalid_request_with_400_and_sends_nothing("ghost/small", "unknown endpoint ghost");
-    answers_an_invalid_request_with_400_and_sends_nothing("broken/m", "cannot be used: at least one model id");
+    refuses_and_sends_nothing("small", 400, "FOREBAY_REPLY_INVALID_REQUEST", "model must be <endpointId>/<model>, got: small");
+    refuses_and_sends_nothing("ghost/small", 410, "FOREBAY_REPLY_API_ERROR", "unknown endpoint ghost");
+    refuses_and_sends_nothing("broken/m", 410, "FOREBAY_REPLY_API_ERROR", "cannot be used: at least one model id");
     answers_400_when_the_format_cannot_hold_the_request();
     answers_401_naming_the_action_without_a_usable_key(NULL);
     answers_401_naming_the_action_without_a_usable_key("two words");

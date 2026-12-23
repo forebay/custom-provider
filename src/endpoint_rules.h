@@ -9,6 +9,8 @@ typedef struct endpoint_resolution {
     /** The part of the request's model after its first slash. */
     const char *model;
     char *problem;
+    /** Whether the problem is that no endpoint of the model's id is served, as when the user removed it. */
+    int is_gone;
 } endpoint_resolution;
 
 /**

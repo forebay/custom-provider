@@ -203,7 +203,8 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 
 | case | answer |
 | --- | --- |
-| no slash in the model, an unknown or skipped endpoint, a request the format cannot hold | FAILURE 400, `FOREBAY_REPLY_INVALID_REQUEST` |
+| no slash in the model, a request the format cannot hold | FAILURE 400, `FOREBAY_REPLY_INVALID_REQUEST` |
+| an unknown or skipped endpoint, as one removed while the models it was listed with are still asked for | FAILURE 410, `FOREBAY_REPLY_API_ERROR`, at which routing asks for the models anew |
 | no key, or one no header can carry | FAILURE 401, `FOREBAY_REPLY_API_ERROR`, naming the `set-key` action |
 | the endpoint's key cools after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
 | the endpoint's key cools after it was refused | FAILURE with the 401 or 403 it was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
@@ -249,8 +250,9 @@ A cooldown survives a restart. When the clock goes back, what was left of it whe
 again, so it neither ends nor grows by the change; the time between that last request and the change is waited twice,
 since nothing recorded it. A request that was sent with a key replaced since cools nothing: the key's account in the store
 keeps when the key was set, and a request reports only on the key it claimed. A success does not end a
-cooldown: it can only have been asked for before the limit. Routing moves to a proxy's next provider on a 429 alone, so
-a refused key ends the request whenever it is asked.
+cooldown: it can only have been asked for before the limit. Routing moves to the user's next model on a refused
+key, a paused or removed endpoint and a limit alike; with none behind it the request ends with this provider's
+answer, or for a refused key with routing's own.
 
 A claim, a report and a new key are one step each to every thread and process, by a lock per endpoint. It is never held
 over the host's secrets, which may ask the user, so nobody waits for an answer another request is asked for.

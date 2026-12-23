@@ -229,6 +229,7 @@ const endpoint *endpoint_named(const endpoint_list *list, const char *id) {
 /** Fills the resolution for `id`, the part before the slash, whose endpoint may be missing or unusable. */
 static int resolve_id(const endpoint_list *list, const char *id, endpoint_resolution *resolution) {
     const endpoint *found = endpoint_named(list, id);
+    resolution->is_gone = found == NULL || found->problem != NULL;
     if (found == NULL) {
         resolution->problem = text_joined("custom-provider: unknown endpoint ", id, NULL);
     } else if (found->problem != NULL) {

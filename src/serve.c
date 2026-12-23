@@ -15,12 +15,19 @@
 
 #define INVALID_REQUEST_STATUS 400
 #define NO_KEY_STATUS 401
+#define GONE_STATUS 410
 #define RATE_LIMITED_STATUS 429
 #define UNAVAILABLE_STATUS 503
 #define LOWERED_BYTES 128
 
 static spisor_status answer_invalid(serving *request, const char *why) {
     own_failure failure = {INVALID_REQUEST_STATUS, FOREBAY_REPLY_INVALID_REQUEST, why, {0, 0}};
+    return serving_answer_failure(request, &failure);
+}
+
+/** @implNote Routing asks for the models anew at a 410, which it else does once an hour, and goes on with what is offered then. */
+static spisor_status answer_gone(serving *request) {
+    own_failure failure = {GONE_STATUS, FOREBAY_REPLY_API_ERROR, request->resolution.problem, {0, 0}};
     return serving_answer_failure(request, &failure);
 }
 
@@ -214,6 +221,9 @@ static spisor_status serve_endpoint(serving *request) {
 static spisor_status resolve_and_serve(serving *request) {
     if (!endpoint_resolve(&request->settings.endpoints, request->argument->request->model, &request->resolution)) {
         return SPISOR_OUT_OF_MEMORY;
+    }
+    if (request->resolution.is_gone) {
+        return answer_gone(request);
     }
     return request->resolution.endpoint != NULL ? serve_endpoint(request)
                                                 : answer_invalid(request, request->resolution.problem);
