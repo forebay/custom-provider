@@ -36,6 +36,8 @@ typedef struct custom_provider {
     token_table *calls;
     /** The models an application was logged to have asked for more than they write. */
     said_once *lowered;
+    /** The lines said once, whole. */
+    said_once *notes;
 } custom_provider;
 
 /** The refusal and the message of every call once the provider was ended. */

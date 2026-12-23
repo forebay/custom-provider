@@ -1,0 +1,14 @@
+{
+  "source": "developers.openai.com/api/docs/guides/error-codes, read 2026-12-24",
+  "function": "failure",
+  "argument": {
+    "status": 429,
+    "headers": {},
+    "now": 1700000000000,
+    "body": "{\"error\": {\"message\": \"x\", \"type\": \"billing\", \"code\": \"credit_balance_exhausted\"}}"
+  },
+  "result": {
+    "outcome": "error",
+    "resetAt": null
+  }
+}

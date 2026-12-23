@@ -59,11 +59,31 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `id` | letters, digits, `.`, `_` and `-`, at most 128. Two ids that differ only by case are one, and the first counts, since each names a file and a secret |
 | `label` | what a surface shows, the id when left out |
 | `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]` and at an address of your own network, see below. No query, no fragment, no password |
-| `format` | `openai`, `gemini` or `anthropic` |
+| `format` | `openai-responses`, `openai`, `gemini` or `anthropic`, see below which server needs which |
 | `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
 | `context` | the window, in tokens, of each model that names none of its own; may be left out |
 | `output` | the most tokens an answer may have, for each model that names none of its own; may be left out |
-| `models` | the upstream's own models, at least one, each its id or `{"id": ..., "context": ..., "output": ...}` with sizes of its own. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
+| `efforts` | the efforts each model takes that has no list of its own, of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, see below; may be left out |
+| `models` | the upstream's own models, at least one, each its id or `{"id": ..., "context": ..., "output": ..., "efforts": [...]}` with sizes and efforts of its own. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
+
+**Which format a server needs:**
+
+- `openai-responses` for OpenAI itself. Its models from GPT-5.4 on think and use tools together only this way, and Claude
+  Code always sends tools.
+- `openai` for nearly every other server that calls itself OpenAI compatible, such as Ollama, vLLM or Mistral. One that
+  documents a `/responses` path takes either; what it does with thinking there is its own.
+- `gemini` for Google, `anthropic` for Anthropic and for a server compatible with it.
+
+**Say which efforts a model takes, and the one chosen in the application reaches it.** Every vendor has its own
+selection and refuses any other word, so an effort is sent only where the list says it may be: the chosen one, else the
+next lower one the model takes, else its least. With `["low", "high"]`, `max` is asked for as `high` and `medium` as
+`low`. Thinking that is turned off is asked for as `none`, or as the least where the model has no `none`. **Without a list
+no effort is sent**, and the log says so once a model, except in the `anthropic` format, where it goes out as chosen. A
+model with an empty list takes none, and nothing is said of it. The vendor's page of the model names its efforts.
+
+```json
+{"id": "quark", "baseUrl": "https://api.quark.example/v1", "format": "openai-responses", "efforts": ["low", "medium", "high"], "models": ["large", {"id": "small", "efforts": []}]}
+```
 
 **Say each model's window.** A client is told it and shortens a conversation before it is full; nothing asks the server
 for it. A model without one is offered without one, never with an invented size: what a client is then told is assumed
@@ -122,7 +142,7 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
-| `add` | `endpoint`, `baseUrl`, `format`, `models`, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
+| `add` | `endpoint`, `baseUrl`, `format`, `models`, `efforts` when given, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
 | `endpoints` | | lists each endpoint and the keys no endpoint has |
 | `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
 | `try-again` | `endpoint` | forgets every limit and refusal its accounts rest for, as after one was topped up |
@@ -215,6 +235,7 @@ but at a text's end.
 | `format` | url | key header | further headers |
 | --- | --- | --- | --- |
 | `openai` | `<baseUrl>/chat/completions` | `Authorization: Bearer <key>` | |
+| `openai-responses` | `<baseUrl>/responses` | `Authorization: Bearer <key>` | |
 | `gemini` | `<baseUrl>/models/<model>:generateContent`, streamed `:streamGenerateContent?alt=sse` | `x-goog-api-key: <key>` | |
 | `anthropic` | `<baseUrl>/messages` | `x-api-key: <key>` | `anthropic-version: 2023-06-01`, and the client's own `anthropic-beta` |
 
@@ -227,12 +248,22 @@ Such a request goes out as the client sent it and the API's 400 comes back.
 Every `anthropic-beta` header of the client goes on, joined into one; no other header of the client does. The endpoint's
 id is the request's route key, so a route plugin such as `proxy-pool` can keep one proxy per endpoint.
 
-The bodies are forebay-library's `openai`, `gemini` and `anthropic` services', whose `CONTENT.md` says what each writes.
+The bodies are forebay-library's `openai`, `responses`, `gemini` and `anthropic` services', whose `CONTENT.md` says what each writes.
 An `openai` endpoint is asked with `max_completion_tokens` and `stream_options`, as OpenAI's current models need:
 OpenAI, Groq, Ollama, llama.cpp and vLLM read both. A server that documents only the older members may refuse them (the
 request in Mistral's `docs.mistral.ai/openapi.yaml` has neither and allows no further member), or ignore the maximum
 (DeepSeek and LM Studio document `max_tokens`): with `"dialect": "older"` the maximum goes out as `max_tokens` and no
 usage is asked for, so a stream reports its tokens only if the server does so unasked.
+
+**What a format has no place for is left out, and the log names it once a model**, such as `top_k` for OpenAI.
+
+**An `openai-responses` endpoint's thinking is kept across turns and stored by nobody else.** The endpoint is asked to
+store nothing, so it hands its thinking out encrypted, and it comes back in the conversation the application sends. It
+goes back only to the endpoint, account and model that wrote it, since no other can read it; to any other the
+conversation goes without. When the endpoint refuses it all the same, as after its key was exchanged for another
+organization's under the same account number, the request is sent once more without any earlier thinking and the log says
+so. The conversation holds the endpoint's id, the account's number and the model's name beside the thinking, never the
+key.
 
 ## What it answers
 
@@ -246,7 +277,7 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 | the endpoint is paused | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
 | a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
-| a 2xx whose body is not the format's answer (a choice with a `message`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
+| a 2xx whose body is not the format's answer (a choice with a `message`, `output`, `content`, or for Gemini `candidates` or `promptFeedback`), is over the limit, or is empty | FAILURE 502, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | a setting, the secrets or the accounts cannot be read, the host's `http` refuses, the connection breaks, a cancel | THROWN, saying why |
 | otherwise | STREAM when the request asks for one, else RESPONSE |
 

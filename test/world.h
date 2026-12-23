@@ -248,6 +248,7 @@ static inline void world_open(provider_world *world) {
     world_give_key(world, "ant", WORLD_KEY);
     world->hooks.http = &world->http.definition;
     world->hooks.formats.openai = forebay_openai_definition_of();
+    world->hooks.formats.responses = forebay_responses_definition_of();
     world->hooks.formats.gemini = forebay_gemini_definition_of();
     world->hooks.formats.anthropic = forebay_anthropic_definition_of();
     world->hooks.accounts.service = forebay_accounts_definition_of();
@@ -344,6 +345,11 @@ static inline void world_cancel(provider_world *world, uint64_t token) {
     "{\"id\":\"r3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"opus-1\","                              \
     "\"content\":[{\"type\":\"text\",\"text\":\"Hi there\"}],\"stop_reason\":\"end_turn\","                          \
     "\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}"
+
+#define RESPONSES_WHOLE                                                                                            \
+    "{\"id\":\"r4\",\"object\":\"response\",\"status\":\"completed\",\"error\":null,\"model\":\"large-1\",\"output\":["  \
+    "{\"id\":\"m1\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":["                      \
+    "{\"type\":\"output_text\",\"text\":\"Hi there\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}"
 
 #define OPENAI_STREAM_START "data: {\"id\":\"r1\",\"model\":\"small-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"con"
 #define OPENAI_STREAM_REST                                                                                         \

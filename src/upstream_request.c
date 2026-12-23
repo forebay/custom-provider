@@ -13,6 +13,7 @@
 #define ANTHROPIC_VERSION_LINE "anthropic-version: 2023-06-01"
 #define GEMINI "gemini"
 #define ANTHROPIC "anthropic"
+#define RESPONSES "openai-responses"
 #define ANTHROPIC_BETA "anthropic-beta"
 
 static int is_format(const wire_format *format, const char *name) {
@@ -46,6 +47,8 @@ static char *url_of(const upstream_target *target) {
         url = text_joined(base, "/models/", target->model, method, NULL);
     } else if (is_format(target->endpoint->format, ANTHROPIC)) {
         url = text_joined(base, "/messages", NULL);
+    } else if (is_format(target->endpoint->format, RESPONSES)) {
+        url = text_joined(base, "/responses", NULL);
     } else {
         url = text_joined(base, "/chat/completions", NULL);
     }

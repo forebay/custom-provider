@@ -1,0 +1,14 @@
+{
+  "source": "developers.openai.com/api/docs/guides/error-codes, read 2026-12-24",
+  "function": "failure",
+  "argument": {
+    "status": 429,
+    "headers": {},
+    "now": 1700000000000,
+    "body": "{\"error\": {\"message\": \"x\", \"type\": \"billing\", \"code\": \"project_spend_limit_exceeded\"}}"
+  },
+  "result": {
+    "outcome": "rate-limited",
+    "resetAt": null
+  }
+}

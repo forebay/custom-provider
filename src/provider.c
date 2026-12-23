@@ -206,7 +206,8 @@ custom_provider *custom_provider_open(const provider_hooks *hooks) {
     provider->hooks = *hooks;
     provider->calls = token_table_create(hooks->http);
     provider->lowered = said_once_create();
-    if (provider->calls == NULL || provider->lowered == NULL) {
+    provider->notes = said_once_create();
+    if (provider->calls == NULL || provider->lowered == NULL || provider->notes == NULL) {
         custom_provider_close(provider);
         return NULL;
     }
@@ -217,6 +218,7 @@ custom_provider *custom_provider_open(const provider_hooks *hooks) {
 void custom_provider_close(custom_provider *provider) {
     if (provider != NULL) {
         said_once_free(provider->lowered);
+        said_once_free(provider->notes);
         token_table_free(provider->calls);
         spisor_memory_release(provider);
     }

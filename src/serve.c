@@ -71,13 +71,45 @@ static spisor_status send_encoded(serving *request) {
     return status;
 }
 
-/** Encodes the request, sends it and answers; one its format cannot hold answers a 400. */
-static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked) {
+/** Logs the line, which it frees, NULL for one memory ran out for. */
+static void log_line(const serving *request, provider_log_level level, char *line) {
+    const provider_hooks *hooks = &request->provider->hooks;
+    if (line != NULL) {
+        hooks->log(hooks->log_data, level, line);
+    }
+    spisor_memory_release(line);
+}
+
+/** log_line for a line that is said only once. */
+static void log_once(const serving *request, char *line) {
+    if (line == NULL || said_once_is_first(request->provider->notes, line)) {
+        log_line(request, PROVIDER_LOG_INFO, line);
+    } else {
+        spisor_memory_release(line);
+    }
+}
+
+static void log_left_out(const serving *request) {
+    if (request->body.left_out != NULL) {
+        log_once(request, text_joined("custom-provider asks ", request->argument->request->model, " without what the ",
+                                      request->codec.format->name, " format has no place for or cannot use: ",
+                                      request->body.left_out, NULL));
+    }
+}
+
+/**
+ * Encodes the request for `origin`, sends it and answers; one its format cannot hold answers a 400. A request for no
+ * origin is one more try, whose log line was written.
+ */
+static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked, const char *origin) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     request->codec = wire_codec_of(&request->provider->hooks.formats, request->resolution.endpoint->format);
     spisor_status status =
-        request->codec.format->encode_request(request->codec.service, asked, &request->body, &refusal);
+        request->codec.format->encode_request(request->codec.service, asked, origin, &request->body, &refusal);
     if (status == SPISOR_OK) {
+        if (origin != NULL) {
+            log_left_out(request);
+        }
         status = send_encoded(request);
     } else if (serving_is_refusal(status)) {
         status = answer_invalid(request, refusal.detail != NULL
@@ -102,24 +134,58 @@ static void log_lowered(const serving *request, uint64_t most) {
     spisor_memory_release(line);
 }
 
+/** Sends the request again without the thinking the endpoint refused, which it gave itself. */
+static spisor_status send_without_thinking(serving *request, const forebay_ir_request *asked) {
+    log_line(request, PROVIDER_LOG_WARNING,
+             text_joined("custom-provider asks ", request->argument->request->model,
+                         " again without its earlier thinking, which the endpoint could not read", NULL));
+    upstream_call_forget_answer(&request->call);
+    upstream_request_release(&request->request);
+    request->codec.format->release_body(request->codec.service, &request->body);
+    return encode_and_send(request, asked, NULL);
+}
+
+static spisor_status send_to_account(serving *request, const forebay_ir_request *asked) {
+    request->origin =
+        text_joined(request->resolution.endpoint->id, "/", request->account, "/", request->resolution.model, NULL);
+    if (request->origin == NULL) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    spisor_status status = encode_and_send(request, asked, request->origin);
+    return status == SPISOR_OK && request->is_thinking_refused ? send_without_thinking(request, asked) : status;
+}
+
+/** The members of the caller's request its size reaches, the others empty. */
+static forebay_ir_request known_request(const forebay_ir_request *given) {
+    forebay_ir_request known;
+    memset(&known, 0, sizeof known);
+    memcpy(&known, given, given->size < sizeof known ? given->size : sizeof known);
+    known.size = (uint32_t)sizeof known;
+    return known;
+}
+
 /**
- * The request as the upstream is asked it: under the model's own name, for no more than the model writes, and in the
- * endpoint's dialect.
+ * The request as the upstream is asked it: under the model's own name, for no more than the model writes, with an effort
+ * it takes, and in the endpoint's dialect.
  */
 static spisor_status send_as_asked(serving *request) {
-    forebay_ir_request upstream = *request->argument->request;
+    forebay_ir_request upstream = known_request(request->argument->request);
     older_dialect older = {{0}, NULL};
-    upstream.size = (uint32_t)sizeof upstream;
     upstream.model = request->resolution.model;
     const endpoint *served = request->resolution.endpoint;
     forebay_ir_thinking thinking;
     if (output_limit_ask(&upstream, endpoint_most_output(served, upstream.model), served->format, &thinking)) {
         log_lowered(request, upstream.max_tokens);
     }
+    const effort_list efforts = endpoint_efforts(served, upstream.model);
+    if (effort_ask(&upstream, &efforts, served->format)) {
+        log_once(request, text_joined("custom-provider does not send ", request->argument->request->model,
+                                      " an effort: name the ones it takes as efforts in the endpoints setting", NULL));
+    }
     if (endpoint_is_older(served) && !older_dialect_ask(&upstream, &older)) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    spisor_status status = encode_and_send(request, &upstream);
+    spisor_status status = send_to_account(request, &upstream);
     spisor_memory_release(older.entries);
     return status;
 }
@@ -326,6 +392,7 @@ static void release_serving(serving *request) {
         request->codec.format->release_body(request->codec.service, &request->body);
     }
     endpoint_key_release(request->key);
+    spisor_memory_release(request->origin);
     endpoint_accounts_free(&request->accounts);
     spisor_memory_release(request->resolution.problem);
     provider_settings_release(&request->settings);

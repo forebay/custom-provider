@@ -8,6 +8,9 @@
 #include "spisor/allocation.h"
 
 #define BAD_ANSWER_STATUS 502
+#define BAD_REQUEST_STATUS 400
+/** What a vendor calls the thinking it sealed, in the code or the message of its refusal. */
+#define SEALED_THINKING "encrypted_content"
 
 /** A decoded response: the IR the answer points at first, then what holds everything it points at. */
 typedef struct served_response {
@@ -30,7 +33,8 @@ static spisor_status answer_unusable(serving *request, const char *why) {
 }
 
 static reply_source source_of(serving *request) {
-    const reply_source source = {&request->call, request->codec, &request->key, request->settings.body_limit};
+    const reply_source source = {&request->call, request->codec, &request->key, &request->origin,
+                                 request->settings.body_limit};
     return source;
 }
 
@@ -112,7 +116,7 @@ static int asks_for_stream(const serving *request) {
 /** Answers with what the body decodes to, or as not in its format. */
 static spisor_status answer_decoded(serving *request, const upstream_body *body) {
     const wire_codec codec = request->codec;
-    wire_piece whole = {(const uint8_t *)body->bytes, body->length, 1};
+    wire_piece whole = {(const uint8_t *)body->bytes, body->length, 1, request->origin};
     wire_response decoded;
     memset(&decoded, 0, sizeof decoded);
     spisor_status status = codec.format->decode_response(codec.service, &whole, &decoded, NULL);
@@ -179,6 +183,25 @@ static spisor_status answer_whole(serving *request) {
     return status;
 }
 
+/**
+ * Whether the endpoint refused the request for thinking given back to it.
+ *
+ * @implNote OpenAI answers with the code `invalid_encrypted_content`, xAI with a message naming `encrypted_content`.
+ */
+static int refuses_thinking(const serving *request, const upstream_body *body) {
+    return request->body.gives_back_thinking && request->call.response.status == BAD_REQUEST_STATUS &&
+           strstr(body->bytes, SEALED_THINKING) != NULL;
+}
+
+/** Hands on the refusal, unless it is of thinking the endpoint could not read, which is left for another try. */
+static spisor_status take_refusal(serving *request, upstream_body *body) {
+    if (refuses_thinking(request, body)) {
+        request->is_thinking_refused = 1;
+        return SPISOR_OK;
+    }
+    return answer_upstream_failure(request, request->call.response.status, body);
+}
+
 /** The upstream's own failure, its body cut at the limit or where it broke off, unless the call was cancelled. */
 static spisor_status answer_refused(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
@@ -188,7 +211,7 @@ static spisor_status answer_refused(serving *request) {
     if (body.bytes != NULL) {
         status = upstream_call_cancelled(&request->call)
                      ? serving_answer_unreached(request, &refusal)
-                     : answer_upstream_failure(request, request->call.response.status, &body);
+                     : take_refusal(request, &body);
     }
     spisor_memory_release(body.bytes);
     spisor_refusal_release(&refusal);

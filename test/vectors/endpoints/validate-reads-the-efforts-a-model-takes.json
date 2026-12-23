@@ -1,0 +1,105 @@
+{
+  "source": "custom-provider's own rule",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "every",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "efforts": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      {
+        "id": "empty",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "efforts": []
+      },
+      {
+        "id": "model",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          {
+            "id": "n",
+            "efforts": [
+              "low",
+              "high"
+            ]
+          },
+          {
+            "id": "o",
+            "efforts": []
+          }
+        ]
+      },
+      {
+        "id": "word",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "efforts": [
+          "low",
+          "extreme"
+        ]
+      },
+      {
+        "id": "text",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "efforts": "low"
+      },
+      {
+        "id": "number",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "efforts": [
+              3
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dialect",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          "m"
+        ],
+        "dialect": "older"
+      }
+    ]
+  },
+  "result": [
+    null,
+    null,
+    null,
+    "efforts must be a list of none, minimal, low, medium, high, xhigh and max, those the model takes",
+    "efforts must be a list of none, minimal, low, medium, high, xhigh and max, those the model takes",
+    "models[1].efforts must be a list of none, minimal, low, medium, high, xhigh and max, those the model takes",
+    "dialect is for the openai format alone"
+  ]
+}

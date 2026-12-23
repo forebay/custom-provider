@@ -175,6 +175,12 @@ upstream_reading upstream_call_read_whole(upstream_call *call, size_t limit, ups
     return (upstream_reading)ended;
 }
 
+void upstream_call_forget_answer(upstream_call *call) {
+    release_peeked(call);
+    call->http->release_response(call->http->context, &call->response);
+    memset(&call->response, 0, sizeof call->response);
+}
+
 int upstream_call_cancelled(const upstream_call *call) {
     return call->entry != NULL && token_table_cancelled(call->calls, call->entry);
 }

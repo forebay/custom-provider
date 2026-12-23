@@ -72,6 +72,9 @@ spisor_status upstream_call_read(upstream_call *call, runtime_http_chunk *chunk,
 upstream_reading upstream_call_read_whole(upstream_call *call, size_t limit, upstream_body *body,
                                           spisor_refusal *refusal);
 
+/** Closes the answer read last, so the same call can open another request. */
+void upstream_call_forget_answer(upstream_call *call);
+
 /** Whether a cancellation of the call's token reached it. */
 int upstream_call_cancelled(const upstream_call *call);
 
