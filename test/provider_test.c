@@ -342,7 +342,7 @@ static void answers_401_naming_the_action_without_a_usable_key(const char *key) 
     provider_world world;
     forebay_provider_handle_answer answer;
     world_open(&world);
-    CHECK(world_remove_secret(&world, "endpoint.open.key", NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
     if (key != NULL) {
         world_give_key(&world, "open", key);
     }
@@ -490,7 +490,7 @@ static void a_failure_s_body_is_cut_at_the_limit(void) {
     world_close(&world);
 }
 
-static void a_disabled_key_answers_503_and_the_store_never_holds_the_key(void) {
+static void a_paused_endpoint_answers_503_and_no_store_holds_the_key(void) {
     provider_world world;
     forebay_provider_handle_answer answer;
     char path[WORLD_PATH_BYTES + 64];
@@ -500,7 +500,8 @@ static void a_disabled_key_answers_503_and_the_store_never_holds_the_key(void) {
     char *store = check_read_text(path);
     CHECK(store != NULL && strstr(store, WORLD_KEY) == NULL);
     free(store);
-    world_write(path, "{\"accounts\": [{\"id\": \"key\", \"enabled\": false}]}");
+    snprintf(path, sizeof path, "%s/paused.json", world.accounts_folder);
+    world_write(path, "{\"accounts\": [{\"id\": \"open\"}]}");
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
     expect_own_failure(&answer, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is paused");
     world_release(&world, &answer);
@@ -592,7 +593,7 @@ int main(void) {
     a_refused_key_is_handed_on_with_the_key_hidden();
     another_failure_is_handed_on_whole_or_not_and_cools_nothing();
     a_failure_s_body_is_cut_at_the_limit();
-    a_disabled_key_answers_503_and_the_store_never_holds_the_key();
+    a_paused_endpoint_answers_503_and_no_store_holds_the_key();
     refuses_an_argument_or_an_answer_it_cannot_read();
     leaves_a_message_past_the_answer_s_size_alone();
     return check_summary("provider_test");

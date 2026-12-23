@@ -57,32 +57,67 @@
       "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
       "call": {"service": "custom-provider:keys", "method": "resume"}
     },
+    "add-account": {
+      "label": "Add another account",
+      "note": "When an account reaches its limit, the next one answers the same request. The first free one answers, so a limited one is asked again as soon as its limit ends.",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "name": {"type": "text", "label": "Name", "help": "a word you know it by, such as work", "optional": true},
+        "key": {"type": "secret", "label": "Its key", "help": "of another account than those already here"}
+      },
+      "call": {"service": "custom-provider:keys", "method": "add"}
+    },
+    "first-account": {
+      "label": "Choose the account that is asked first",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "account": {"type": "text", "label": "Account", "help": "its number or its name", "optional": true}
+      },
+      "call": {"service": "custom-provider:keys", "method": "putFirst"}
+    },
     "set-key": {
       "label": "Set a new key",
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "inputs": {
         "endpoint": {"type": "text", "label": "Endpoint id"},
+        "account": {"type": "text", "label": "Account", "help": "its number or its name, where there are several", "optional": true},
         "key": {"type": "secret", "label": "API key"}
       },
       "call": {"service": "custom-provider:keys", "method": "set"}
+    },
+    "remove-account": {
+      "label": "Remove an account and its key",
+      "item": "endpoint",
+      "states": ["ready", "limited", "paused", "problem"],
+      "tone": "danger",
+      "confirm": "Remove an account? Its key is deleted for every application and cannot be brought back.",
+      "inputs": {
+        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "account": {"type": "text", "label": "Account", "help": "its number or its name", "optional": true}
+      },
+      "call": {"service": "custom-provider:keys", "method": "removeOne"}
     },
     "remove": {
       "label": "Remove the endpoint",
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "tone": "danger",
-      "confirm": "Remove this endpoint? Nothing is sent to it any more. Its key stays saved and listed until you remove that too.",
+      "confirm": "Remove this endpoint? Nothing is sent to it any more. Its keys stay saved and listed until you remove those too.",
       "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
       "setting": {"key": "endpoints", "remove": {"id": "endpoint"}},
       "call": {"service": "custom-provider:keys", "method": "forget"}
     },
     "remove-key": {
-      "label": "Remove its key",
+      "label": "Remove its saved keys",
       "item": "endpoint",
-      "states": ["ready", "limited", "paused", "unused"],
+      "states": ["unused"],
       "tone": "danger",
-      "confirm": "Remove this key? Every application loses it, and it cannot be brought back.",
+      "confirm": "Remove every key saved for this endpoint? Every application loses them, and they cannot be brought back.",
       "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
       "call": {"service": "custom-provider:keys", "method": "remove"}
     }

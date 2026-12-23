@@ -1,6 +1,7 @@
 You give each server an address, the message format it speaks (OpenAI's, Gemini's or Anthropic's), its models and a key.
 Its models then appear as `<name>/<model>`, for example `groq/llama-3.1-70b`. A server can be paused or removed at any
-time, and one that reached its limit is left alone until the limit is over.
+time, and one that reached its limit is left alone until the limit is over. With several accounts at one server, the next one
+answers the same request when one reaches its limit.
 
 **Each server you add receives its key and every prompt you send to it**, so add only one you trust with both.
 
@@ -124,9 +125,15 @@ before its first byte, so a shorter limit is the user's to choose.
 | `add` | `endpoint`, `baseUrl`, `format`, `models`, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
 | `endpoints` | | lists each endpoint and the keys no endpoint has |
 | `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
-| `set-key` | `endpoint`, and `key` as a secret | stores the key of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
-| `remove` | `endpoint` | takes the endpoint out of the setting and forgets how it stood; its key stays |
-| `remove-key` | `endpoint` | removes a key, also one whose endpoint the setting no longer holds |
+| `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has |
+| `first-account` | `endpoint`, `account` | has that account asked before the others |
+| `set-key` | `endpoint`, `account`, and `key` as a secret | stores the key of an account of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
+| `remove-account` | `endpoint`, `account` | deletes the account and its key |
+| `remove` | `endpoint` | takes the endpoint out of the setting and forgets how it stood; its keys stay |
+| `remove-key` | `endpoint` | deletes every key of an endpoint, also of one the setting no longer holds |
+
+`account` is an account's number or its name. Left out where there are several, the action changes nothing and answers
+`{"ask": {"input": "account", "say": "Which account? Type its number: 1, 2 (work)"}}`.
 
 `add` and `remove` change the setting by the manifest's `setting`, which the host does on the user's word: the plugin
 itself may not write a setting that names what it may reach.
@@ -138,12 +145,28 @@ since then went another way; and `unused` for a key no endpoint has. `fix` says 
 skipped has its `baseUrl`, `format` and `models` too, and a `warning` when others in the network can read what it is
 sent, and each of the `models` names it as its `item`. `problems` tells which number a default stands in for.
 
-A key is kept in the host's secrets as `endpoint.<id>.key` and never in a setting or a log. **It belongs to the origin
+### Several accounts at one endpoint
+
+An endpoint has an account for each key it was given, numbered from 1, a number not given again while a later account is left. **A
+request goes to the first account in the user's order that is free**, so one that was limited is asked again as soon as its
+limit ends, which costs one full reading of the conversation there: a vendor caches a prompt for one account alone. The order is
+that in which they were added, changed by `first-account`.
+
+- A failure names the account it happened on (`account`), and `accounts` lists them in that order, each free, or limited and
+  until when. routing goes on with the next free one in the same request, before any other provider; this plugin serves one
+  account a call and never tries a second by itself.
+- With all of them limited the answer is a 429 with the time the first one ends, and nothing is sent.
+- The name is for the list alone. Logs and the names of secrets hold the number, since a name may be the user's address.
+- The same key twice is refused, as both entries would share one limit. Two keys of one vendor account cannot be told apart and
+  only cost one more request.
+- `endpoints` says how each stands and which is asked next. The item is `ready` while one can answer.
+
+A key is kept in the host's secrets as `endpoint.<id>.key.<account>` and never in a setting or a log. **It belongs to the origin
 (scheme, host and port) of the endpoint's `baseUrl` when it was set**, which is stored with it: after a change of origin
 it is not sent and the endpoint answers 401 until `set-key` is run again, while another path of the same origin keeps
 it.
 
-**Only `remove-key` deletes a key.** One whose endpoint left the setting stays, listed by `endpoints`, since
+**Only `remove-account` and `remove-key` delete a key.** One whose endpoint left the setting stays, listed by `endpoints`, since
 applications have endpoints of their own and share the keys, and a damaged settings file reads as one without endpoints;
 until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` holds the ids that were
 given a key, since the host's secrets cannot be listed. An id an endpoint spells in another case is not listed: on
@@ -206,8 +229,8 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 | no slash in the model, a request the format cannot hold | FAILURE 400, `FOREBAY_REPLY_INVALID_REQUEST` |
 | an unknown or skipped endpoint, as one removed while the models it was listed with are still asked for | FAILURE 410, `FOREBAY_REPLY_API_ERROR`, at which routing asks for the models anew |
 | no key, or one no header can carry | FAILURE 401, `FOREBAY_REPLY_API_ERROR`, naming the `set-key` action |
-| the endpoint's key cools after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
-| the endpoint's key cools after it was refused | FAILURE with the 401 or 403 it was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
+| every account of the endpoint cools, one of them after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
+| every account cools, and none for a limit | FAILURE with the 401, 402 or 403 the first to free was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
 | the endpoint is paused | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
 | a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
@@ -229,8 +252,10 @@ failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h
 
 ### How long a key cools
 
-A 429 cools the endpoint's key until the time it names, or for 7.5 seconds when it names none; a 401 or a 403 for under
-a second. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
+A 429 cools the account until the time it names, or for 7.5 seconds when it names none. A 401 cools it for under a second, or for
+45 where the endpoint has other accounts, so that not every request goes there first; a 402, an account without credit, for 45
+seconds. **A 403 cools nothing unless its error names the key** (`invalid_api_key`, `authentication_error`,
+`API_KEY_INVALID`): it is as often a model, a region or a text the account may not have. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
 raised long before the time it names, so the endpoint is asked once a day, and a request before that is told the wait
 until then. Read, whatever the endpoint's format, the first of these that lies ahead:
 
@@ -270,7 +295,8 @@ calls inside it have. What it had handed back stays valid until its holder relea
 
 ## Limits
 
-- An endpoint has one key.
+- A key is known as the same one only within its endpoint.
+- Gemini answers a wrong key with a 400, which counts as a fault of the request, so no other account is asked.
 - The formats are the three of forebay-library.
 - A base url with spaces around it is not taken.
 
@@ -283,10 +309,13 @@ calls inside it have. What it had handed back stays valid until its holder relea
   `src/response_events.c` a whole answer told as one.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
-- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an endpoint's key in the secrets, the origin it
+- `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/noted_keys.c`: an account's key in the secrets, the origin it
   is for, and which keys no endpoint names.
-- `src/endpoint_accounts.c`, `src/account_store.c`, `src/patient_lock.c`: the key's cooldown in `<plugin folder>/accounts/endpoint.<id>.json`
-  through forebay-library's `accounts`, and the lock a cancel ends the wait for.
+- `src/endpoint_accounts.c`, `src/account_record.c`, `src/account_store.c`, `src/patient_lock.c`: an endpoint's accounts with
+  their cooldowns, names and order in `<plugin folder>/accounts/endpoint.<id>.json` through forebay-library's `accounts`, and
+  the lock a cancel ends the wait for. `src/endpoint_pause.c`: the paused endpoints, in `paused.json` beside them.
+- `src/keyed_accounts.c`, `src/listed_accounts.c`, `src/account_actions.c`, `src/several_accounts.c`: which accounts have a key,
+  the contract's `accounts`, what the user does to an account, and what an endpoint's item says of several.
 - `src/output_limit.c`, `src/said_once.c`: the maximum and the thinking budget a request goes out with, Anthropic's
   least one among them, and which models the log named for it.
 - `src/wire_format.c`, `src/upstream_request.c`, `src/older_dialect.c`, `src/answer_shape.c`, `src/failure.c`,
@@ -302,6 +331,8 @@ calls inside it have. What it had handed back stays valid until its holder relea
 are checked out under `siblings/` at the commits `repo.json` pins. The plugin builds as `custom-provider.plugin` on
 every platform, the name `plugin.json`'s `entry` gives.
 
+- `accounts_test` calls the contract and the actions over an endpoint with three accounts: which one is asked, what a failure
+  leaves for the next request, two requests at once, and what the item says.
 - `vectors_test` runs every vector under `test/vectors/endpoints`: the endpoint rules, the model lookup, the catalog,
   each format's url and headers, and what a status and its headers say of a key.
 - `provider_test`, `answer_test`, `cooldown_test`, `secret_test`, `stream_test` and `keys_test` call the contract and

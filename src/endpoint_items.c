@@ -4,14 +4,17 @@
 #include <string.h>
 
 #include "catalog.h"
-#include "endpoint_keys.h"
+#include "endpoint_pause.h"
 #include "endpoint_rules.h"
+#include "keyed_accounts.h"
 #include "noted_keys.h"
 #include "provider_settings.h"
+#include "several_accounts.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
 #define REFUSED_BYTES 48
+#define NO_CREDIT_STATUS 402
 
 /** What an item says of its endpoint; `said` and `fix` NULL for nothing. */
 typedef struct item_words {
@@ -24,6 +27,7 @@ static const item_words REPAIR_IT = {"problem", NULL,
                                      "repair it in the endpoints setting, or remove it and add it again"};
 static const item_words NEEDS_KEY = {"problem", "no key saved for this address", "set its key"};
 static const item_words REFUSED_KEY = {"problem", NULL, "set a new key"};
+static const item_words NO_CREDIT = {"problem", "the account has no credit left", "top it up at the vendor"};
 static const item_words PAUSED = {"paused", "paused", NULL};
 static const item_words LIMITED = {"limited", NULL, NULL};
 static const item_words KEY_SAVED = {"ready", "key saved", NULL};
@@ -73,6 +77,9 @@ static spisor_status say(cJSON *shown, item_words words) {
 static spisor_status say_refused(cJSON *shown, uint32_t status) {
     char said[REFUSED_BYTES];
     item_words words = REFUSED_KEY;
+    if (status == NO_CREDIT_STATUS) {
+        return say(shown, NO_CREDIT);
+    }
     snprintf(said, sizeof said, "the key was refused with %u", (unsigned)status);
     words.said = said;
     return say(shown, words);
@@ -98,37 +105,41 @@ static spisor_status say_saved(cJSON *shown, const endpoint *item) {
     return status;
 }
 
-static spisor_status say_standing(const provider_hooks *hooks, const endpoint *item, int has_key, cJSON *shown,
-                                  spisor_refusal *refusal) {
-    endpoint_standing standing;
-    spisor_status status = endpoint_accounts_look(&hooks->accounts, item->id, hooks->now(), &standing, refusal);
-    if (status != SPISOR_OK) {
-        return status;
-    }
-    if (standing.paused) {
-        return say(shown, PAUSED);
-    }
+static spisor_status say_account(const endpoint_account *account, int has_key, const endpoint *item, cJSON *shown) {
     if (!has_key) {
         return say(shown, NEEDS_KEY);
     }
-    if (standing.refused_status != 0) {
-        return say_refused(shown, standing.refused_status);
+    if (account->refused_status != 0) {
+        return say_refused(shown, account->refused_status);
     }
-    return standing.limited_until != 0 ? say_limited(shown, standing.limited_until) : say_saved(shown, item);
+    return account->is_limited ? say_limited(shown, account->resting_until) : say_saved(shown, item);
+}
+
+static spisor_status say_keyed(const provider_hooks *hooks, const endpoint *item, cJSON *shown, spisor_refusal *refusal) {
+    keyed_accounts accounts;
+    spisor_status status = keyed_accounts_of(hooks, item, &accounts, refusal);
+    if (status == SPISOR_OK) {
+        status = accounts.list.count == 1
+                     ? say_account(&accounts.list.items[0], accounts.has_key[0], item, shown)
+                     : several_accounts_say(&accounts, endpoint_warning(item), hooks->now(), shown);
+        keyed_accounts_free(&accounts);
+    }
+    return status;
 }
 
 static spisor_status say_of_endpoint(const provider_hooks *hooks, const endpoint *item, cJSON *shown,
                                      spisor_refusal *refusal) {
+    int paused = 0;
     if (item->problem != NULL) {
         item_words words = REPAIR_IT;
         words.said = item->problem;
         return say(shown, words);
     }
-    char *key = NULL;
-    spisor_status status = endpoint_key_read(hooks->secrets, item, &key, refusal);
-    int has_key = status == SPISOR_OK;
-    endpoint_key_release(key);
-    return status == SPISOR_OK || status == SPISOR_NONE ? say_standing(hooks, item, has_key, shown, refusal) : status;
+    spisor_status status = endpoint_pause_read(&hooks->accounts, item->id, &paused, refusal);
+    if (status != SPISOR_OK) {
+        return status;
+    }
+    return paused ? say(shown, PAUSED) : say_keyed(hooks, item, shown, refusal);
 }
 
 /** @implNote A skipped endpoint's base url is left out, since one is skipped for holding a password. */

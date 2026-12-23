@@ -19,7 +19,7 @@
 #define WORLD_PATH_BYTES 512
 #define WORLD_LOG_BYTES 4096
 #define WORLD_KEY "secret-key-123456"
-#define WORLD_SECRETS 5
+#define WORLD_SECRETS 8
 #define WORLD_SECRET_BYTES 512
 
 /** Two endpoints of each format's own and one that is skipped. */
@@ -219,7 +219,7 @@ static inline void world_give_key(provider_world *world, const char *id, const c
         }
     }
     CHECK(value[0] != '\0');
-    snprintf(name, sizeof name, "endpoint.%s.key", id);
+    snprintf(name, sizeof name, "endpoint.%s.key.1", id);
     CHECK(world_set_secret(world, name, (const uint8_t *)value, strlen(value), NULL) == WEIVEL_STATUS_OK);
 }
 

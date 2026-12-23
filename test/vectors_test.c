@@ -126,8 +126,12 @@ static cJSON *call_failure(const cJSON *argument, const endpoint_list *endpoints
     double status = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(argument, "status"));
     upstream_failure failure = {(int64_t)status, headers, header_argument(argument, "headers", headers), NULL};
     endpoint_report verdict;
+    const cJSON *body = cJSON_GetObjectItemCaseSensitive(argument, "body");
+    char *sent = cJSON_IsString(body) ? spisor_memory_duplicate_text(body->valuestring) : NULL;
+    failure.body = sent;
     CHECK(failure_verdict(&formats, &failure, now, &verdict) == SPISOR_OK && verdict.now == now);
     cJSON *result = cJSON_CreateObject();
+    spisor_memory_release(sent);
     add_text(result, "outcome", outcome_name(verdict.outcome));
     cJSON_AddItemToObject(result, "resetAt",
                           verdict.has_reset_at ? cJSON_CreateNumber(verdict.reset_at) : cJSON_CreateNull());

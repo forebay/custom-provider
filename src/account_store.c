@@ -4,6 +4,10 @@
 #include "spisor/file.h"
 #include "text.h"
 
+char *account_store_named(const endpoint_accounts *accounts, const char *name) {
+    return text_joined(accounts->folder, "/", name, NULL);
+}
+
 spisor_status account_store_path(const endpoint_accounts *accounts, const char *name, char **store,
                                  spisor_refusal *refusal) {
     spisor_status made = spisor_make_directories(accounts->folder);
@@ -12,7 +16,7 @@ spisor_status account_store_path(const endpoint_accounts *accounts, const char *
                    ? made
                    : spisor_refuse(refusal, "the plugin's folder for its accounts cannot be made", NULL);
     }
-    *store = text_joined(accounts->folder, "/", name, NULL);
+    *store = account_store_named(accounts, name);
     return *store == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 

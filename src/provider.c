@@ -2,6 +2,7 @@
 
 #include "catalog.h"
 #include "endpoint_rules.h"
+#include "listed_accounts.h"
 #include "reply_stream.h"
 #include "serve.h"
 #include "spisor/allocation.h"
@@ -13,6 +14,8 @@
 #define HANDLE_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, stream)
 #define NEXT_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_next_answer, failure)
 #define MODELS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_models_answer, storage)
+#define ACCOUNTS_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_accounts_argument, model)
+#define ACCOUNTS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_accounts_answer, storage)
 #define CANCEL_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_cancel_argument, token)
 
 static void log_problems(const custom_provider *provider, const provider_settings *settings) {
@@ -157,6 +160,28 @@ static spisor_status cancel(void *context, const forebay_provider_cancel_argumen
     return SPISOR_OK;
 }
 
+static spisor_status accounts(void *context, const forebay_provider_accounts_argument *argument,
+                              forebay_provider_accounts_answer *answer, spisor_refusal *refusal) {
+    const custom_provider *provider = context;
+    if (argument == NULL || !spisor_has_shape(argument->size, ACCOUNTS_ARGUMENT_SHAPE) || argument->model == NULL ||
+        !SPISOR_IS_EMPTY_ANSWER(answer, ACCOUNTS_ANSWER_SHAPE)) {
+        return spisor_refuse_shape(refusal, "custom-provider's accounts");
+    }
+    if (!custom_provider_enter(provider)) {
+        return spisor_refuse(refusal, PROVIDER_STOPPED_MESSAGE, NULL);
+    }
+    spisor_status status = listed_accounts_fill(&provider->hooks, argument->model, answer, refusal);
+    custom_provider_leave(provider);
+    return status;
+}
+
+static void release_accounts_answer(void *context, forebay_provider_accounts_answer *answer) {
+    (void)context;
+    if (answer != NULL && spisor_has_shape(answer->size, ACCOUNTS_ANSWER_SHAPE)) {
+        listed_accounts_release(answer);
+    }
+}
+
 static void describe(custom_provider *provider) {
     forebay_provider_definition *definition = &provider->definition;
     definition->size = (uint32_t)sizeof *definition;
@@ -169,6 +194,8 @@ static void describe(custom_provider *provider) {
     definition->release_handle_answer = release_handle_answer;
     definition->release_refusal = spisor_release_refusal;
     definition->cancel = cancel;
+    definition->accounts = accounts;
+    definition->release_accounts_answer = release_accounts_answer;
 }
 
 custom_provider *custom_provider_open(const provider_hooks *hooks) {

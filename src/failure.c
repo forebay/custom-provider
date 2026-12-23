@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "answer_shape.h"
 #include "cJSON.h"
 #include "forebay/reply.h"
 #include "named_wait.h"
@@ -13,6 +14,7 @@
 
 #define RATE_LIMITED_STATUS 429
 #define UNAUTHORIZED_STATUS 401
+#define NO_CREDIT_STATUS 402
 #define FORBIDDEN_STATUS 403
 #define BAD_GATEWAY_STATUS 502
 #define MILLISECONDS_PER_SECOND 1000.0
@@ -50,20 +52,31 @@ const char **failure_header_names(size_t *count) {
     return names;
 }
 
-static uint32_t outcome_of(int64_t status) {
-    if (status == RATE_LIMITED_STATUS) {
-        return FOREBAY_ACCOUNTS_RATE_LIMITED;
+/** @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. */
+static spisor_status outcome_of(const upstream_failure *failure, uint32_t *outcome) {
+    int names_key = 0;
+    if (failure->status == RATE_LIMITED_STATUS) {
+        *outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
+        return SPISOR_OK;
     }
-    return status == UNAUTHORIZED_STATUS || status == FORBIDDEN_STATUS ? FOREBAY_ACCOUNTS_ERROR : 0;
+    if (failure->status == FORBIDDEN_STATUS && !answer_names_refused_key(failure->body, &names_key)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    if (names_key || failure->status == UNAUTHORIZED_STATUS || failure->status == NO_CREDIT_STATUS) {
+        *outcome = FOREBAY_ACCOUNTS_ERROR;
+    }
+    return SPISOR_OK;
 }
 
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
                               double now, endpoint_report *verdict) {
     const wait_source source = {failure->status, failure->headers, failure->header_count, failure->body};
     memset(verdict, 0, sizeof *verdict);
-    verdict->outcome = outcome_of(failure->status);
     verdict->now = now;
     verdict->status = failure->status;
+    if (outcome_of(failure, &verdict->outcome) != SPISOR_OK) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
     return named_wait_read(formats, &source, now, &verdict->has_reset_at, &verdict->reset_at);
 }
 

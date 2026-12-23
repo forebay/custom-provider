@@ -4,7 +4,7 @@
  * host. Each service its manifest provides is registered as methods whose answers are one line of text: `models` the
  * first implementation's catalog, `handle` one request for the text argument `model` (`stream` "yes" to ask for a
  * stream) summarised, and `cancel` the same with its token cancelled from another thread while the answer, or the stream
- * it was answered with, is waited for.
+ * it was answered with, is waited for. `handle` takes an `account` to serve on, and `accounts` lists those of a `model`.
  */
 
 #if !defined(_WIN32)
@@ -35,7 +35,7 @@ static void pause_milliseconds(long milliseconds) {
 #endif
 
 #define CAPABILITY "forebay.provider"
-#define OPERATION_COUNT 3
+#define OPERATION_COUNT 4
 #define MOST_ACTIVATIONS 8
 #define LINE_BYTES 8192
 #define SAID_BYTES 4096
@@ -123,6 +123,34 @@ static weivel_c_status models(void *data, const weivel_standard_value *arguments
     return answer_text(answer, text);
 }
 
+/** The accounts of the text argument `model`, each `<id> free`, `<id> limited` or `<id> refused`. */
+static void summarise_accounts(const forebay_provider_definition *provider, const char *model, char *text) {
+    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
+    forebay_provider_accounts_answer listed = SPISOR_INIT(forebay_provider_accounts_answer);
+    argument.model = model;
+    spisor_status status = provider->accounts(provider->context, &argument, &listed, NULL);
+    snprintf(text, LINE_BYTES, "accounts, status %d:", (int)status);
+    for (size_t index = 0; index < listed.count; index++) {
+        const forebay_provider_account *account = &listed.accounts[index];
+        snprintf(text + strlen(text), LINE_BYTES - strlen(text), " %s %s", account->id,
+                 account->available ? "free" : account->knows_available_at ? "limited" : "refused");
+    }
+    provider->release_accounts_answer(provider->context, &listed);
+}
+
+static weivel_c_status accounts(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    weivel_c_implementations list;
+    const forebay_provider_definition *provider = NULL;
+    if (!first_provider(data, &list, &provider)) {
+        weivel_c_implementations_release(&list);
+        return fail(answer, "no provider is verified");
+    }
+    char *text = malloc(LINE_BYTES);
+    summarise_accounts(provider, text_argument(arguments, "model"), text);
+    weivel_c_implementations_release(&list);
+    return answer_text(answer, text);
+}
+
 static void summarise_stream(const forebay_provider_definition *provider, forebay_provider_stream *stream,
                              char *text) {
     char said[SAID_BYTES] = "";
@@ -199,6 +227,7 @@ static void request_once(const forebay_provider_definition *provider, const weiv
     forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
     argument.request = &asked.request;
     argument.token = CANCELLED_TOKEN;
+    argument.account = text_argument(arguments, "account")[0] == '\0' ? NULL : text_argument(arguments, "account");
     forebay_provider_handle_answer served = SPISOR_INIT(forebay_provider_handle_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     int cancelling = cancelled && !streams && start_test_thread(&thread, cancel_on_thread, (void *)provider);
@@ -235,8 +264,8 @@ static weivel_c_status cancel(void *data, const weivel_standard_value *arguments
 }
 
 static void describe_methods(activation *self) {
-    static const char *const NAMES[OPERATION_COUNT] = {"models", "handle", "cancel"};
-    static const weivel_c_operation_function CALLS[OPERATION_COUNT] = {models, handle, cancel};
+    static const char *const NAMES[OPERATION_COUNT] = {"models", "handle", "cancel", "accounts"};
+    static const weivel_c_operation_function CALLS[OPERATION_COUNT] = {models, handle, cancel, accounts};
     for (size_t index = 0; index < OPERATION_COUNT; index++) {
         self->operations[index].size = (uint32_t)sizeof self->operations[index];
         self->operations[index].name = NAMES[index];

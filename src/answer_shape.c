@@ -119,3 +119,39 @@ answer_shape answer_shape_of(const wire_format *format, const char *body, size_t
     cJSON_Delete(root);
     return shape;
 }
+
+static int is_refused_key(const cJSON *name) {
+    static const char *const NAMES[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID"};
+    for (size_t index = 0; cJSON_IsString(name) && index < sizeof NAMES / sizeof NAMES[0]; index++) {
+        if (strcmp(name->valuestring, NAMES[index]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** @implNote Google names it in a detail, and sends the whole answer in a list to a request for a stream. */
+static int error_refuses_key(const cJSON *root) {
+    const cJSON *error = member(cJSON_IsArray(root) ? cJSON_GetArrayItem(root, 0) : root, "error");
+    const cJSON *detail = NULL;
+    int refuses = is_refused_key(member(error, "code")) || is_refused_key(member(error, "type"));
+    cJSON_ArrayForEach(detail, member(error, "details")) {
+        refuses = refuses || is_refused_key(member(detail, "reason"));
+    }
+    return refuses;
+}
+
+int answer_names_refused_key(const char *body, int *named) {
+    cJSON *root = NULL;
+    const char *reason = NULL;
+    *named = 0;
+    if (body == NULL) {
+        return 1;
+    }
+    if (naula_json_parse_keeping_last_value((const uint8_t *)body, strlen(body), &root, &reason) == NAULA_OUT_OF_MEMORY) {
+        return 0;
+    }
+    *named = error_refuses_key(root);
+    cJSON_Delete(root);
+    return 1;
+}
