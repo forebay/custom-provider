@@ -24,4 +24,7 @@ typedef enum answer_shape {
  */
 answer_shape answer_shape_of(const wire_format *format, const char *body, size_t length, int64_t *status);
 
+/** Whether a failure's body says by its `type`, `code` or `reason` that the key is no good, into `*named`; 0 out of memory. */
+int answer_names_refused_key(const char *body, int *named);
+
 #endif

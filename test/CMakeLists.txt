@@ -20,7 +20,7 @@ endfunction()
 
 custom_provider_test(vectors_test spisor_allocator)
 target_link_libraries(vectors_test PRIVATE spisor_vector_reader)
-target_compile_definitions(vectors_test PRIVATE VECTOR_LIST="${CMAKE_CURRENT_BINARY_DIR}/vectors.txt" VECTOR_COUNT=47)
+target_compile_definitions(vectors_test PRIVATE VECTOR_LIST="${CMAKE_CURRENT_BINARY_DIR}/vectors.txt" VECTOR_COUNT=50)
 
 custom_provider_test(provider_test spisor_allocator)
 custom_provider_test(answer_test spisor_allocator)
@@ -28,6 +28,7 @@ custom_provider_test(cooldown_test spisor_allocator)
 custom_provider_test(secret_test spisor_allocator)
 custom_provider_test(stream_test spisor_allocator)
 custom_provider_test(keys_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
+custom_provider_test(accounts_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 custom_provider_test(out_of_memory_test spisor_allocator_counting ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 
 # The test is the plugin's host, so it defines the functions of weivel/c's context the plugin calls and links none.

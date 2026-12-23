@@ -20,6 +20,9 @@ typedef struct serving {
     provider_settings settings;
     endpoint_resolution resolution;
     double now;
+    endpoint_account_list accounts;
+    /** The account the request is served on, one of `accounts`, NULL until one was claimed. */
+    const char *account;
     char *key;
     /** When the claimed key was set, as its claim says. */
     double key_set_at;

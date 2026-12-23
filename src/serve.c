@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "endpoint_keys.h"
+#include "endpoint_pause.h"
 #include "forebay/reply.h"
 #include "older_dialect.h"
 #include "output_limit.h"
@@ -15,6 +16,7 @@
 
 #define INVALID_REQUEST_STATUS 400
 #define NO_KEY_STATUS 401
+#define NO_CREDIT_STATUS 402
 #define GONE_STATUS 410
 #define RATE_LIMITED_STATUS 429
 #define UNAVAILABLE_STATUS 503
@@ -120,23 +122,21 @@ static spisor_status send_as_asked(serving *request) {
     return status;
 }
 
-/** Answers a limited key without sending, with the time it frees, on which routing moves to the next provider. */
+/** Answers a limited endpoint without sending, with the time it frees, on which routing moves to the next provider. */
 static spisor_status answer_limited(serving *request, const endpoint_claim *claim) {
     failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
     own_failure cooling = {RATE_LIMITED_STATUS, FOREBAY_REPLY_RATE_LIMITED, NULL, retry};
     return serving_answer_about_endpoint(request, cooling, "custom-provider: endpoint ", " is cooling down");
 }
 
-/** Answers a refused key with the status its endpoint did, so one wrong key has one outcome whenever it is asked. */
-static spisor_status answer_refused_key(serving *request, const endpoint_claim *claim) {
+/** Answers a refused account with the status its endpoint did, so one wrong key has one outcome whenever it is asked. */
+static spisor_status answer_refused(serving *request, const endpoint_claim *claim) {
     failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
     own_failure refused = {claim->refused_status, FOREBAY_REPLY_API_ERROR, NULL, retry};
-    return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ",
-                                         " just refused the key: set another with the set-key action");
-}
-
-static spisor_status answer_cooling(serving *request, const endpoint_claim *claim) {
-    return claim->refused_status != 0 ? answer_refused_key(request, claim) : answer_limited(request, claim);
+    const char *why = claim->refused_status == NO_CREDIT_STATUS
+                          ? " has no credit left: top it up at the vendor, and it is asked again within a minute"
+                          : " just refused the key: set another with the set-key action";
+    return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ", why);
 }
 
 /** The user paused the endpoint, which only its resume ends. */
@@ -146,15 +146,14 @@ static spisor_status answer_paused(serving *request) {
                                          " is paused: resume it with the resume action");
 }
 
-static spisor_status serve_claim(serving *request, const endpoint_claim *claim) {
-    if (claim->available) {
-        return send_as_asked(request);
-    }
-    return claim->knows_available_at ? answer_cooling(request, claim) : answer_paused(request);
+static spisor_status answer_without_key(serving *request) {
+    own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
+    return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
+                                         " has no usable API key for its base URL: set one with the set-key action");
 }
 
 /** @implNote The time is read under the lock: another's claim made while it waited would look like a clock set back. */
-static spisor_status claim_key(serving *request, endpoint_claim *claim, spisor_refusal *refusal) {
+static spisor_status claim_account(serving *request, const char *account, endpoint_claim *claim, spisor_refusal *refusal) {
     const endpoint_accounts *accounts = &request->provider->hooks.accounts;
     const char *id = request->resolution.endpoint->id;
     const lock_waiter waiter = serving_waiter(request);
@@ -162,42 +161,113 @@ static spisor_status claim_key(serving *request, endpoint_claim *claim, spisor_r
     spisor_status status = endpoint_accounts_lock(accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
         request->now = request->provider->hooks.now();
-        status = endpoint_accounts_claim(accounts, id, request->now, claim, refusal);
+        status = endpoint_accounts_claim(accounts, id, account, request->now, claim, refusal);
         request->key_set_at = claim->set_at;
     }
     patient_lock_release(lock);
     return status;
 }
 
-static spisor_status claim_and_send(serving *request) {
-    endpoint_claim claim;
-    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    spisor_status status = claim_key(request, &claim, &refusal);
-    if (status == SPISOR_OK) {
-        status = serve_claim(request, &claim);
-    } else if (serving_is_refusal(status)) {
-        status = serving_answer_unreached(request, &refusal);
+/** Whether `claim` says more of why the endpoint cannot serve than `told`: a limit first, then who frees first. */
+static int tells_more(const endpoint_claim *claim, const endpoint_claim *told) {
+    int is_limit = claim->refused_status == 0;
+    if (!claim->knows_available_at || !told->knows_available_at) {
+        return claim->knows_available_at;
     }
-    spisor_refusal_release(&refusal);
+    return is_limit == (told->refused_status == 0) ? claim->available_at < told->available_at : is_limit;
+}
+
+/** Reads the account's key and claims it, the request's from then on when it may be used; `resting` keeps why not. */
+static spisor_status take_account(serving *request, const char *account, endpoint_claim *resting, spisor_refusal *refusal) {
+    endpoint_claim claim = {0};
+    spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint, account,
+                                             &request->key, refusal);
+    if (status == SPISOR_OK && text_is_visible(request->key)) {
+        status = claim_account(request, account, &claim, refusal);
+    }
+    if (status == SPISOR_OK && claim.available) {
+        request->account = account;
+        return status;
+    }
+    if (tells_more(&claim, resting)) {
+        *resting = claim;
+    }
+    endpoint_key_release(request->key);
+    request->key = NULL;
+    return status == SPISOR_NONE ? SPISOR_OK : status;
+}
+
+/** The account the caller names, NULL for none and for an argument whose size ends before it. */
+static const char *asked_account(const forebay_provider_handle_argument *argument) {
+    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, account))
+               ? argument->account
+               : NULL;
+}
+
+/** Takes the first account that may be used now, or the one the caller names alone. */
+static spisor_status take_first_free(serving *request, endpoint_claim *resting, spisor_refusal *refusal) {
+    const char *asked = asked_account(request->argument);
+    spisor_status status = SPISOR_OK;
+    for (size_t index = 0; status == SPISOR_OK && request->account == NULL && index < request->accounts.count; index++) {
+        const char *id = request->accounts.items[index].id;
+        if (asked == NULL || strcmp(asked, id) == 0) {
+            status = take_account(request, id, resting, refusal);
+        }
+    }
     return status;
 }
 
-static spisor_status answer_without_key(serving *request) {
-    own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
-                                         " has no usable API key for its base URL: set one with the set-key action");
+static spisor_status answer_untaken(serving *request, const endpoint_claim *resting) {
+    if (!resting->knows_available_at) {
+        return answer_without_key(request);
+    }
+    return resting->refused_status != 0 ? answer_refused(request, resting) : answer_limited(request, resting);
+}
+
+static int reaches_account(const forebay_provider_handle_answer *answer) {
+    return spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, account));
+}
+
+/**
+ * Names the account that is asked, so the caller can go on with another.
+ *
+ * @implNote Before it is asked, since an answer that holds a stream cannot be taken back once memory runs out.
+ */
+static spisor_status name_account(const serving *request) {
+    if (request->account == NULL || !reaches_account(request->answer)) {
+        return SPISOR_OK;
+    }
+    request->answer->account = spisor_memory_duplicate_text(request->account);
+    return request->answer->account == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
+}
+
+static spisor_status serve_unpaused(serving *request, spisor_refusal *refusal) {
+    const provider_hooks *hooks = &request->provider->hooks;
+    endpoint_claim resting = {0};
+    spisor_status status = endpoint_accounts_list(&hooks->accounts, request->resolution.endpoint->id, hooks->now(),
+                                                  &request->accounts, refusal);
+    if (status == SPISOR_OK) {
+        status = take_first_free(request, &resting, refusal);
+    }
+    if (status == SPISOR_OK) {
+        status = name_account(request);
+    }
+    if (status != SPISOR_OK) {
+        return status;
+    }
+    return request->account != NULL ? send_as_asked(request) : answer_untaken(request, &resting);
 }
 
 static spisor_status serve_begun(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    spisor_status status = endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint,
-                                             &request->key, &refusal);
-    if (status == SPISOR_NONE || (status == SPISOR_OK && !text_is_visible(request->key))) {
-        status = answer_without_key(request);
-    } else if (status == SPISOR_OK) {
-        status = claim_and_send(request);
-    } else if (serving_is_refusal(status)) {
-        status = serving_answer_thrown(request, refusal.detail);
+    int paused = 0;
+    spisor_status status =
+        endpoint_pause_read(&request->provider->hooks.accounts, request->resolution.endpoint->id, &paused, &refusal);
+    if (status == SPISOR_OK) {
+        status = paused ? answer_paused(request) : serve_unpaused(request, &refusal);
+    }
+    if (serving_is_refusal(status)) {
+        status = serving_answer_unreached(request, &refusal);
     }
     spisor_refusal_release(&refusal);
     return status;
@@ -236,6 +306,7 @@ static void release_serving(serving *request) {
         request->codec.format->release_body(request->codec.service, &request->body);
     }
     endpoint_key_release(request->key);
+    endpoint_accounts_free(&request->accounts);
     spisor_memory_release(request->resolution.problem);
     provider_settings_release(&request->settings);
 }
@@ -281,5 +352,9 @@ void serve_release(forebay_provider_handle_answer *answer) {
     if (spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, message))) {
         spisor_memory_release((char *)answer->message);
         answer->message = NULL;
+    }
+    if (reaches_account(answer)) {
+        spisor_memory_release((char *)answer->account);
+        answer->account = NULL;
     }
 }

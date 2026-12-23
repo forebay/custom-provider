@@ -1,0 +1,49 @@
+#ifndef CUSTOM_PROVIDER_ACCOUNT_ACTIONS_H
+#define CUSTOM_PROVIDER_ACCOUNT_ACTIONS_H
+
+/**
+ * @file
+ * What the user does to an endpoint's accounts. Each answers OK with the empty `answer` filled, REFUSED with what to repair, or
+ * OUT_OF_MEMORY. No answer and no refusal holds a key.
+ *
+ * An action on one of several accounts that names none answers `{"ask": {"input": "account", "say": <which there are>}}` and
+ * changes nothing, on which an interface asks and runs it again.
+ */
+
+#include "cJSON.h"
+#include "provider.h"
+
+/** What the user gave, NULL for what they left out: `account` by its number or its name, `name` the one a new account gets. */
+typedef struct account_request {
+    const char *endpoint;
+    const char *account;
+    const char *name;
+    const char *key;
+    /** Whether the endpoint was added just now, so its first account is meant and nothing is kept of a refusal. */
+    int is_endpoint_new;
+} account_request;
+
+/** Stores the key as the account's and forgets its cooldown; `{"endpoint", "hasKey", "warning"?}`. */
+spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
+                              spisor_refusal *refusal);
+
+/** Adds an account behind the others; `{"endpoint", "account", "hasKey", "warning"?}`. */
+spisor_status account_add(const custom_provider *provider, const account_request *request, cJSON *answer,
+                          spisor_refusal *refusal);
+
+/** Deletes the account and its key; `{"endpoint", "hasKey"}`, whether a key of another is left. */
+spisor_status account_remove(const custom_provider *provider, const account_request *request, cJSON *answer,
+                             spisor_refusal *refusal);
+
+/** Has the account asked before the endpoint's others; `{"endpoint"}`. */
+spisor_status account_put_first(const custom_provider *provider, const account_request *request, cJSON *answer,
+                                spisor_refusal *refusal);
+
+/** Deletes every account and key of the endpoint, configured or not; `{"endpoint", "hasKey": false}`. */
+spisor_status account_remove_all(const custom_provider *provider, const char *endpoint, cJSON *answer,
+                                 spisor_refusal *refusal);
+
+/** Forgets the cooldown of every account of an endpoint that left the settings, whose keys stay. */
+spisor_status account_forget_cooldowns(const custom_provider *provider, const char *endpoint, spisor_refusal *refusal);
+
+#endif

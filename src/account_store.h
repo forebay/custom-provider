@@ -15,6 +15,9 @@ typedef struct endpoint_accounts {
 spisor_status account_store_path(const endpoint_accounts *accounts, const char *name, char **store,
                                  spisor_refusal *refusal);
 
+/** The path of the store `name` to read it alone, no folder made for it, freed by the caller; NULL out of memory. */
+char *account_store_named(const endpoint_accounts *accounts, const char *name);
+
 /** Answers a call's status, what it was refused with moved into `refusal` as the plugin's own. */
 spisor_status account_store_relayed(const endpoint_accounts *accounts, spisor_status status, spisor_refusal *given,
                                     spisor_refusal *refusal);

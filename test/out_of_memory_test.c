@@ -162,7 +162,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     forebay_provider_handle_answer answer;
     snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
     snprintf(text, sizeof text,
-             "{\"accounts\": [{\"id\": \"key\", \"cooldownReason\": \"key refused with 403\", "
+             "{\"accounts\": [{\"id\": \"1\", \"cooldownReason\": \"key refused with 403\", "
              "\"lastUsed\": %.0f, \"coolingDownUntil\": %.0f}]}",
              world_clock + 86400000, world_clock + 86460000);
     world_write(store, text);
@@ -291,6 +291,22 @@ static int action_failing(provider_world *world, size_t index, allocation_failur
     return failed;
 }
 
+/** The accounts operation over an endpoint with several accounts. */
+static int accounts_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
+    forebay_provider_accounts_answer answer = SPISOR_INIT(forebay_provider_accounts_answer);
+    argument.model = "open/small";
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->accounts(world->definition->context, &argument, &answer, NULL);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK ? answer.count == 2 : status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL);
+    world->definition->release_accounts_answer(world->definition->context, &answer);
+    expect_nothing_left(world, before, "the accounts", attempt);
+    return failed;
+}
+
 static int set_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     return action_failing(world, 0, mode, attempt);
 }
@@ -299,7 +315,7 @@ static void leave_a_key_without_an_endpoint(provider_world *world) {
     char notes[WORLD_PATH_BYTES + 64];
     snprintf(notes, sizeof notes, "%s/keys.json", world->accounts_folder);
     world_write(notes, "{\"accounts\": [{\"id\": \"gone\"}]}");
-    CHECK(world_set_secret(world, "endpoint.gone.key", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_set_secret(world, "endpoint.gone.key.1", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
 }
 
 static int list_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
@@ -316,6 +332,34 @@ static int pause_failing(provider_world *world, allocation_failure_mode mode, ui
 
 static int forget_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     return action_failing(world, 5, mode, attempt);
+}
+
+static void give_two_accounts(provider_world *world) {
+    char store[WORLD_PATH_BYTES + 64];
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
+    world_write(store, "{\"accounts\": [{\"id\": \"1\"}, {\"id\": \"2\", \"name\": \"work\", \"rank\": 1}]}");
+    CHECK(world_set_secret(world, "endpoint.open.key.1", (const uint8_t *)"https://open.example one-key", 28, NULL) ==
+          WEIVEL_STATUS_OK);
+    CHECK(world_set_secret(world, "endpoint.open.key.2", (const uint8_t *)"https://open.example two-key", 28, NULL) ==
+          WEIVEL_STATUS_OK);
+}
+
+/** Adds an account to one that has a key, as it stood before each attempt. */
+static int add_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    char store[WORLD_PATH_BYTES + 64];
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
+    remove(store);
+    world_remove_secret(world, "endpoint.open.key.2", NULL);
+    return action_failing(world, 6, mode, attempt);
+}
+
+/** Asked of an endpoint with several accounts, which one is meant is asked back. */
+static int remove_one_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 7, mode, attempt);
+}
+
+static int put_first_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 8, mode, attempt);
 }
 
 typedef int (*failing_step)(provider_world *world, allocation_failure_mode mode, uint64_t attempt);
@@ -370,6 +414,12 @@ int main(void) {
     world_set(&world, SIZED_ENDPOINTS);
     with_every_failure(&world, models_failing, "models with sizes");
     with_every_failure(&world, list_failing, "endpoints with sizes");
+    give_two_accounts(&world);
+    with_every_failure(&world, accounts_failing, "the accounts");
+    with_every_failure(&world, list_failing, "endpoints with two accounts");
+    with_every_failure(&world, remove_one_failing, "remove-account");
+    with_every_failure(&world, put_first_failing, "first-account");
+    with_every_failure(&world, add_failing, "add-account");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, pause_failing, "pause");

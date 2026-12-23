@@ -239,7 +239,8 @@ static void a_refused_key_answers_its_own_status_while_it_cools(uint32_t status)
     forebay_provider_handle_answer answer;
     double began = world_clock;
     world_open(&world);
-    world_script(&world, status, NULL, 0);
+    const char *chunks[] = {"{\"error\":{\"code\":\"invalid_api_key\"}}"};
+    world_script(&world, status, chunks, 1);
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
     world_release(&world, &answer);
     world_clock += 100;

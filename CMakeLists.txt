@@ -27,6 +27,8 @@ endforeach()
 find_package(Threads REQUIRED)
 
 add_library(custom_provider_objects OBJECT
+    src/account_actions.c
+    src/account_record.c
     src/account_store.c
     src/answer_shape.c
     src/catalog.c
@@ -36,8 +38,11 @@ add_library(custom_provider_objects OBJECT
     src/endpoint_keys.c
     src/endpoint_list.c
     src/endpoint_origin.c
+    src/endpoint_pause.c
     src/endpoint_rules.c
     src/failure.c
+    src/keyed_accounts.c
+    src/listed_accounts.c
     src/named_wait.c
     src/noted_keys.c
     src/older_dialect.c
@@ -53,6 +58,7 @@ add_library(custom_provider_objects OBJECT
     src/secret_text.c
     src/serve.c
     src/serving.c
+    src/several_accounts.c
     src/text.c
     src/token_table.c
     src/upstream_answer.c
