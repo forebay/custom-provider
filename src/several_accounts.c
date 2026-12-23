@@ -53,12 +53,20 @@ static void write_standing(char *standing, const keyed_accounts *accounts, size_
     }
 }
 
+/** `account 2` as `Account 2`; NULL stays NULL. */
+static char *starting_a_sentence(char *told) {
+    if (told != NULL) {
+        told[0] = 'A';
+    }
+    return told;
+}
+
 /** What is said of them all, freed by the caller; NULL out of memory. */
 static char *said_of(const keyed_accounts *accounts, const char *warning, double now) {
     char *said = spisor_memory_duplicate_text("");
     for (size_t index = 0; said != NULL && index < accounts->list.count; index++) {
         char standing[STANDING_BYTES];
-        char *told = account_told(&accounts->list.items[index]);
+        char *told = starting_a_sentence(account_told(&accounts->list.items[index]));
         write_standing(standing, accounts, index, now);
         char *longer = told == NULL ? NULL : text_joined(said, told, standing, NULL);
         spisor_memory_release(told);
