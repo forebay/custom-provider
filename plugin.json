@@ -2,7 +2,7 @@
   "api": 1,
   "importName": "custom-provider",
   "id": "custom-provider",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "language": "c",
   "entry": "custom-provider.plugin",
   "displayName": "Custom endpoints",
