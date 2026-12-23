@@ -1,0 +1,14 @@
+{
+  "source": "google/api/error_reason.proto of googleapis, API_KEY_INVALID",
+  "function": "failure",
+  "argument": {
+    "status": 400,
+    "headers": {},
+    "now": 1700000000000,
+    "body": "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.ErrorInfo\",\"reason\":\"API_KEY_INVALID\",\"domain\":\"googleapis.com\"}]}}"
+  },
+  "result": {
+    "outcome": "error",
+    "resetAt": null
+  }
+}

@@ -86,6 +86,8 @@ typedef struct endpoint_report {
     double reset_at;
     /** The status the upstream answered. */
     int64_t status;
+    /** Whether it says that the key is no good, whatever the status. */
+    int is_key_refused;
 } endpoint_report;
 
 /**

@@ -7,6 +7,7 @@
 #include "reply_stream.h"
 #include "spisor/allocation.h"
 
+#define KEY_REFUSED_STATUS 401
 #define BAD_ANSWER_STATUS 502
 
 /** A decoded response: the IR the answer points at first, then what holds everything it points at. */
@@ -66,7 +67,7 @@ static size_t sent_headers(const runtime_http_response *response, forebay_pair *
     return count;
 }
 
-/** Hands on the failure, whose body it takes. */
+/** Hands on the failure, whose body it takes, a refused key as the 401 the contract has for it. */
 static spisor_status answer_failure(serving *request, upstream_failure *failure) {
     endpoint_report verdict;
     double now = request->provider->hooks.now();
@@ -75,6 +76,9 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
         return SPISOR_OUT_OF_MEMORY;
     }
     serving_report(request, &verdict);
+    if (verdict.is_key_refused) {
+        failure->status = KEY_REFUSED_STATUS;
+    }
     request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
     request->answer->failure =
         failure_of_upstream(failure, serving_retry_until(verdict.has_reset_at, verdict.reset_at, now), request->key);
