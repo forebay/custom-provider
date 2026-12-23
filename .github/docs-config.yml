@@ -1,2 +1,7 @@
 kind: generic
-description: Sends requests to the HTTP AI endpoints a user configures, in the OpenAI, Gemini or Anthropic format
+description: "Lets forebay use any AI server you add yourself, such as Groq or one on your own computer."
+sections:
+  - title
+  - description
+  - content
+  - license-badge

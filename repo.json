@@ -7,7 +7,7 @@
       "account": "forebay"
     }
   ],
-  "description": "A provider in C that sends requests to the HTTP AI endpoints a user configures, in the OpenAI, Gemini or Anthropic format.",
+  "description": "Lets forebay use any AI server you add yourself, such as Groq or one on your own computer.",
   "topics": [
     "ai",
     "ai-provider",
