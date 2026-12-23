@@ -257,7 +257,7 @@ static void a_second_account_is_added_and_asked_next(host_world *world, vendor_s
     expect_run_handed(world, PROVIDER, "add-account", ADDED, KEY, 0, "this is the key account 1 already has");
     expect_run_handed(world, PROVIDER, "add-account", ADDED, SECOND_KEY, 1, "\"account\":\"2\"");
     expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 1 limited 2 free");
-    expect_run(world, PROVIDER, "endpoints", NULL, 1, "account 2 (work) answers next.");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "Account 2 (work) answers next.");
     expect_run(world, CALLER, "handle", ON_THE_SECOND, 1, "failure 429 retry after 600000");
     expect_asked(vendor, "Authorization: Bearer " SECOND_KEY, 1);
     expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 1 limited 2 limited");

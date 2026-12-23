@@ -255,7 +255,7 @@ static void a_403_that_names_no_key_rests_nothing(void) {
     open_with_three(&world);
     fail_on(&world, NULL, 403, "{\"error\":{\"message\":\"your API key may not use this model\"}}", NULL);
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
-    expect_done(&world, "list", listed, "account 1 answers next");
+    expect_done(&world, "list", listed, "Account 1 answers next");
     world_close(&world);
 }
 
@@ -470,18 +470,18 @@ static void the_endpoint_says_how_each_account_stands_and_which_is_next(void) {
     provider_world world;
     double began = world_clock;
     open_with_three(&world);
-    expect_row(&world, "\"state\":\"ready\",\"said\":\"account 1 answers next. account 2 (work) is ready. account 3 (spare) is "
+    expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 answers next. Account 2 (work) is ready. Account 3 (spare) is "
                        "ready. " HOW "\"");
     fail_on(&world, "1", 429, "{}", "7500");
     fail_on(&world, "2", 401, "{}", NULL);
-    expect_row(&world, "\"state\":\"ready\",\"said\":\"account 1 is limited for 2 h 5 min. account 2 (work) had its key refused "
-                       "with 401. account 3 (spare) answers next. " HOW "\"");
+    expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 is limited for 2 h 5 min. Account 2 (work) had its key refused "
+                       "with 401. Account 3 (spare) answers next. " HOW "\"");
     fail_on(&world, "3", 429, "{}", "90");
     char limited[128];
     snprintf(limited, sizeof limited, "\"until\":%.0f", world_clock + 90000);
     expect_row(&world, "\"state\":\"limited\"");
     expect_row(&world, limited);
-    expect_row(&world, "account 3 (spare) is limited for 2 min.");
+    expect_row(&world, "Account 3 (spare) is limited for 2 min.");
     world_clock = began;
     world_close(&world);
 }
@@ -492,7 +492,7 @@ static void an_endpoint_whose_accounts_all_need_the_user_says_so(void) {
     add_account(&world, "work", KEY_TWO);
     fail_on(&world, "1", 402, "{}", NULL);
     fail_on(&world, "2", 401, "{}", NULL);
-    expect_row(&world, "\"state\":\"problem\",\"said\":\"account 1 has no credit left. account 2 (work) had its key refused with "
+    expect_row(&world, "\"state\":\"problem\",\"said\":\"Account 1 has no credit left. Account 2 (work) had its key refused with "
                        "401. " HOW "\"");
     expect_row(&world, "\"fix\":\"set a new key, top an account up at the vendor, or add another\"");
     world_close(&world);
