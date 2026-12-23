@@ -1,3 +1,39 @@
+You give each server an address, the message format it speaks (OpenAI's, Gemini's or Anthropic's), its models and a key.
+Its models then appear as `<name>/<model>`, for example `groq/llama-3.1-70b`. A server can be paused or removed at any
+time, and one that reached its limit is left alone until the limit is over.
+
+**Each server you add receives its key and every prompt you send to it**, so add only one you trust with both.
+
+## Part of
+
+- **spisor** installs and runs plugins for AI tools; its program `spisor-host` is in
+  [spisor/library](https://github.com/spisor/library).
+- **forebay** is the AI proxy built on it: a loader for each tool, a proxy for each tool, and the providers as plugins.
+  This is one of those providers. [forebay-library](https://github.com/forebay/forebay-library) converts between the
+  message formats and keeps track of the limits.
+
+## State
+
+Not released, and nobody has it installed yet. The npm package `custom-provider` belongs to someone else.
+
+## Build and test
+
+You need CMake, a C compiler and [naula](https://github.com/naula/naula), which checks out the other repositories at the
+commits `repo.json` names.
+
+```
+naula siblings
+cmake -S . -B build
+cmake --build build --config Debug
+ctest --test-dir build --output-on-failure -C Debug
+```
+
+## Reference
+
+The rest is for people who work on this repository or build on it.
+
+## What this is
+
 A provider for AI endpoints the user configures: any number of them, each a base URL, a wire format, a key and the
 models it serves. It is a weivel plugin written in C, built as a shared library on weivel/c's layer, that provides
 forebay-library's `forebay.provider` contract (`include/forebay/provider.h`), so a proxy reaches every endpoint the way
@@ -230,20 +266,11 @@ What waits inside the host's secrets is not ended, since they take no cancel: th
 Deactivating the plugin cancels every call and stream, ends an action that waits for an endpoint's lock, answers later calls at once as stopped, and returns once the
 calls inside it have. What it had handed back stays valid until its holder releases it.
 
-## What the TypeScript could do and this cannot
+## Limits
 
-- Reach a server by a name or on the internet over plain http.
-- Add, replace and remove an endpoint through the plugin (`upsertEndpoint`, `removeEndpoint`), its rules checked before
-  it was saved: the user edits the setting, and an endpoint that breaks a rule is skipped afterwards.
-- Offer the `custom-endpoints` and `settings` capabilities a dashboard read, a lane per endpoint in the home's dynamic
-  manifest, and the keys in the Accounts menu: a proxy sees one provider with every endpoint's models, and keys have
-  the actions.
-- Tell what happened to an account on the event bus.
-- Speak a further format as soon as its translator was installed: the three are those of forebay-library.
-- Keep several keys for one endpoint, of which the first enabled one was used.
-- Take spaces around a base url.
-
-Keys and endpoints it had stored are not read; they are set again.
+- An endpoint has one key.
+- The formats are the three of forebay-library.
+- A base url with spaces around it is not taken.
 
 ## Structure
 
@@ -267,14 +294,7 @@ Keys and endpoints it had stored are not read; they are set again.
 - `src/upstream_call.c`, `src/token_table.c`: one request through the host's `http`, and the running calls by token,
   which deactivation cancels and waits for.
 
-## Building and testing
-
-```
-naula siblings
-cmake -S . -B build
-cmake --build build --config Debug
-ctest --test-dir build --output-on-failure -C Debug
-```
+## How it is tested
 
 `forebay-library` with its nested `library`, and weivel's `core`, `standard`, `libffi` and `c`, `naula` and `download`,
 are checked out under `siblings/` at the commits `repo.json` pins. The plugin builds as `custom-provider.plugin` on
