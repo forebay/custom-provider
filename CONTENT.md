@@ -230,7 +230,7 @@ usage is asked for, so a stream reports its tokens only if the server does so un
 | an unknown or skipped endpoint, as one removed while the models it was listed with are still asked for | FAILURE 410, `FOREBAY_REPLY_API_ERROR`, at which routing asks for the models anew |
 | no key, or one no header can carry | FAILURE 401, `FOREBAY_REPLY_API_ERROR`, naming the `set-key` action |
 | every account of the endpoint cools, one of them after a rate limit | FAILURE 429, `FOREBAY_REPLY_RATE_LIMITED`, with the wait until it frees, nothing sent |
-| every account cools, and none for a limit | FAILURE with the 401, 402 or 403 the first to free was refused with, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
+| every account cools, and none for a limit | FAILURE 402 when the first to free has no credit, else 401, `FOREBAY_REPLY_API_ERROR`, with that wait, nothing sent |
 | the endpoint is paused | FAILURE 503, `FOREBAY_REPLY_PROVIDER_FAILURE` |
 | the endpoint answers anything but 2xx | FAILURE with its status, its body up to the limit, the headers in `src/failure.c` and `src/named_wait.c`, and the wait those or its body name |
 | a 2xx whose body holds an `error` that says something, or an empty one and no answer | the same, with the status the error stands for: its `code` when that is one, as a number or as text, else what the vendors document for its `type` or `code`, else 502 |
@@ -254,8 +254,12 @@ failures are JSON, `{"reply_kind": "<a forebay_reply_kind by its name in reply.h
 
 A 429 cools the account until the time it names, or for 7.5 seconds when it names none. A 401 cools it for under a second, or for
 45 where the endpoint has other accounts, so that not every request goes there first; a 402, an account without credit, for 45
-seconds. **A 403 cools nothing unless its error names the key** (`invalid_api_key`, `authentication_error`,
-`API_KEY_INVALID`): it is as often a model, a region or a text the account may not have. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
+seconds. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
+`reason` (`invalid_api_key`, `authentication_error`, `API_KEY_INVALID`): a 403 is as often a model, a region or a text the
+account may not have. Google answers a key that is no good with a 400 and that reason
+([error_reason.proto](https://github.com/googleapis/googleapis/blob/master/google/api/error_reason.proto)). A refusal told in a
+sentence alone, as Google's of a key that leaked, is not read. A refused key is handed on as a 401, the contract's status for it,
+with the vendor's own body; the endpoint's item says which status it was. The client is told the whole wait, at most 31 days, but **the key cools for a day at most**: a limit may be
 raised long before the time it names, so the endpoint is asked once a day, and a request before that is told the wait
 until then. Read, whatever the endpoint's format, the first of these that lies ahead:
 
@@ -296,7 +300,6 @@ calls inside it have. What it had handed back stays valid until its holder relea
 ## Limits
 
 - A key is known as the same one only within its endpoint.
-- Gemini answers a wrong key with a 400, which counts as a fault of the request, so no other account is asked.
 - The formats are the three of forebay-library.
 - A base url with spaces around it is not taken.
 

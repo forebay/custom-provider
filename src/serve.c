@@ -16,6 +16,7 @@
 
 #define INVALID_REQUEST_STATUS 400
 #define NO_KEY_STATUS 401
+#define KEY_REFUSED_STATUS 401
 #define NO_CREDIT_STATUS 402
 #define GONE_STATUS 410
 #define RATE_LIMITED_STATUS 429
@@ -129,11 +130,12 @@ static spisor_status answer_limited(serving *request, const endpoint_claim *clai
     return serving_answer_about_endpoint(request, cooling, "custom-provider: endpoint ", " is cooling down");
 }
 
-/** Answers a refused account with the status its endpoint did, so one wrong key has one outcome whenever it is asked. */
+/** Answers a refused account as its endpoint's own refusal is handed on, so one wrong key has one outcome whenever it is asked. */
 static spisor_status answer_refused(serving *request, const endpoint_claim *claim) {
     failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
-    own_failure refused = {claim->refused_status, FOREBAY_REPLY_API_ERROR, NULL, retry};
-    const char *why = claim->refused_status == NO_CREDIT_STATUS
+    int has_no_credit = claim->refused_status == NO_CREDIT_STATUS;
+    own_failure refused = {has_no_credit ? NO_CREDIT_STATUS : KEY_REFUSED_STATUS, FOREBAY_REPLY_API_ERROR, NULL, retry};
+    const char *why = has_no_credit
                           ? " has no credit left: top it up at the vendor, and it is asked again within a minute"
                           : " just refused the key: set another with the set-key action";
     return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ", why);

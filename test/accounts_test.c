@@ -141,12 +141,18 @@ static void expect_pick(provider_world *world, const char *account, const char *
     world_release(world, &answer);
 }
 
-static void fail_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after) {
+/** Has the vendor answer `status` on the account, expecting the provider to answer `answered` for it. */
+static void fail_with(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
+                      int64_t answered) {
     forebay_provider_handle_answer answer;
     ask_on(world, account, status, body, retry_after, &answer);
-    CHECK(answer.failure != NULL && answer.failure->status == (uint32_t)status);
+    CHECK(answer.failure != NULL && answer.failure->status == (uint32_t)answered);
     expect_asked(world, &answer, account == NULL ? "1" : account, NULL, "a failure names its account");
     world_release(world, &answer);
+}
+
+static void fail_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after) {
+    fail_with(world, account, status, body, retry_after, status);
 }
 
 /** Expects the accounts of `model` as `id:+` for one that is free, `id:<milliseconds>` for a limit and `id:-` else. */
@@ -232,12 +238,19 @@ static void a_refused_account_rests_while_another_answers(void) {
     static const struct {
         int64_t status;
         const char *body;
-    } REFUSALS[] = {{401, "{}"}, {402, "{}"}, {403, NAMES_THE_KEY}};
+        int64_t answered;
+        const char *said;
+    } REFUSALS[] = {{400, NAMES_THE_KEY, 401, "had its key refused with 400"},
+                    {401, "{}", 401, "had its key refused with 401"},
+                    {402, "{}", 402, "has no credit left"},
+                    {403, NAMES_THE_KEY, 401, "had its key refused with 403"}};
     for (size_t index = 0; index < sizeof REFUSALS / sizeof REFUSALS[0]; index++) {
         provider_world world;
         double began = world_clock;
         open_with_three(&world);
-        fail_on(&world, NULL, REFUSALS[index].status, REFUSALS[index].body, NULL);
+        fail_with(&world, NULL, REFUSALS[index].status, REFUSALS[index].body, NULL, REFUSALS[index].answered);
+        const given listed = {NULL, NULL, NULL, NULL};
+        expect_done(&world, "list", listed, REFUSALS[index].said);
         expect_accounts(&world, "open/small", "1:- 2:+ 3:+");
         world_clock += 44000;
         expect_pick(&world, "2", KEY_TWO, "the first was refused");

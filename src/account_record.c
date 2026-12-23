@@ -23,7 +23,7 @@ typedef struct refusal_reason {
 } refusal_reason;
 
 static const refusal_reason REFUSALS[] = {
-    {401, "key refused with 401"}, {402, "out of credit"}, {403, "key refused with 403"}};
+    {400, "key refused with 400"}, {401, "key refused with 401"}, {402, "out of credit"}, {403, "key refused with 403"}};
 
 #define REFUSAL_COUNT (sizeof REFUSALS / sizeof REFUSALS[0])
 

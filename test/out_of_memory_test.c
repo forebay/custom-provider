@@ -174,7 +174,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     if (status == SPISOR_OUT_OF_MEMORY) {
         CHECK(is_empty(&answer));
     } else if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN) {
-        expect_own_failure(&answer, 403, "FOREBAY_REPLY_API_ERROR", "refused the key");
+        expect_own_failure(&answer, 401, "FOREBAY_REPLY_API_ERROR", "refused the key");
         expect_wait(&answer, 60000);
     }
     world_release(world, &answer);

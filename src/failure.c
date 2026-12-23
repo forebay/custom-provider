@@ -13,6 +13,7 @@
 #include "text.h"
 
 #define RATE_LIMITED_STATUS 429
+#define BAD_REQUEST_STATUS 400
 #define UNAUTHORIZED_STATUS 401
 #define NO_CREDIT_STATUS 402
 #define FORBIDDEN_STATUS 403
@@ -52,18 +53,28 @@ const char **failure_header_names(size_t *count) {
     return names;
 }
 
-/** @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. */
-static spisor_status outcome_of(const upstream_failure *failure, uint32_t *outcome) {
+/** Whether a vendor answers the status for a key that is no good and for other faults too, so only its error's code tells. */
+static int may_mean_the_key(int64_t status) {
+    return status == BAD_REQUEST_STATUS || status == FORBIDDEN_STATUS;
+}
+
+/**
+ * @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. Google
+ * answers a key that is no good with a 400 (`API_KEY_INVALID`, google/api/error_reason.proto; "400 can indicate invalid API
+ * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24).
+ */
+static spisor_status judge(const upstream_failure *failure, endpoint_report *verdict) {
     int names_key = 0;
     if (failure->status == RATE_LIMITED_STATUS) {
-        *outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
+        verdict->outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
         return SPISOR_OK;
     }
-    if (failure->status == FORBIDDEN_STATUS && !answer_names_refused_key(failure->body, &names_key)) {
+    if (may_mean_the_key(failure->status) && !answer_names_refused_key(failure->body, &names_key)) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    if (names_key || failure->status == UNAUTHORIZED_STATUS || failure->status == NO_CREDIT_STATUS) {
-        *outcome = FOREBAY_ACCOUNTS_ERROR;
+    verdict->is_key_refused = names_key || failure->status == UNAUTHORIZED_STATUS;
+    if (verdict->is_key_refused || failure->status == NO_CREDIT_STATUS) {
+        verdict->outcome = FOREBAY_ACCOUNTS_ERROR;
     }
     return SPISOR_OK;
 }
@@ -74,7 +85,7 @@ spisor_status failure_verdict(const wire_services *formats, const upstream_failu
     memset(verdict, 0, sizeof *verdict);
     verdict->now = now;
     verdict->status = failure->status;
-    if (outcome_of(failure, &verdict->outcome) != SPISOR_OK) {
+    if (judge(failure, verdict) != SPISOR_OK) {
         return SPISOR_OUT_OF_MEMORY;
     }
     return named_wait_read(formats, &source, now, &verdict->has_reset_at, &verdict->reset_at);
