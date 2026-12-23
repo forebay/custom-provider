@@ -1,7 +1,5 @@
-import { defineProviderPlugin, setActivityEmitter } from "@intisy-ai/core-auth";
-// core's build (tsc --noEmit + esbuild bundle) ships no declaration file for its dist.
-// @ts-ignore
-import { emitEvent } from "@intisy-ai/core";
+import { defineProviderPlugin, setActivityEmitter } from "@intisy-ai/basekit/auth";
+import { emitEvent, type ActivitySpec } from "@intisy-ai/basekit";
 import { driver } from "./driver.js";
 import { writeDynamicManifest } from "./endpoints.js";
 
@@ -9,11 +7,12 @@ import { writeDynamicManifest } from "./endpoints.js";
 // without waiting for a re-save. Gated to the deployed bundle so a unit test never writes a home.
 if (import.meta.url.includes("/dist/")) { try { writeDynamicManifest(); } catch { /* best-effort */ } }
 
-// Best-effort: let core-auth's account activity (added/removed/login/rate_limited/models_refreshed) flow onto the bus.
-setActivityEmitter((spec: unknown, source: string) => emitEvent(spec, source));
+// Best-effort: let basekit/auth's account activity (added/removed/login/rate_limited/models_refreshed) flow onto the bus.
+setActivityEmitter((spec: ActivitySpec, source: string) => emitEvent(spec, source));
 
+/** What an app that invokes every exported function loads; an api host reads the default export. */
 export const CustomProvider = await defineProviderPlugin({
-  name: "custom-auth",
+  name: "custom-provider",
   driver: driver as never, // ProviderDef still declares the legacy `handle` field; this provider is handleIr-only
 });
 

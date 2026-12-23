@@ -1,0 +1,21 @@
+name: Test
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  test:
+    uses: naula/workflows/.github/workflows/test.yml@main
+    with:
+      gradle_test: check
+    secrets:
+      envPAT: ${{ secrets.PAT }}
+
+  promote:
+    needs: test
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    permissions:
+      contents: write

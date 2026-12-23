@@ -1,8 +1,9 @@
-import type { Plugin, PluginContext } from "@intisy-ai/api";
-import type { CustomEndpointsCapability, SettingsCapability } from "@intisy-ai/core";
-import type { ProviderCapability, ProviderDescriptor, ProviderSupport } from "@intisy-ai/core-auth";
+import type { Plugin, PluginContext } from "@intisy/bayonet";
+import type { CustomEndpointsCapability, SettingsCapability } from "@intisy-ai/basekit";
+import type { Provider, ProviderDescriptor, ProviderSupport } from "@intisy-ai/basekit/auth";
 import { driver } from "./driver.js";
 import { migrateLegacyKeys, readEndpoints, writeDynamicManifest } from "./endpoints.js";
+import { providerDescriptors } from "./java.js";
 import { CUSTOM_SETTINGS } from "./settings.js";
 
 /**
@@ -14,14 +15,7 @@ import { CUSTOM_SETTINGS } from "./settings.js";
  */
 function configuredLanes(): ProviderDescriptor[] {
   try { migrateLegacyKeys(); } catch { /* best-effort */ }
-  return readEndpoints().map((endpoint) => ({
-    id: endpoint.id,
-    label: endpoint.label,
-    models: Object.fromEntries(endpoint.models.map((model) => [model, { name: model }])),
-    hasOAuth: false,
-    accountPool: endpoint.id,
-    translator: "custom",
-  }));
+  return providerDescriptors(readEndpoints());
 }
 
 /** The endpoints this plugin serves, for a host listing them. */
@@ -53,11 +47,11 @@ const plugin: Plugin = {
     if (!support) throw new Error(`this host offers no "${PROVIDER_SUPPORT}" service, so it cannot run a provider`);
     // driver.handleIr takes typed IR params; ProviderDef declares them unknown, so strict mode
     // rejects the assignment without a cast (see index.ts's own driver: driver as never).
-    context.provide(context.capability<ProviderCapability>("provider"), support.capability(driver as never, configuredLanes));
+    context.provide(context.capability<Provider>("provider"), support.capability(driver as never, configuredLanes));
     context.provide(context.capability<CustomEndpointsCapability>("custom-endpoints"), customEndpoints());
     context.provide(context.capability<SettingsCapability>("settings"), {
       schema: () => CUSTOM_SETTINGS,
-      run: async (actionId: string) => ({ ok: false, message: `custom-auth declares no action "${actionId}"` }),
+      run: async (actionId: string) => ({ ok: false, message: `custom-provider declares no action "${actionId}"` }),
     });
     // A throwing activate quarantines the whole plugin, so a cache-write failure must never
     // escape here; index.ts's own republish never runs from the deployed bundle path (its
@@ -67,4 +61,5 @@ const plugin: Plugin = {
   deactivate() {},
 };
 
+/** This plugin, as an api host loads it. */
 export default plugin;

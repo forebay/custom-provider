@@ -1,4 +1,4 @@
-// custom-auth's Java module: a self-contained Gradle build living alongside the TS (../src,
+// custom-provider's Java module: a self-contained Gradle build living alongside the TS (../src,
 // ../package.json). Plain java-library + JUnit, matching this module's job: resolve a configured
 // endpoint (mirroring src/endpoints.ts) and run the OpenAI encode/decode half of handleIr by
 // reusing openai-translator's Java, never re-implementing it.
@@ -49,4 +49,23 @@ subprojects {
     test {
         useJUnitPlatform()
     }
+
+    tasks.withType(Javadoc).configureEach {
+        options.addBooleanOption("Xdoclint:all", true)
+        // javadoc stops listing after 100 of each kind by default, which silently under-reports the gap.
+        options.addStringOption("Xmaxwarns", "10000")
+        options.addStringOption("Xmaxerrs", "10000")
+        // doclint reports a missing comment as a WARNING, and failOnError only fails on errors, so
+        // without this the task passes over an entirely undocumented module.
+        options.addBooleanOption("Werror", true)
+        options.tags = [
+            "apiNote:a:API Note:",
+            "implSpec:a:Implementation Requirements:",
+            "implNote:a:Implementation Note:",
+        ]
+        failOnError = true
+    }
+
+    // check does not run javadoc by default, so without this a doclint finding fails no build.
+    tasks.named("check") { dependsOn tasks.named("javadoc") }
 }

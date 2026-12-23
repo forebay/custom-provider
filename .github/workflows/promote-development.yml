@@ -1,0 +1,25 @@
+name: Promote to Development
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - '*'
+      - '!v*'
+      - '!gh-v*'
+permissions:
+  contents: write
+  packages: read
+  id-token: write
+jobs:
+  test:
+    uses: intisy/workflows/.github/workflows/test.yml@main
+    with:
+      gradle_test: check
+
+  promote:
+    needs: test
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    with:
+      into: development
+    permissions:
+      contents: write
