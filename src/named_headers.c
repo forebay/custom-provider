@@ -27,7 +27,23 @@ static const char *text_member(const spisor_value *record, const char *key) {
     return value != NULL && value->kind == SPISOR_VALUE_TEXT ? value->text : NULL;
 }
 
+/** Whether the name says that the header carries what opens an account. */
+static int names_a_secret(const char *name) {
+    static const char *const PARTS[] = {"key", "token", "auth", "secret", "cookie", "password", "credential"};
+    for (; *name != '\0'; name++) {
+        for (size_t index = 0; index < sizeof PARTS / sizeof *PARTS; index++) {
+            if (text_starts_with(name, PARTS[index])) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static int is_reserved(const char *name) {
+    if (names_a_secret(name)) {
+        return 1;
+    }
     for (size_t index = 0; index < sizeof RESERVED / sizeof *RESERVED; index++) {
         if (text_equals_ignoring_case(name, RESERVED[index])) {
             return 1;

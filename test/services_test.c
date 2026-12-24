@@ -273,6 +273,17 @@ static void the_models_are_asked_for_where_the_key_goes_anyway(const cJSON *entr
     }
 }
 
+/** A 401 refuses the key only beneath the endpoint's own address, so no other list may say that it checked one. */
+static void a_key_is_checked_beneath_its_address_alone(const cJSON *entries) {
+    const cJSON *entry = NULL;
+    cJSON_ArrayForEach(entry, entries) {
+        const cJSON *listed = cJSON_GetObjectItemCaseSensitive(entry, "modelsAt");
+        const char *served = member_text(cJSON_GetObjectItemCaseSensitive(entry, "input"), "baseUrl");
+        CHECK(cJSON_GetObjectItemCaseSensitive(listed, "checksKey") == NULL ||
+              strncmp(member_text(listed, "url"), served, strlen(served)) == 0);
+    }
+}
+
 static int names(const cJSON *list, const char *text) {
     const cJSON *item = NULL;
     cJSON_ArrayForEach(item, list) {
@@ -329,7 +340,9 @@ int main(void) {
     the_schema_refuses(schema, services, "accounts", "{\"rule\": \"perhaps\"}");
     every_entry_can_be_served(entries);
     the_models_are_asked_for_where_the_key_goes_anyway(entries);
+    a_key_is_checked_beneath_its_address_alone(entries);
     every_entry_says_what_a_user_needs(entries);
+    the_schema_refuses(schema, services, "modelsAt", "{\"url\": \"https://a.example\", \"list\": \"a\", \"id\": \"a\", \"keyAs\": \"cookie\"}");
     no_text_holds_a_long_dash();
     cJSON_Delete(services);
     cJSON_Delete(schema);

@@ -34,7 +34,7 @@
   },
   "result": [
     null,
-    "there is already an endpoint called groq",
-    "there is already an endpoint called groq"
+    "there is already a provider called groq",
+    "there is already a provider called groq"
   ]
 }

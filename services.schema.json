@@ -168,6 +168,13 @@
             ],
             "description": "The page a key is made on, or that gets the user started."
           },
+          "whenSilent": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\u2013\\u2014]*$",
+            "maxLength": 120,
+            "description": "What to do when nothing answers at the address, for a service the user runs."
+          },
           "interactiveOnly": {
             "const": true,
             "description": "The terms allow no jobs that run by themselves."
@@ -179,6 +186,18 @@
               "url": {
                 "type": "string",
                 "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
+              },
+              "keyAs": {
+                "enum": [
+                  "bearer",
+                  "x-api-key",
+                  "x-goog-api-key"
+                ],
+                "description": "How the service documents the key for this address, where that is not the way of the format."
+              },
+              "checksKey": {
+                "const": true,
+                "description": "It is answered to a right key alone, so the key is checked when the models are asked for."
               },
               "list": {
                 "type": "string",

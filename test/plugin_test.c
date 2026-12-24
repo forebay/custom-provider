@@ -177,7 +177,7 @@ static void its_lines_go_to_the_log_the_host_keeps(void) {
     host.world.log[0] = '\0';
     CHECK(host.provided->models(host.provided->context, &models, NULL) == SPISOR_OK);
     host.provided->release_models_answer(host.provided->context, &models);
-    CHECK(strstr(host.world.log, "warn custom-provider skips the endpoint broken") != NULL);
+    CHECK(strstr(host.world.log, "warn custom-provider skips the provider broken") != NULL);
     deactivated();
     world_close(&host.world);
 }

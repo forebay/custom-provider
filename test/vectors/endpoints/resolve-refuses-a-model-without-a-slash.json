@@ -26,6 +26,6 @@
     "model": "llama-3.1-70b"
   },
   "result": {
-    "problem": "custom-provider: model must be <endpointId>/<model>, got: llama-3.1-70b"
+    "problem": "custom-provider: model must be <provider>/<model>, got: llama-3.1-70b"
   }
 }

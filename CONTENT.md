@@ -52,8 +52,18 @@ alone: no service has code of its own, and `services.schema.json` says what an e
 2. Say in `notes` what a user should know before giving a key: what is free, what the terms ask for, and what is not certain.
 3. Say in `accounts` whether one person may use several. `limited` and `forbidden` are told before a second account is added.
 4. Give `modelsAt` where the service lists its models itself, on the host the key goes to anyway, and say where in its answer
-   they are. Mark a few good ones, which are chosen to begin with, and stand in when it does not answer.
+   they are. Mark a few good ones, which are chosen to begin with, and stand in when it does not answer. Say in `keyAs` how
+   the service documents the key for that address where it is not the way of the format, and `checksKey` where the list is
+   answered to a right key alone. Without it the user is told that the first prompt will show whether the key is right.
 5. Name in `withoutInputs` what `add` is not to ask for, `efforts` always, since the models say theirs.
+6. Say in `whenSilent` what to do when nothing answers, for a service the user runs, such as to start it.
+
+**What a service answers is a stranger's word.** Its models are shown under the service's own name, what it calls them loses
+every control and direction character, an id longer than 256 bytes is passed over, and of a list longer than 5,000 the first
+5,000 are offered, which is then said. All pages together may take 20 seconds, each 4 MiB. Only a 401 of an address beneath
+the endpoint's own refuses the key; anything else is told, and the models `services.json` knows are offered.
+
+**A `services.json` that cannot be read takes the picking away and nothing else**: every endpoint is served as before.
 
 **A later version of the list corrects sizes and efforts, and nothing else.** An endpoint remembers its entry as `service`, and
 a model without a size or efforts of its own has the entry's. The address and the headers are saved with the endpoint: a key
@@ -109,7 +119,8 @@ model with an empty list takes none, and nothing is said of it. The vendor's pag
 
 **Headers a service asks for.** Each is `{"name", "value"}`, sent as it is, or `{"name", "from"}`: then it takes the value of
 the first header in `from` that the application sent, and is left out when it sent none. So a service that wants a header of
-its own for each conversation gets the application's. None may be one that carries a key or a login, neither as `name` nor in
+its own for each conversation gets the application's. None may be one that carries a key or a login, by a name with `key`, `token`, `auth`,
+`secret`, `cookie`, `password` or `credential` in it or one the format itself sends, neither as `name` nor in
 `from`, since the application's login is for its own server alone. They are saved with the endpoint, and no later version of
 `services.json` changes them.
 
@@ -174,11 +185,11 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
-| `add` | `service`, one of `services.json`, or `endpoint`, `baseUrl` and `format`; `models`, `efforts` when given, and `key` as a secret, left out for a server that checks none | without `models` asks the server which it has and answers with the question which of them to use, nothing saved; with them puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
+| `add` | `service`, one of `services.json`, or `endpoint`, `baseUrl` and `format`; `models`, `efforts` when given, and `key` as a secret, left out for a server that checks none; `agree` when asked | without `models` asks the server which it has and answers with the question which of them to use. The endpoint stands in the setting `asked` meanwhile, for that run alone, so a run that is killed leaves nothing in the list; with them puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
 | `endpoints` | | lists each endpoint and the keys no endpoint has |
 | `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
 | `try-again` | `endpoint` | forgets every limit and refusal its accounts rest for, as after one was topped up |
-| `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has; at a service whose terms speak against several it asks first, for `agree` |
+| `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has. At a service whose terms speak against several, `add-account` and `add` ask first, for `agree`, once any endpoint on its address has a key, whatever that is called |
 | `first-account` | `endpoint`, `account` | has that account asked before the others |
 | `set-key` | `endpoint`, `account`, and `key` as a secret | stores the key of an account of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
 | `remove-account` | `endpoint`, `account` | deletes the account and its key |
@@ -394,6 +405,8 @@ calls inside it have. What it had handed back stays valid until its holder relea
   `src/response_events.c` a whole answer told as one.
 - `src/endpoint_list.c`, `src/endpoint_rules.c`, `src/catalog.c`: the `endpoints` setting, what makes one usable, which
   one serves a model, and the models offered.
+- `src/service_list.c`, `src/model_question.c`, `src/listed_models.c`, `src/model_choices.c`, `src/account_terms.c`: what
+  `services.json` holds, the question which models to use, and what is asked before one more account.
 - `src/endpoint_keys.c`, `src/endpoint_origin.c`, `src/account_notes.c`, `src/noted_keys.c`: an account's key in the secrets,
   the origin it is for, which accounts have one, and which keys no endpoint names.
 - `src/endpoint_accounts.c`, `src/account_record.c`, `src/account_store.c`, `src/patient_lock.c`: an endpoint's accounts with

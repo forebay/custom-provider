@@ -17,8 +17,8 @@
     ]
   },
   "result": [
-    "endpoint id is required",
-    "endpoint id is required",
+    "provider id is required",
+    "provider id is required",
     null
   ]
 }

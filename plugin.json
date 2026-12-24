@@ -5,7 +5,7 @@
   "version": "0.5.1",
   "language": "c",
   "entry": "custom-provider.plugin",
-  "displayName": "Custom endpoints",
+  "displayName": "Custom providers",
   "capabilities": {
     "provides": ["forebay.provider"],
     "consumes": []
@@ -27,23 +27,24 @@
   },
   "actions": {
     "add": {
-      "label": "Add a custom endpoint",
+      "label": "Add a custom provider",
       "note": "Any server that speaks one of OpenAI's two formats, Gemini's or Anthropic's. Its address gets the key and every prompt you send to it.",
       "inputs": {
         "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as quark"},
         "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.quark.example/v1"},
         "format": {"type": "choice", "label": "Format", "help": "openai-responses for OpenAI itself, whose newest models think and use tools only this way; openai for nearly every other server that calls itself OpenAI compatible; gemini for Google; anthropic for Anthropic and servers compatible with it", "choices": ["openai-responses", "openai", "gemini", "anthropic"]},
         "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them", "asked": true},
+        "agree": {"type": "choice", "label": "Add it all the same", "choices": ["yes"], "asked": true},
         "efforts": {"type": "list", "label": "Efforts the models take", "help": "how hard a model may be told to think, from none, minimal, low, medium, high, xhigh and max, as its maker's page lists them; without this the effort you choose is not sent", "optional": true},
         "service": {"type": "text", "label": "Service", "help": "one of those that are ready to pick", "asked": true},
-        "key": {"type": "secret", "label": "Key", "help": "left empty for a server on this PC or in your own network that checks none", "optional": true}
+        "key": {"type": "secret", "label": "Key", "help": "left empty for a server that checks none, such as one on this PC or in your own network", "optional": true}
       },
       "ready": {"file": "services.json", "input": "service"},
-      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models", "efforts": "efforts", "service": "service"}},
+      "setting": {"key": "endpoints", "until": {"input": "models", "key": "asked"}, "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models", "efforts": "efforts", "service": "service"}},
       "call": {"service": "custom-provider:keys", "method": "set"}
     },
     "endpoints": {
-      "label": "List the endpoints, how each stands and what to do about it, and the keys no endpoint has",
+      "label": "List the providers, how each stands and what to do about it, and the keys no provider has",
       "answers": "items",
       "call": {"service": "custom-provider:keys", "method": "list"}
     },
@@ -51,14 +52,14 @@
       "label": "Pause",
       "item": "endpoint",
       "states": ["ready", "limited"],
-      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "inputs": {"endpoint": {"type": "text", "label": "Provider"}},
       "call": {"service": "custom-provider:keys", "method": "pause"}
     },
     "resume": {
       "label": "Resume",
       "item": "endpoint",
       "states": ["paused"],
-      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "inputs": {"endpoint": {"type": "text", "label": "Provider"}},
       "call": {"service": "custom-provider:keys", "method": "resume"}
     },
     "try-again": {
@@ -66,7 +67,7 @@
       "note": "Forgets the limits and refusals seen so far, so the next prompt asks every account again.",
       "item": "endpoint",
       "states": ["ready", "limited", "problem"],
-      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "inputs": {"endpoint": {"type": "text", "label": "Provider"}},
       "call": {"service": "custom-provider:keys", "method": "tryAgain"}
     },
     "add-account": {
@@ -75,7 +76,7 @@
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "inputs": {
-        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "endpoint": {"type": "text", "label": "Provider"},
         "name": {"type": "text", "label": "Name", "help": "a word you know it by, such as work", "optional": true},
         "key": {"type": "secret", "label": "Its key", "help": "of another account than those already here"},
         "agree": {"type": "choice", "label": "Add it all the same", "choices": ["yes"], "asked": true}
@@ -87,7 +88,7 @@
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "inputs": {
-        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "endpoint": {"type": "text", "label": "Provider"},
         "account": {"type": "text", "label": "Account", "help": "its number or its name", "optional": true}
       },
       "call": {"service": "custom-provider:keys", "method": "putFirst"}
@@ -97,7 +98,7 @@
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "inputs": {
-        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "endpoint": {"type": "text", "label": "Provider"},
         "account": {"type": "text", "label": "Account", "help": "its number or its name, where there are several", "optional": true},
         "key": {"type": "secret", "label": "API key"}
       },
@@ -110,18 +111,18 @@
       "tone": "danger",
       "confirm": "Remove an account? Its key is deleted for every application and cannot be brought back.",
       "inputs": {
-        "endpoint": {"type": "text", "label": "Endpoint id"},
+        "endpoint": {"type": "text", "label": "Provider"},
         "account": {"type": "text", "label": "Account", "help": "its number or its name", "optional": true}
       },
       "call": {"service": "custom-provider:keys", "method": "removeOne"}
     },
     "remove": {
-      "label": "Remove the endpoint",
+      "label": "Remove the provider",
       "item": "endpoint",
       "states": ["ready", "limited", "paused", "problem"],
       "tone": "danger",
-      "confirm": "Remove this endpoint? Nothing is sent to it any more. Its keys stay saved and listed until you remove those too.",
-      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "confirm": "Remove this provider? Nothing is sent to it any more. Its keys stay saved and listed until you remove those too.",
+      "inputs": {"endpoint": {"type": "text", "label": "Provider"}},
       "setting": {"key": "endpoints", "remove": {"id": "endpoint"}},
       "call": {"service": "custom-provider:keys", "method": "forget"}
     },
@@ -130,8 +131,8 @@
       "item": "endpoint",
       "states": ["unused"],
       "tone": "danger",
-      "confirm": "Remove every key saved for this endpoint? Every application loses them, and they cannot be brought back.",
-      "inputs": {"endpoint": {"type": "text", "label": "Endpoint id"}},
+      "confirm": "Remove every key saved for this provider? Every application loses them, and they cannot be brought back.",
+      "inputs": {"endpoint": {"type": "text", "label": "Provider"}},
       "call": {"service": "custom-provider:keys", "method": "remove"}
     }
   },
@@ -147,7 +148,7 @@
     "endpoints": {
       "type": "structured",
       "layer": "portable",
-      "label": "Endpoints, each {id, label, baseUrl, format, models}, format one of openai, openai-responses, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output, efforts}, its window and output limit in tokens and the efforts it takes, and context, output and efforts beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
+      "label": "Providers, each {id, label, baseUrl, format, models}, format one of openai, openai-responses, gemini and anthropic, and for an older openai server dialect older. A model is an id or {id, context, output, efforts}, its window and output limit in tokens and the efforts it takes, and context, output and efforts beside models count for each model without its own. Each one listed receives its key and every prompt sent to it",
       "shape": {
         "list": {
           "fields": {
@@ -167,9 +168,33 @@
         }
       }
     },
-    "idle_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds an endpoint may send nothing before a request to it is given up"},
-    "request_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds a request to an endpoint may take in all"},
-    "body_limit_bytes": {"type": "number", "layer": "portable", "advanced": true, "label": "The most bytes read of an endpoint's whole answer"}
+    "asked": {
+      "type": "structured",
+      "layer": "portable",
+      "advanced": true,
+      "label": "The provider being added, while its models are asked for",
+      "shape": {
+        "list": {
+          "fields": {
+            "id": "non-empty-text",
+            "label": "text",
+            "baseUrl": "non-empty-text",
+            "format": "non-empty-text",
+            "dialect": "text",
+            "service": "text",
+            "headers": {"list": {"fields": {"name": "non-empty-text", "value": "text", "from": {"list": "text"}}, "required": ["name"]}},
+            "context": "number",
+            "output": "number",
+            "efforts": {"list": "text"},
+            "sampling": "toggle"
+          },
+          "required": ["id", "baseUrl", "format"]
+        }
+      }
+    },
+    "idle_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds a provider may send nothing before a request to it is given up"},
+    "request_seconds": {"type": "number", "layer": "portable", "advanced": true, "label": "Seconds a request to a provider may take in all"},
+    "body_limit_bytes": {"type": "number", "layer": "portable", "advanced": true, "label": "The most bytes read of a provider's whole answer"}
   },
   "access": [
     {
@@ -177,7 +202,14 @@
       "mode": "connect",
       "target": "setting:endpoints",
       "member": "baseUrl",
-      "why": "the endpoints requests are sent to"
+      "why": "the providers requests are sent to"
+    },
+    {
+      "kind": "network",
+      "mode": "connect",
+      "target": "setting:asked",
+      "member": "baseUrl",
+      "why": "the provider being added, asked for its models"
     }
   ],
   "repo": {

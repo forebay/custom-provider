@@ -1,5 +1,5 @@
 {
-  "source": "EndpointRulesTest.rejectsAMissingLabel, turned round: the add form asked for one, a configured endpoint without one was served under its id",
+  "source": "EndpointRulesTest.rejectsAMissingLabel, turned round: the add form asked for one, a configured provider without one was served under its id",
   "function": "validate",
   "argument": {
     "endpoints": [

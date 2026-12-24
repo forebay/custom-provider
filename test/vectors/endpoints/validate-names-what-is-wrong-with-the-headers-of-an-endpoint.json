@@ -339,6 +339,50 @@
         ]
       },
       {
+        "id": "n0",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "api-key",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "n1",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": [
+              "x-auth-token"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "X-Client-Secret",
+            "value": "b"
+          }
+        ]
+      },
+      {
         "id": "s",
         "baseUrl": "https://a.example/v1",
         "format": "openai",
@@ -363,6 +407,9 @@
     "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
     "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
     "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
     "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
     "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
     "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
