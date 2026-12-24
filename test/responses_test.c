@@ -414,18 +414,18 @@ static void what_a_format_has_no_place_for_is_said_once_a_model(void) {
     world_close(&world);
 }
 
-/** A caller built against the request's first shape: nothing past it is read. */
-static void a_request_of_the_first_shape_is_read_no_further(void) {
+/** The request's first shape ends at `shows_thinking`, so a shorter one is of no version and nothing is asked. */
+static void a_request_below_the_first_shape_is_refused(void) {
     connector_world world;
     conversation held;
     open_world(&world);
-    world_script(&world, 500, NULL, 0);
     begin_conversation(&held, "res/large", NULL);
-    held.answer[0] = held.answer[1];
-    held.request.effort = "high";
     held.request.size = (uint32_t)SPISOR_SHAPE_THROUGH(forebay_ir_request, extensions);
-    ask(&world, &held.request);
-    expect_body(&world, "a request of the first shape", "effort", 0);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
+    argument.request = &held.request;
+    CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_MALFORMED);
+    CHECK(world.http.opened == 0);
     world_close(&world);
 }
 
@@ -444,6 +444,6 @@ int main(void) {
     sampling_is_sent_where_the_setting_says_it_is_taken();
     an_effort_reaches_each_format_as_its_model_takes_it();
     what_a_format_has_no_place_for_is_said_once_a_model();
-    a_request_of_the_first_shape_is_read_no_further();
+    a_request_below_the_first_shape_is_refused();
     return check_summary("responses_test");
 }
