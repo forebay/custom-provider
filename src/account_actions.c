@@ -12,6 +12,7 @@
 #define REPAIR_FIX "repair the endpoints setting, then set the key again"
 /** For an endpoint being added, which nothing keeps once this refuses it. */
 #define CORRECT_FIX "correct it and send it again, since nothing was saved"
+#define REPLACED_KEY "It replaces the key that was kept from before."
 #define UNCHECKED_KEY "The key is not checked yet: the first prompt will show whether it is right."
 #define MOST_NAME_BYTES 64
 #define FEWEST_KEY_BYTES 20
@@ -39,7 +40,7 @@ static spisor_status refuse_endpoint(const account_request *request, const endpo
     char *detail = found == NULL
                        ? text_joined("the endpoints setting holds no provider called ", request->endpoint, NULL)
                        : text_joined("the provider ", request->endpoint, " cannot be used: ", found->problem, NULL);
-    return refuse_with(refusal, detail, request->is_endpoint_new ? CORRECT_FIX : REPAIR_FIX);
+    return refuse_with(refusal, detail, request->base_url != NULL ? CORRECT_FIX : REPAIR_FIX);
 }
 
 /** What is done to an account while its endpoint's lock is held. */
@@ -192,7 +193,7 @@ static spisor_status choose(const account_request *request, const endpoint_accou
         }
         return *chosen == NULL ? refuse_unknown_account(list, request->account, refusal) : SPISOR_OK;
     }
-    if (list->count > 1 && !request->is_endpoint_new) {
+    if (list->count > 1 && request->base_url == NULL) {
         return ask_which(list, answer);
     }
     *chosen = &list->items[0];
@@ -287,27 +288,54 @@ static spisor_status set_chosen(const account_action *action, cJSON *answer, spi
     return status == SPISOR_OK ? say_key_is_set(action->item, answer) : status;
 }
 
-/** Says of a key just stored that nobody told yet whether it is right, unless its service told or none was given. */
-static spisor_status say_unchecked(const endpoint *item, const char *given, cJSON *answer) {
+spisor_status account_check_address(const account_request *request, const endpoint *found, spisor_refusal *refusal) {
+    if (request->base_url == NULL || strcmp(request->base_url, found->base_url) == 0) {
+        return SPISOR_OK;
+    }
+    char *detail = text_joined(request->endpoint, " stands for another address by now, so the key was sent nowhere", NULL);
+    return refuse_with(refusal, detail, "another window may be adding one of that name, so try again in a moment");
+}
+
+/** Says of a key just stored that it replaced one, and that nobody told yet whether it is right unless its service did. */
+static spisor_status say_of_first(const endpoint *item, const char *given, int replaces, cJSON *answer) {
     int is_known = given == NULL || *given == '\0' || service_checks_keys(item->service);
-    return is_known || cJSON_AddStringToObject(answer, "said", UNCHECKED_KEY) != NULL ? SPISOR_OK
-                                                                                      : SPISOR_OUT_OF_MEMORY;
+    if (is_known && !replaces) {
+        return SPISOR_OK;
+    }
+    char *said = text_joined(replaces ? REPLACED_KEY : "", replaces && !is_known ? " " : "", is_known ? "" : UNCHECKED_KEY, NULL);
+    int whole = said != NULL && cJSON_AddStringToObject(answer, "said", said) != NULL;
+    spisor_memory_release(said);
+    return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+}
+
+/** Whether a key of an endpoint of that name and address was kept when it was removed. */
+static int has_kept_key(const keyed_accounts *accounts) {
+    for (size_t index = 0; index < accounts->list.count; index++) {
+        if (accounts->has_key[index] == KEY_THERE) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /** Sets the first key of an endpoint added just now, once its user agreed to what the terms say of one more. */
 static spisor_status set_first(const account_action *action, account_request *chosen, cJSON *answer,
                                spisor_refusal *refusal) {
     const char *given = chosen->key;
+    const int replaces = has_kept_key(&action->accounts);
     int asks = 0;
-    spisor_status status = endpoint_key_choose(action->item, given, &chosen->key, refusal);
-    if (status == SPISOR_OK && !chosen->is_agreed) {
+    spisor_status status = account_check_address(chosen, action->item, refusal);
+    if (status == SPISOR_OK) {
+        status = endpoint_key_choose(action->item, given, &chosen->key, refusal);
+    }
+    if (status == SPISOR_OK && !chosen->is_agreed && !replaces) {
         status = account_terms_ask(action->provider, &action->settings.endpoints, action->item, answer, &asks, refusal);
     }
     if (status != SPISOR_OK || asks) {
         return status;
     }
     status = set_chosen(action, answer, refusal);
-    return status == SPISOR_OK ? say_unchecked(action->item, given, answer) : status;
+    return status == SPISOR_OK ? say_of_first(action->item, given, replaces, answer) : status;
 }
 
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
@@ -316,7 +344,7 @@ spisor_status account_set_key(const custom_provider *provider, const account_req
     account_request chosen = *request;
     spisor_status status = begin_action(&action, provider, &chosen, refusal);
     if (status == SPISOR_OK) {
-        status = request->is_endpoint_new ? set_first(&action, &chosen, answer, refusal)
+        status = request->base_url != NULL ? set_first(&action, &chosen, answer, refusal)
                                           : set_chosen(&action, answer, refusal);
     }
     end_action(&action);

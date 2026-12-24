@@ -377,6 +377,7 @@ static void a_service_that_is_silent_says_what_to_start(void) {
     world_close(&world);
 }
 
+#define ONLY_A_PART " This is only the first part of its list; a model that is not in it can be typed."
 #define MANY 6000
 
 /** The body of a list of MANY models, the last id over long; freed by the caller. */
@@ -398,11 +399,96 @@ static void a_list_without_an_end_is_cut_and_says_so(void) {
     const char *const BODY[] = {body};
     answer_with_body(&world, 200, BODY);
     char *said = said_by(&world, "set", NEW_FREE);
-    CHECK(strstr(said, "Which models of f do you want to use? It lists more than 5000; the first 5000 are here.") != NULL);
+    CHECK(strstr(said, "Which models of f do you want to use?" ONLY_A_PART) != NULL);
     CHECK(strstr(said, "\"m-0\"") != NULL && strstr(said, "\"m-4999\"") != NULL && strstr(said, "\"m-5000\"") == NULL);
     CHECK(strstr(said, "00000000") == NULL);
     cJSON_free(said);
     spisor_memory_release(body);
+    world_close(&world);
+}
+
+/** Ten milliseconds pass whenever somebody looks. */
+static double hurrying_clock(void) {
+    static double now = 0;
+    return now += 10;
+}
+
+static void reading_a_list_ends_with_the_time_for_it(void) {
+    provider_world world;
+    open_asking(&world, FREE);
+    char *body = many_models();
+    const char *const BODY[] = {body};
+    answer_with_body(&world, 200, BODY);
+    world.provider->hooks.now = hurrying_clock;
+    char *said = said_by(&world, "set", NEW_FREE);
+    CHECK(strstr(said, "do you want to use?" ONLY_A_PART) != NULL);
+    CHECK(strstr(said, "\"m-0\"") != NULL && strstr(said, "\"m-3000\"") == NULL);
+    cJSON_free(said);
+    spisor_memory_release(body);
+    world_close(&world);
+}
+
+static void a_list_whose_further_page_fails_says_that_it_is_a_part(void) {
+    static const char *const PAGE[] = {"{\"data\": [{\"id\": \"a\", \"kinds\": \"chat\"}], \"after\": \"x\"}"};
+    static const fake_script FAILS = {.status = 500};
+    provider_world world;
+    open_asking(&world, QUARK);
+    answer_with_body(&world, 200, PAGE);
+    world.http.script.then = &FAILS;
+    expect(&world, "set", NEW_QUARK,
+           ASK("Which models of Quark do you want to use?" ONLY_A_PART, ",\"choices\":[{\"value\":\"a\",\"label\":\"a\"}]"));
+    CHECK(world.http.opened == 2);
+    world_close(&world);
+}
+
+/** The key is for the address its user typed, whatever another window put under the same name meanwhile. */
+static void a_key_goes_only_to_the_address_it_was_given_for(void) {
+    static const input OTHER = {"q", "https://window-a.example/v1", WORLD_KEY, "yes", 0};
+    static const char REFUSED[] = "failed: q stands for another address by now, so the key was sent nowhere: another window may be "
+                                  "adding one of that name, so try again in a moment";
+    provider_world world;
+    open_asking(&world, QUARK);
+    size_t kept = secrets_kept(&world);
+    expect(&world, "set", OTHER, REFUSED);
+    world_set(&world, ENDPOINT("q", "https://quark.example/v1/", "openai", ", \"models\": [\"a\"]"));
+    input chosen = OTHER;
+    chosen.has_models = 1;
+    expect(&world, "set", chosen, REFUSED);
+    CHECK(world.http.opened == 0 && secrets_kept(&world) == kept);
+    world_close(&world);
+}
+
+static void a_key_kept_from_before_is_replaced_and_said_to_be(void) {
+    provider_world world;
+    open_with(&world, ENDPOINT("q", "https://quark.example/v1/", "openai", ", \"service\": \"quark\", \"models\": [\"a\"]"));
+    const input before = {"q", NULL, "first-key-123456", NULL, 0};
+    expect(&world, "set", before, "{\"endpoint\":\"q\",\"hasKey\":true}");
+    input again = NEW_QUARK;
+    again.has_models = 1;
+    expect(&world, "set", again,
+           "{\"endpoint\":\"q\",\"hasKey\":true,\"said\":\"It replaces the key that was kept from before.\"}");
+    world_close(&world);
+}
+
+static void expect_listed(provider_world *world, const char *words) {
+    const input nothing = {NULL, NULL, NULL, NULL, 0};
+    char *said = said_by(world, "list", nothing);
+    if (strstr(said, words) == NULL) {
+        check_fail(words, "answered %s", said);
+    }
+    cJSON_free(said);
+}
+
+static void a_provider_without_a_key_is_not_said_to_have_one(void) {
+    provider_world world;
+    open_with(&world, LOCAL(", \"models\": [\"a\"]"));
+    const input local = {"l", "https://local.example/v1", NULL, NULL, 1};
+    expect(&world, "set", local, "{\"endpoint\":\"l\",\"hasKey\":true}");
+    expect_listed(&world, "\"said\":\"no key\"");
+    world_set(&world, ENDPOINT("f", "https://nas.example/v1", "openai", ", \"models\": [\"a\"]"));
+    const input own = {"f", "https://nas.example/v1", NULL, NULL, 1};
+    expect(&world, "set", own, "{\"endpoint\":\"f\",\"hasKey\":true}");
+    expect_listed(&world, "\"said\":\"no key; if it was forgotten, set one\"");
     world_close(&world);
 }
 
@@ -426,7 +512,7 @@ static void a_key_nobody_checked_is_said_to_be_unchecked(void) {
     known.has_models = 1;
     expect(&world, "set", known,
            "{\"endpoint\":\"s\",\"hasKey\":true,\"said\":\"The key is not checked yet: the first prompt will show whether it is right.\"}");
-    world_set(&world, ENDPOINT("q", "https://quark.example/v1", "openai", ", \"service\": \"quark\", \"models\": [\"a\"]"));
+    world_set(&world, ENDPOINT("q", "https://quark.example/v1/", "openai", ", \"service\": \"quark\", \"models\": [\"a\"]"));
     known = NEW_QUARK;
     known.has_models = 1;
     expect(&world, "set", known, "{\"endpoint\":\"q\",\"hasKey\":true}");
@@ -494,6 +580,11 @@ int main(void) {
     only_a_401_of_the_endpoint_s_own_address_refuses_the_key();
     a_service_that_is_silent_says_what_to_start();
     a_list_without_an_end_is_cut_and_says_so();
+    reading_a_list_ends_with_the_time_for_it();
+    a_list_whose_further_page_fails_says_that_it_is_a_part();
+    a_key_goes_only_to_the_address_it_was_given_for();
+    a_key_kept_from_before_is_replaced_and_said_to_be();
+    a_provider_without_a_key_is_not_said_to_have_one();
     a_model_s_name_is_plain_text();
     a_key_nobody_checked_is_said_to_be_unchecked();
     the_same_service_under_another_name_is_asked_about_too();

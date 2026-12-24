@@ -5,6 +5,12 @@
 
 #include "endpoint_list.h"
 #include "model_choices.h"
+
+/** Until when a list is read, by the clock `now`. */
+typedef struct reading_time {
+    double (*now)(void);
+    double until;
+} reading_time;
 #include "service_list.h"
 
 /**
@@ -16,7 +22,7 @@
  * @return 0 out of memory.
  */
 int listed_models_add(const endpoint *item, const spisor_value *service, const spisor_value *listed_at,
-                      const spisor_value *answer, model_choices *choices, size_t *added);
+                      const spisor_value *answer, const reading_time *time, model_choices *choices, size_t *added);
 
 /** Adds a choice for each model the entry holds that `choices` has not, those it marks first; 0 out of memory. */
 int known_models_add(const spisor_value *service, model_choices *choices);
