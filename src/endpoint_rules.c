@@ -3,18 +3,24 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "named_headers.h"
 #include "spisor/allocation.h"
 #include "text.h"
 #include "upstream_request.h"
 
 #define LONGEST_ID 128
 #define PORT_DIGITS 5
-#define PLACE_BYTES 32
+#define PLACE_BYTES 40
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
-#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context and output"
+#define MODELS_RULE "at least one model id is required"
+#define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
+#define SAMPLING_RULE                                                                                               \
+    "sampling must be true or false: whether the model takes temperature and top_p though it may think"
+#define UNKNOWN_MODEL_MEMBER " is none of a model's, which are id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output and models"
+    " is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, "    \
+    "output, efforts, sampling and models"
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -22,12 +28,12 @@ static int is_blank(const char *text) {
 
 static const char *id_problem(const char *id) {
     if (is_blank(id)) {
-        return "endpoint id is required";
+        return "provider id is required";
     }
     if (!text_is_name(id)) {
-        return "endpoint id may only use letters, numbers, dot, dash and underscore";
+        return "provider id may only use letters, numbers, dot, dash and underscore";
     }
-    return strlen(id) > LONGEST_ID ? "endpoint id may have at most 128 characters" : NULL;
+    return strlen(id) > LONGEST_ID ? "provider id may have at most 128 characters" : NULL;
 }
 
 /** The text after `scheme` and `://`, the scheme compared ignoring case; NULL for a url of another scheme. */
@@ -117,18 +123,34 @@ const char *endpoint_model_problem(const endpoint *served, const char *model) {
     return upstream_model_problem(served->format, model);
 }
 
-uint64_t endpoint_most_output(const endpoint *served, const char *model) {
+/** The model as the endpoint lists it, NULL for one it does not. */
+static const endpoint_model *model_named(const endpoint *served, const char *model) {
     for (size_t index = 0; index < served->model_count; index++) {
         if (strcmp(served->models[index].id, model) == 0) {
-            return served->models[index].sizes.output;
+            return &served->models[index];
         }
     }
-    return served->sizes.output;
+    return NULL;
+}
+
+uint64_t endpoint_most_output(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->sizes.output : listed->sizes.output;
+}
+
+int endpoint_takes_sampling(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->sampling.is_taken : listed->sampling.is_taken;
+}
+
+effort_list endpoint_efforts(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->efforts : listed->efforts;
 }
 
 static const char *models_problem(const endpoint *item) {
     if (item->model_count == 0) {
-        return "at least one model id is required";
+        return MODELS_RULE;
     }
     const char *problem = NULL;
     for (size_t index = 0; problem == NULL && index < item->model_count; index++) {
@@ -165,28 +187,42 @@ static const char *dialect_problem(const endpoint *item) {
 static const char *serving_problem(const endpoint *item) {
     const char *problem = base_url_problem(item->base_url, item->clear_note != NULL);
     problem = problem != NULL ? problem : dialect_problem(item);
+    problem = problem != NULL ? problem : named_headers_problem(item->headers);
     return problem != NULL ? problem : models_problem(item);
 }
 
-/** Names the first member of one record that is unknown or no size by its `place`; 0 out of memory. */
-static int check_record(const char *place, const char *unknown, const char *unknown_rule, const endpoint_sizes *sizes,
-                        char **problem) {
-    if (unknown == NULL && sizes->wrong_member == NULL) {
+/**
+ * Says what is wrong with the members of one record, `place` before it, which is empty for the endpoint itself: one
+ * that is unknown, no size, no list of efforts or no word on sampling; 0 out of memory.
+ */
+static int check_record(const char *place, size_t unknown, const char *unknown_rule, const endpoint_sizes *sizes,
+                        const effort_list *efforts, const sampling_word *sampling, char **problem) {
+    if (unknown == 0 && sizes->wrong_member == NULL && !efforts->is_wrong && !sampling->is_wrong) {
         return 1;
     }
-    *problem = unknown != NULL ? text_joined(place, unknown, unknown_rule, NULL)
-                               : text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+    int is_placed = place[0] != '\0';
+    if (unknown != 0) {
+        char member[PLACE_BYTES];
+        snprintf(member, sizeof member, "member number %llu", (unsigned long long)unknown);
+        *problem = text_joined(place, is_placed ? ": " : "", member, unknown_rule, NULL);
+    } else if (sizes->wrong_member != NULL) {
+        *problem = text_joined(place, is_placed ? "." : "", sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+    } else {
+        *problem = text_joined(place, is_placed ? "." : "", efforts->is_wrong ? EFFORTS_RULE : SAMPLING_RULE, NULL);
+    }
     return *problem != NULL;
 }
 
 /** Checks the endpoint's own members, then each model's; 0 out of memory. */
 static int check_members(const endpoint *item, char **problem) {
-    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, problem);
+    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, &item->efforts,
+                               &item->sampling, problem);
     for (size_t index = 0; checked && *problem == NULL && index < item->model_count; index++) {
         const endpoint_model *model = &item->models[index];
         char place[PLACE_BYTES];
-        snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
-        checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, problem);
+        snprintf(place, sizeof place, "models[%llu]", (unsigned long long)index);
+        checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, &model->efforts,
+                               &model->sampling, problem);
     }
     return checked;
 }
@@ -196,12 +232,12 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     const char *fixed = id_problem(item->id);
     const endpoint *earlier = fixed == NULL ? earlier_with_id_of(list, index) : NULL;
     if (earlier != NULL) {
-        *problem = text_joined("there is already an endpoint called ", earlier->id, NULL);
+        *problem = text_joined("there is already a provider called ", earlier->id, NULL);
         return *problem != NULL;
     }
     if (fixed == NULL && item->format == NULL) {
-        const char *name = item->format_name == NULL ? "none" : item->format_name;
-        *problem = text_joined("unsupported wire format: ", name, ", not one of ", wire_format_names(), NULL);
+        const char *rule = item->format_name == NULL ? "format is required, one of " : "format is none of ";
+        *problem = text_joined(rule, wire_format_names(), NULL);
         return *problem != NULL;
     }
     fixed = fixed != NULL ? fixed : serving_problem(item);
@@ -211,6 +247,14 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     }
     *problem = spisor_memory_duplicate_text(fixed);
     return *problem != NULL;
+}
+
+int endpoint_has_valid_id(const char *id) {
+    return id_problem(id) == NULL;
+}
+
+int endpoint_lacks_models_alone(const endpoint *item) {
+    return item->problem != NULL && strcmp(item->problem, MODELS_RULE) == 0;
 }
 
 const char *endpoint_warning(const endpoint *item) {
@@ -229,10 +273,11 @@ const endpoint *endpoint_named(const endpoint_list *list, const char *id) {
 /** Fills the resolution for `id`, the part before the slash, whose endpoint may be missing or unusable. */
 static int resolve_id(const endpoint_list *list, const char *id, endpoint_resolution *resolution) {
     const endpoint *found = endpoint_named(list, id);
+    resolution->is_gone = found == NULL || found->problem != NULL;
     if (found == NULL) {
-        resolution->problem = text_joined("custom-provider: unknown endpoint ", id, NULL);
+        resolution->problem = text_joined("custom-provider: unknown provider ", id, NULL);
     } else if (found->problem != NULL) {
-        resolution->problem = text_joined("custom-provider: endpoint ", id, " cannot be used: ", found->problem, NULL);
+        resolution->problem = text_joined("custom-provider: provider ", id, " cannot be used: ", found->problem, NULL);
     } else {
         const char *problem = endpoint_model_problem(found, resolution->model);
         if (problem == NULL) {
@@ -248,7 +293,7 @@ int endpoint_resolve(const endpoint_list *list, const char *model, endpoint_reso
     memset(resolution, 0, sizeof *resolution);
     const char *slash = strchr(model, '/');
     if (slash == NULL) {
-        resolution->problem = text_joined("custom-provider: model must be <endpointId>/<model>, got: ", model, NULL);
+        resolution->problem = text_joined("custom-provider: model must be <provider>/<model>, got: ", model, NULL);
         return resolution->problem != NULL;
     }
     char *id = spisor_memory_duplicate_text(model);

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "answer_shape.h"
 #include "cJSON.h"
 #include "forebay/reply.h"
 #include "named_wait.h"
@@ -12,7 +13,9 @@
 #include "text.h"
 
 #define RATE_LIMITED_STATUS 429
+#define BAD_REQUEST_STATUS 400
 #define UNAUTHORIZED_STATUS 401
+#define NO_CREDIT_STATUS 402
 #define FORBIDDEN_STATUS 403
 #define BAD_GATEWAY_STATUS 502
 #define MILLISECONDS_PER_SECOND 1000.0
@@ -50,20 +53,60 @@ const char **failure_header_names(size_t *count) {
     return names;
 }
 
-static uint32_t outcome_of(int64_t status) {
-    if (status == RATE_LIMITED_STATUS) {
-        return FOREBAY_ACCOUNTS_RATE_LIMITED;
+/** Whether the vendor says itself when to ask again, beside what its other headers tell of its limits. */
+static int names_a_wait(const upstream_failure *failure) {
+    for (size_t index = 0; index < failure->header_count; index++) {
+        if (text_equals_ignoring_case(failure->headers[index].name, "retry-after") ||
+            text_equals_ignoring_case(failure->headers[index].name, "retry-after-ms")) {
+            return 1;
+        }
     }
-    return status == UNAUTHORIZED_STATUS || status == FORBIDDEN_STATUS ? FOREBAY_ACCOUNTS_ERROR : 0;
+    return 0;
+}
+
+/** Whether a vendor answers the status for an account's fault and for others too, so only its error's code tells. */
+static int needs_the_code(int64_t status) {
+    return status == BAD_REQUEST_STATUS || status == FORBIDDEN_STATUS || status == RATE_LIMITED_STATUS;
+}
+
+/**
+ * @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. Google
+ * answers a key that is no good with a 400 (`API_KEY_INVALID`, google/api/error_reason.proto; "400 can indicate invalid API
+ * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24), and OpenAI an account without credit with a 429. Some servers
+ * give that code to a limit per minute too, which a wait they name tells apart.
+ */
+static spisor_status judge(const upstream_failure *failure, endpoint_report *verdict) {
+    account_fault fault = ACCOUNT_FAULT_NONE;
+    if (needs_the_code(failure->status) && !answer_names_fault(failure->body, &fault)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    if (fault == ACCOUNT_FAULT_NO_CREDIT && failure->status == RATE_LIMITED_STATUS && names_a_wait(failure)) {
+        fault = ACCOUNT_FAULT_NONE;
+    }
+    verdict->is_key_refused = fault == ACCOUNT_FAULT_KEY_REFUSED || failure->status == UNAUTHORIZED_STATUS;
+    verdict->status = fault == ACCOUNT_FAULT_NO_CREDIT ? NO_CREDIT_STATUS : failure->status;
+    if (verdict->is_key_refused || verdict->status == NO_CREDIT_STATUS) {
+        verdict->outcome = FOREBAY_ACCOUNTS_ERROR;
+    } else if (verdict->status == RATE_LIMITED_STATUS) {
+        verdict->is_account_limited = fault == ACCOUNT_FAULT_SPENT;
+        verdict->outcome = FOREBAY_ACCOUNTS_RATE_LIMITED;
+    }
+    verdict->is_model_refused = verdict->outcome == 0 && failure->status == FORBIDDEN_STATUS;
+    return SPISOR_OK;
+}
+
+int64_t failure_status_told(const endpoint_report *verdict) {
+    return verdict->is_key_refused ? UNAUTHORIZED_STATUS : verdict->status;
 }
 
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
                               double now, endpoint_report *verdict) {
     const wait_source source = {failure->status, failure->headers, failure->header_count, failure->body};
     memset(verdict, 0, sizeof *verdict);
-    verdict->outcome = outcome_of(failure->status);
     verdict->now = now;
-    verdict->status = failure->status;
+    if (judge(failure, verdict) != SPISOR_OK) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
     return named_wait_read(formats, &source, now, &verdict->has_reset_at, &verdict->reset_at);
 }
 

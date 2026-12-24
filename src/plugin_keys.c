@@ -2,11 +2,12 @@
 
 #include <string.h>
 
+#include "account_actions.h"
 #include "cJSON.h"
 #include "endpoint_items.h"
-#include "endpoint_keys.h"
+#include "endpoint_pause.h"
 #include "endpoint_rules.h"
-#include "noted_keys.h"
+#include "model_question.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
 #include "text.h"
@@ -108,140 +109,95 @@ static const char *text_argument(const weivel_standard_value *arguments, const c
     return NULL;
 }
 
-static spisor_status say_has_key(cJSON *answer, const char *id, int has_key) {
-    return cJSON_AddStringToObject(answer, "endpoint", id) != NULL &&
-                   cJSON_AddBoolToObject(answer, "hasKey", has_key) != NULL
-               ? SPISOR_OK
-               : SPISOR_OUT_OF_MEMORY;
+static int has_argument(const weivel_standard_value *arguments, const char *name) {
+    for (size_t index = 0; index < arguments->count; index++) {
+        if (strcmp(arguments->entries[index].key, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
-#define REPAIR_FIX "repair the endpoints setting, then set the key again"
-/** For an endpoint being added, which nothing keeps once this refuses it. */
-#define CORRECT_FIX "correct it and send it again, since nothing was saved"
+static account_request request_of(const weivel_standard_value *arguments) {
+    account_request request;
+    request.endpoint = text_argument(arguments, "endpoint");
+    request.account = text_argument(arguments, "account");
+    request.name = text_argument(arguments, "name");
+    request.key = text_argument(arguments, "key");
+    request.is_agreed = text_argument(arguments, "agree") != NULL;
+    request.base_url = text_argument(arguments, "baseUrl");
+    return request;
+}
 
-static spisor_status refuse_endpoint(const char *id, const endpoint *found, const char *fix, spisor_refusal *refusal) {
-    char *detail = found == NULL
-                       ? text_joined("the endpoints setting holds no endpoint called ", id, NULL)
-                       : text_joined("the endpoint ", id, " cannot be used: ", found->problem, NULL);
+static spisor_status refuse_without_key(const char *action, spisor_refusal *refusal) {
+    char *detail = text_joined(action, " needs a provider and a key", NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY
-                       : spisor_refuse(refusal, detail, fix);
+                       : spisor_refuse(refusal, detail,
+                                       "pass --input endpoint=<id>, and type the key when asked or write it to the command's "
+                                       "standard input");
     spisor_memory_release(detail);
-    return status;
-}
-
-/**
- * Forgets the cooldown of the key that was there before.
- *
- * @implNote Once the secrets hold the change, and the lock not held over them, since the host may ask the user there: a
- * request on the key before it is told apart by the time this marks.
- */
-static spisor_status renew_accounts(const custom_provider *provider, const char *id, spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
-    const lock_waiter waiter = custom_provider_waiter(provider);
-    patient_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_renew(&hooks->accounts, id, hooks->now(), refusal);
-    }
-    patient_lock_release(lock);
-    return status;
-}
-
-/**
- * @implNote Renewed before the secret too, so an action killed between the two leaves the new key without the cooldown
- * of the old one.
- */
-static spisor_status replace_key(const custom_provider *provider, const endpoint *found, const char *key,
-                                 spisor_refusal *refusal) {
-    spisor_status status = renew_accounts(provider, found->id, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_key_store(provider->hooks.secrets, found, key, refusal);
-    }
-    return status == SPISOR_OK ? renew_accounts(provider, found->id, refusal) : status;
-}
-
-static spisor_status drop_key(const custom_provider *provider, const char *id, spisor_refusal *refusal) {
-    spisor_status status = endpoint_key_remove(provider->hooks.secrets, id, refusal);
-    return status == SPISOR_OK ? renew_accounts(provider, id, refusal) : status;
-}
-
-static int add_warning(const endpoint *item, cJSON *shown) {
-    const char *warning = endpoint_warning(item);
-    return warning == NULL || cJSON_AddStringToObject(shown, "warning", warning) != NULL;
-}
-
-static spisor_status say_key_is_set(const endpoint *item, cJSON *answer) {
-    spisor_status status = say_has_key(answer, item->id, 1);
-    return status == SPISOR_OK && !add_warning(item, answer) ? SPISOR_OUT_OF_MEMORY : status;
-}
-
-/** Stores the key of the endpoint `id`, which the settings must hold as a usable one, noted first; else refuses with fix. */
-static spisor_status store_key(const custom_provider *provider, const char *id, const char *key, const char *fix,
-                               cJSON *answer, spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
-    provider_settings settings;
-    spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
-    if (status == SPISOR_OK) {
-        const endpoint *found = endpoint_named(&settings.endpoints, id);
-        status = found == NULL || found->problem != NULL ? refuse_endpoint(id, found, fix, refusal)
-                                                         : noted_keys_add(hooks, id, refusal);
-        if (status == SPISOR_OK) {
-            status = replace_key(provider, found, key, refusal);
-        }
-        status = status == SPISOR_OK ? say_key_is_set(found, answer) : status;
-    }
-    provider_settings_release(&settings);
     return status;
 }
 
 static spisor_status set_key(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
                              spisor_refusal *refusal) {
-    const char *id = text_argument(arguments, "endpoint");
-    const char *key = text_argument(arguments, "key");
-    if (id == NULL || key == NULL) {
-        return spisor_refuse(refusal, "set-key needs an endpoint and a key",
-                             "pass --input endpoint=<id>, and type the key when asked or write it to the command's "
-                             "standard input");
+    const account_request request = request_of(arguments);
+    if (request.endpoint == NULL || (request.key == NULL && request.base_url == NULL)) {
+        return refuse_without_key("set-key", refusal);
     }
-    int is_added = text_argument(arguments, "baseUrl") != NULL;
-    return store_key(provider, id, key, is_added ? CORRECT_FIX : REPAIR_FIX, answer, refusal);
+    return request.base_url != NULL && !has_argument(arguments, "models")
+               ? model_question_ask(provider, &request, answer, refusal)
+               : account_set_key(provider, &request, answer, refusal);
+}
+
+static spisor_status add_account(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
+                                 spisor_refusal *refusal) {
+    const account_request request = request_of(arguments);
+    return request.endpoint == NULL || request.key == NULL ? refuse_without_key("add-account", refusal)
+                                                           : account_add(provider, &request, answer, refusal);
 }
 
 static spisor_status needs_an_endpoint(const char *action, spisor_refusal *refusal) {
-    char *detail = text_joined(action, " needs an endpoint's id", NULL);
+    char *detail = text_joined(action, " needs a provider's id", NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY : spisor_refuse(refusal, detail, "pass --input endpoint=<id>");
     spisor_memory_release(detail);
     return status;
 }
 
-static spisor_status remove_key(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
-                                spisor_refusal *refusal) {
+static spisor_status remove_keys(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
+                                 spisor_refusal *refusal) {
     const char *id = text_argument(arguments, "endpoint");
-    if (id == NULL || !text_is_name(id)) {
-        return needs_an_endpoint("remove-key", refusal);
-    }
-    spisor_status status = drop_key(provider, id, refusal);
-    if (status == SPISOR_OK) {
-        status = noted_keys_drop(&provider->hooks, id, refusal);
-    }
-    return status == SPISOR_OK ? say_has_key(answer, id, 0) : status;
+    return id == NULL || !text_is_name(id) ? needs_an_endpoint("remove-key", refusal)
+                                           : account_remove_all(provider, id, answer, refusal);
+}
+
+static spisor_status remove_account(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
+                                    spisor_refusal *refusal) {
+    const account_request request = request_of(arguments);
+    return request.endpoint == NULL || !text_is_name(request.endpoint)
+               ? needs_an_endpoint("remove-account", refusal)
+               : account_remove(provider, &request, answer, refusal);
+}
+
+static spisor_status put_account_first(const custom_provider *provider, const weivel_standard_value *arguments,
+                                       cJSON *answer, spisor_refusal *refusal) {
+    const account_request request = request_of(arguments);
+    return request.endpoint == NULL || !text_is_name(request.endpoint)
+               ? needs_an_endpoint("first-account", refusal)
+               : account_put_first(provider, &request, answer, refusal);
 }
 
 static spisor_status say_endpoint(cJSON *answer, const char *id) {
     return cJSON_AddStringToObject(answer, "endpoint", id) != NULL ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-static spisor_status mark_paused(const custom_provider *provider, const char *id, int paused,
-                                 spisor_refusal *refusal) {
-    const lock_waiter waiter = custom_provider_waiter(provider);
-    patient_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&provider->hooks.accounts, id, &waiter, &lock, refusal);
-    if (status == SPISOR_OK) {
-        status = endpoint_accounts_pause(&provider->hooks.accounts, id, paused, refusal);
-    }
-    patient_lock_release(lock);
+static spisor_status refuse_unknown(const char *id, spisor_refusal *refusal) {
+    char *detail = text_joined("the endpoints setting holds no provider called ", id, NULL);
+    spisor_status status =
+        detail == NULL ? SPISOR_OUT_OF_MEMORY : spisor_refuse(refusal, detail, "name one the endpoints action lists");
+    spisor_memory_release(detail);
     return status;
 }
 
@@ -256,8 +212,9 @@ static spisor_status change_paused(const custom_provider *provider, const weivel
     }
     spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_named(&settings.endpoints, id) == NULL ? refuse_endpoint(id, NULL, REPAIR_FIX, refusal)
-                                                                 : mark_paused(provider, id, paused, refusal);
+        status = endpoint_named(&settings.endpoints, id) == NULL
+                     ? refuse_unknown(id, refusal)
+                     : endpoint_pause_set(&hooks->accounts, id, paused, refusal);
     }
     provider_settings_release(&settings);
     return status == SPISOR_OK ? say_endpoint(answer, id) : status;
@@ -280,10 +237,21 @@ static spisor_status forget_endpoint(const custom_provider *provider, const weiv
     if (id == NULL || !text_is_name(id)) {
         return needs_an_endpoint("remove", refusal);
     }
-    spisor_status status = mark_paused(provider, id, 0, refusal);
+    spisor_status status = endpoint_pause_set(&provider->hooks.accounts, id, 0, refusal);
     if (status == SPISOR_OK) {
-        status = renew_accounts(provider, id, refusal);
+        status = account_try_again(provider, id, refusal);
     }
+    return status == SPISOR_OK ? say_endpoint(answer, id) : status;
+}
+
+/** Has the next request ask every account again, as when the user topped one up, which nothing else tells. */
+static spisor_status try_again(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
+                               spisor_refusal *refusal) {
+    const char *id = text_argument(arguments, "endpoint");
+    if (id == NULL || !text_is_name(id)) {
+        return needs_an_endpoint("try-again", refusal);
+    }
+    spisor_status status = account_try_again(provider, id, refusal);
     return status == SPISOR_OK ? say_endpoint(answer, id) : status;
 }
 
@@ -298,7 +266,7 @@ static weivel_c_status set(void *data, const weivel_standard_value *arguments, w
 }
 
 static weivel_c_status drop(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
-    return answered_by(data, remove_key, arguments, answer);
+    return answered_by(data, remove_keys, arguments, answer);
 }
 
 static weivel_c_status list(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
@@ -317,11 +285,27 @@ static weivel_c_status forget(void *data, const weivel_standard_value *arguments
     return answered_by(data, forget_endpoint, arguments, answer);
 }
 
+static weivel_c_status add(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answered_by(data, add_account, arguments, answer);
+}
+
+static weivel_c_status drop_one(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answered_by(data, remove_account, arguments, answer);
+}
+
+static weivel_c_status put_first(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answered_by(data, put_account_first, arguments, answer);
+}
+
+static weivel_c_status ask_again(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
+    return answered_by(data, try_again, arguments, answer);
+}
+
 void plugin_keys_describe(plugin_keys *keys, const custom_provider *provider) {
-    static const char *const NAMES[PLUGIN_KEYS_COUNT] = {"set",   "remove", "list",
-                                                         "pause", "resume", "forget"};
-    static const weivel_c_operation_function CALLS[PLUGIN_KEYS_COUNT] = {set,       drop,   list,
-                                                                          pause_one, resume, forget};
+    static const char *const NAMES[PLUGIN_KEYS_COUNT] = {"set",    "remove", "list",       "pause",         "resume",
+                                                         "forget", "add",    "removeOne", "putFirst", "tryAgain"};
+    static const weivel_c_operation_function CALLS[PLUGIN_KEYS_COUNT] = {set,    drop, list,     pause_one, resume,
+                                                                          forget, add,  drop_one, put_first, ask_again};
     keys->provider = provider;
     for (size_t index = 0; index < PLUGIN_KEYS_COUNT; index++) {
         keys->operations[index].size = (uint32_t)sizeof keys->operations[index];

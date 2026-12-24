@@ -16,8 +16,8 @@ static int is_true(const void *data) {
 #define KEY_SAVED "\"state\": \"ready\", \"said\": \"key saved\""
 #define NO_KEY "\"state\": \"problem\", \"said\": \"no key saved for this address\", \"fix\": \"set its key\""
 #define UNUSED_KEY(id)                                                                                               \
-    "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no endpoint uses\", " \
-    "\"fix\": \"add the endpoint again, or remove the key\"}"
+    "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no provider uses\", " \
+    "\"fix\": \"add the provider again, or remove the key\"}"
 
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
 static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *endpoint, const char *base_url,
@@ -95,12 +95,12 @@ static void a_key_is_set_used_and_removed(void) {
     plugin_keys_describe(&keys, world.provider);
     expect_answered(called(&keys, "set", "open", "fresh-key-1", &answer), &answer,
                     "{\"endpoint\": \"open\", \"hasKey\": true}");
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key")->value, "https://open.example fresh-key-1") == 0);
+    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.1")->value, "https://open.example fresh-key-1") == 0);
     expect_served(&world, "open/small", OPENAI_WHOLE);
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer fresh-key-1") == 0);
     expect_answered(called(&keys, "remove", "open", NULL, &answer), &answer,
                     "{\"endpoint\": \"open\", \"hasKey\": false}");
-    CHECK(world_secret_named(&world, "endpoint.open.key") == NULL);
+    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
     expect_answered(called(&keys, "remove", "deleted-endpoint", NULL, &answer), &answer,
                     "{\"endpoint\": \"deleted-endpoint\", \"hasKey\": false}");
     world_close(&world);
@@ -193,7 +193,7 @@ static void a_key_without_an_endpoint_stays_until_it_is_removed(void) {
     world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
     expect_answered(called(&keys, "remove", "ant", NULL, &answer), &answer,
                     "{\"endpoint\": \"ant\", \"hasKey\": false}");
-    CHECK(world_secret_named(&world, "endpoint.ant.key") == NULL);
+    CHECK(world_secret_named(&world, "endpoint.ant.key.1") == NULL);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED OPEN_ALONE_LISTED "], " OPEN_ALONE_MODELS);
     world_close(&world);
@@ -223,7 +223,7 @@ static void a_noted_key_that_is_not_there_is_not_listed(void) {
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     set_a_key(&keys, "ant");
-    CHECK(world_remove_secret(&world, "endpoint.ant.key", NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_remove_secret(&world, "endpoint.ant.key.1", NULL) == WEIVEL_STATUS_OK);
     world_set(&world, "{\"endpoints\": []}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, LISTED "], \"models\": []}");
     world_close(&world);
@@ -256,6 +256,7 @@ typedef struct key_setter {
     plugin_keys keys;
     test_thread thread;
     spisor_mutex lock;
+    int reads;
     int started;
     int done;
     forebay_accounts_definition accounts;
@@ -276,13 +277,17 @@ static int is_done(key_setter *setter) {
     return done;
 }
 
-/** The accounts' own list, after whose first answer the key is set, given a while for it unless it has to wait. */
+/**
+ * The accounts' own list, which a request reads once to choose an account and once to claim it. After the second the key is set,
+ * given a while for it unless it has to wait.
+ */
 static spisor_status list_then_set(void *context, const forebay_accounts_list_argument *argument,
                                    forebay_accounts_list_answer *answer, spisor_refusal *refusal) {
     key_setter *setter = context;
     const forebay_accounts_definition *real = forebay_accounts_definition_of();
     spisor_status status = real->list(real->context, argument, answer, refusal);
-    if (!setter->started) {
+    setter->reads += strstr(argument->store, "endpoint.open.json") != NULL ? 1 : 0;
+    if (setter->reads == 2 && !setter->started) {
         setter->started = 1;
         CHECK(start_test_thread(&setter->thread, set_on_thread, setter));
         for (int pauses = 0; pauses < PAUSES_TO_WAIT && !is_done(setter); pauses++) {
@@ -301,8 +306,11 @@ static void limit_open(provider_world *world, const char *retry_after) {
     world_release(world, &limited);
 }
 
-static void expect_the_endpoint_serves(void *data) {
-    expect_served(data, "open/small", OPENAI_WHOLE);
+static void expect_the_new_key_serves(void *data) {
+    provider_world *world = data;
+    if (strstr(world_secret_named(world, "endpoint.open.key.1")->value, "fresh-key-1") != NULL) {
+        expect_served(world, "open/small", OPENAI_WHOLE);
+    }
 }
 
 /** What stands at the moment the new key is stored is what a set-key killed right then leaves. */
@@ -312,7 +320,7 @@ static void a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown(void)
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     limit_open(&world, "600");
-    world.during_secrets = expect_the_endpoint_serves;
+    world.during_secrets = expect_the_new_key_serves;
     world.during_secrets_data = &world;
     set_a_key(&keys, "open");
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer fresh-key-1") == 0);
@@ -515,22 +523,22 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     weivel_c_operation_answer answer;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
-    expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no endpoint called ghost");
+    expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no provider called ghost");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "at least one model id");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the endpoints setting");
-    expect_failed(called_with(&keys, "set", "broken", "https://open.example", "typed-key", &answer), &answer,
+    expect_failed(called_with(&keys, "set", "ghost", "https://open.example", "typed-key", &answer), &answer,
                   "correct it and send it again, since nothing was saved");
     expect_failed(called(&keys, "set", "open", "typed key", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "typed\r\nx: 1", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "", &answer), &answer, "the key is empty");
     expect_failed(called(&keys, "set", "open", NULL, &answer), &answer, "or write it to the command's standard input");
-    expect_failed(called(&keys, "remove", "../open", NULL, &answer), &answer, "needs an endpoint's id");
-    expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs an endpoint's id");
+    expect_failed(called(&keys, "remove", "../open", NULL, &answer), &answer, "needs a provider's id");
+    expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs a provider's id");
     world.refuse_secrets = "the secrets file is locked";
     expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the secrets file is locked");
     expect_failed(called(&keys, "list", NULL, NULL, &answer), &answer, "the secrets file is locked");
     world.refuse_secrets = NULL;
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key")->value, "https://open.example " WORLD_KEY) == 0);
+    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.1")->value, "https://open.example " WORLD_KEY) == 0);
     world_close(&world);
 }
 
@@ -559,7 +567,7 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                     "{\"id\": \"b\", \"context\": 8192, \"output\": 512}]}, "
                     "{\"id\": \"typed\", \"label\": \"typed\", \"state\": \"problem\", \"said\": \"base URL may not carry a "
                     "user name or a password: the key is set with the set-key action\", " REPAIR "}, "
-                    "{\"label\": \"an endpoint without an id\", \"state\": \"problem\", \"said\": \"endpoint id is "
+                    "{\"label\": \"a provider without an id\", \"state\": \"problem\", \"said\": \"provider id is "
                     "required\", " REPAIR "}], "
                     "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\", \"item\": \"open\"}, "
                     "{\"id\": \"new/a\", \"name\": \"new / a\", \"item\": \"new\"}, {\"id\": \"new/b\", \"name\": \"new / b\", \"item\": \"new\"}]}");
@@ -688,7 +696,7 @@ static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
     expect_answered(called(&keys, "resume", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
     expect_state(&keys, "ready", "key saved");
     expect_served(&world, "open/small", OPENAI_WHOLE);
-    expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no endpoint called ghost");
+    expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no provider called ghost");
     world_close(&world);
 }
 
@@ -719,7 +727,7 @@ static void a_removed_endpoint_leaves_its_key_and_no_pause(void) {
     finished(&answer);
     world_set(&world, "{\"endpoints\": []}");
     expect_answered(called(&keys, "forget", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
-    CHECK(world_secret_named(&world, "endpoint.open.key") != NULL);
+    CHECK(world_secret_named(&world, "endpoint.open.key.1") != NULL);
     expect_state(&keys, "unused", NULL);
     world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
     expect_state(&keys, "ready", "key saved");

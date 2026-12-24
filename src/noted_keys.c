@@ -2,42 +2,16 @@
 
 #include <string.h>
 
-#include "account_store.h"
-#include "endpoint_keys.h"
+#include "account_notes.h"
+#include "keyed_accounts.h"
 #include "spisor/allocation.h"
 #include "text.h"
-
-/** Named apart from every endpoint's own store, `endpoint.<id>.json`. */
-#define NOTES "keys.json"
-
-spisor_status noted_keys_add(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
-    spisor_value text = {SPISOR_VALUE_TEXT, 0, 0, id, strlen(id), NULL, NULL, 0};
-    spisor_entry members[] = {{"id", 2, text}};
-    spisor_value note = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, members, 1};
-    char *store = NULL;
-    spisor_status status = account_store_path(&hooks->accounts, NOTES, &store, refusal);
-    if (status == SPISOR_OK) {
-        status = account_store_write(&hooks->accounts, store, &note, refusal);
-    }
-    spisor_memory_release(store);
-    return status;
-}
-
-spisor_status noted_keys_drop(const provider_hooks *hooks, const char *id, spisor_refusal *refusal) {
-    char *store = NULL;
-    spisor_status status = account_store_path(&hooks->accounts, NOTES, &store, refusal);
-    if (status == SPISOR_OK) {
-        status = account_store_remove(&hooks->accounts, store, id, refusal);
-    }
-    spisor_memory_release(store);
-    return status;
-}
 
 /** The notes, none when there is no store or it cannot be read; OK or OUT_OF_MEMORY. */
 static spisor_status read_notes(const provider_hooks *hooks, forebay_accounts_list_answer *notes) {
     const forebay_accounts_definition *service = hooks->accounts.service;
     forebay_accounts_list_argument argument = SPISOR_INIT(forebay_accounts_list_argument);
-    char *store = text_joined(hooks->accounts.folder, "/" NOTES, NULL);
+    char *store = account_notes_path(&hooks->accounts);
     if (store == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
@@ -59,11 +33,13 @@ static int names_an_endpoint(const endpoint_list *endpoints, const char *id) {
 
 static spisor_status list_key(const provider_hooks *hooks, const char *id, noted_key_listed listed, void *data,
                               spisor_refusal *refusal) {
-    spisor_status status = endpoint_key_find(hooks->secrets, id, refusal);
-    if (status == SPISOR_OK && !listed(data, id)) {
-        status = SPISOR_OUT_OF_MEMORY;
+    keyed_accounts accounts;
+    spisor_status status = keyed_accounts_kept(hooks, id, &accounts, refusal);
+    if (status == SPISOR_OK) {
+        status = keyed_accounts_count(&accounts) == 0 || listed(data, id) ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+        keyed_accounts_free(&accounts);
     }
-    return status == SPISOR_NONE ? SPISOR_OK : status;
+    return status;
 }
 
 spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints,
@@ -72,7 +48,7 @@ spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *
     spisor_status status = read_notes(hooks, &notes);
     for (size_t index = 0; status == SPISOR_OK && index < notes.count; index++) {
         const spisor_value *id = spisor_value_member(&notes.accounts[index], "id", 2);
-        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && !names_an_endpoint(endpoints, id->text)) {
+        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_an_endpoint(endpoints, id->text)) {
             status = list_key(hooks, id->text, listed, data, refusal);
         }
     }

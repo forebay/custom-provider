@@ -62,7 +62,7 @@ static spisor_status read_endpoints(const setting_source *source, const runtime_
                                     spisor_refusal *refusal) {
     spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
     spisor_status status = read_setting(source, "endpoints", &tree, refusal);
-    return status == SPISOR_OK ? endpoint_list_read(http, &tree, endpoints, refusal) : status;
+    return status == SPISOR_OK ? endpoint_list_read(http, source->services, &tree, endpoints, refusal) : status;
 }
 
 static spisor_status read_numbers(const setting_source *source, provider_settings *settings,
@@ -88,6 +88,18 @@ spisor_status provider_settings_read(const setting_source *source, const runtime
     memset(settings, 0, sizeof *settings);
     spisor_status status = read_numbers(source, settings, refusal);
     return status == SPISOR_OK ? read_endpoints(source, http, &settings->endpoints, refusal) : status;
+}
+
+spisor_status provider_asked_read(const setting_source *source, const runtime_http *http, endpoint_list *asked,
+                                  spisor_refusal *refusal) {
+    memset(asked, 0, sizeof *asked);
+    spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
+    spisor_status status = read_setting(source, "asked", &tree, refusal);
+    if (status != SPISOR_OK || tree.root.kind == SPISOR_VALUE_LIST) {
+        return status == SPISOR_OK ? endpoint_list_read(http, source->services, &tree, asked, refusal) : status;
+    }
+    spisor_value_release(&tree);
+    return SPISOR_OK;
 }
 
 void provider_settings_release(provider_settings *settings) {

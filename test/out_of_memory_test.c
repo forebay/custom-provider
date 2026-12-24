@@ -59,8 +59,8 @@ static const memory_case CASES[] = {
     {"an upstream's 429", "open/small", 0, 429, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an upstream's 500", "ant/opus", 1, 500, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an unreadable reply", "open/small", 0, 200, HTML_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a model without an endpoint", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a skipped endpoint", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"a model without a provider", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"a skipped provider", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
 };
 
 /** The key is `k3y`, hidden in the error's own copy. */
@@ -162,7 +162,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     forebay_provider_handle_answer answer;
     snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
     snprintf(text, sizeof text,
-             "{\"accounts\": [{\"id\": \"key\", \"cooldownReason\": \"key refused with 403\", "
+             "{\"accounts\": [{\"id\": \"1\", \"cooldownReason\": \"key refused with 403\", "
              "\"lastUsed\": %.0f, \"coolingDownUntil\": %.0f}]}",
              world_clock + 86400000, world_clock + 86460000);
     world_write(store, text);
@@ -174,7 +174,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     if (status == SPISOR_OUT_OF_MEMORY) {
         CHECK(is_empty(&answer));
     } else if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN) {
-        expect_own_failure(&answer, 403, "FOREBAY_REPLY_API_ERROR", "refused the key");
+        expect_own_failure(&answer, 401, "FOREBAY_REPLY_API_ERROR", "refused the key");
         expect_wait(&answer, 60000);
     }
     world_release(world, &answer);
@@ -184,7 +184,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
 
 /** An Anthropic request with two beta headers and an older OpenAI one, whose extensions are extended. */
 static int asking_failing(provider_world *world, const char *model, allocation_failure_mode mode, uint64_t attempt) {
-    static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}};
+    static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}, {"d", "e"}};
     static const spisor_entry NOTES[] = {{"x", 1, {SPISOR_VALUE_BOOLEAN, 1, 0, NULL, 0, NULL, NULL, 0}}};
     static const spisor_value EXTENSIONS = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, NOTES, 1};
     asked_request asked;
@@ -194,7 +194,7 @@ static int asking_failing(provider_world *world, const char *model, allocation_f
     asked.request.extensions = &EXTENSIONS;
     argument.request = &asked.request;
     argument.headers = BETAS;
-    argument.header_count = 2;
+    argument.header_count = sizeof BETAS / sizeof *BETAS;
     world_script(world, 500, NULL, 0);
     int64_t before = spisor_memory_live_blocks();
     fail_allocation(mode, attempt);
@@ -215,6 +215,12 @@ static int older_failing(provider_world *world, allocation_failure_mode mode, ui
     return asking_failing(world, "old/small", mode, attempt);
 }
 
+/** Has the provider warn anew, which else keeps what it warned of past the call. */
+static void forget_warnings(provider_world *world) {
+    said_once_free(world->provider->warned);
+    world->provider->warned = said_once_create();
+}
+
 static int models_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
     int64_t before = spisor_memory_live_blocks();
@@ -226,6 +232,7 @@ static int models_failing(provider_world *world, allocation_failure_mode mode, u
     CHECK(status == SPISOR_OK ? answer.provider.model_count == 3
                               : status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL);
     world->definition->release_models_answer(world->definition->context, &answer);
+    forget_warnings(world);
     expect_nothing_left(world, before, "models", attempt);
     return failed;
 }
@@ -291,6 +298,22 @@ static int action_failing(provider_world *world, size_t index, allocation_failur
     return failed;
 }
 
+/** The accounts operation over an endpoint with several accounts. */
+static int accounts_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
+    forebay_provider_accounts_answer answer = SPISOR_INIT(forebay_provider_accounts_answer);
+    argument.model = "open/small";
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->accounts(world->definition->context, &argument, &answer, NULL);
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK ? answer.count == 2 : status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL);
+    world->definition->release_accounts_answer(world->definition->context, &answer);
+    expect_nothing_left(world, before, "the accounts", attempt);
+    return failed;
+}
+
 static int set_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     return action_failing(world, 0, mode, attempt);
 }
@@ -299,7 +322,7 @@ static void leave_a_key_without_an_endpoint(provider_world *world) {
     char notes[WORLD_PATH_BYTES + 64];
     snprintf(notes, sizeof notes, "%s/keys.json", world->accounts_folder);
     world_write(notes, "{\"accounts\": [{\"id\": \"gone\"}]}");
-    CHECK(world_set_secret(world, "endpoint.gone.key", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_set_secret(world, "endpoint.gone.key.1", (const uint8_t *)"key", 3, NULL) == WEIVEL_STATUS_OK);
 }
 
 static int list_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
@@ -318,6 +341,40 @@ static int forget_failing(provider_world *world, allocation_failure_mode mode, u
     return action_failing(world, 5, mode, attempt);
 }
 
+static void give_two_accounts(provider_world *world) {
+    char store[WORLD_PATH_BYTES + 64];
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
+    world_write(store, "{\"accounts\": [{\"id\": \"1\"}, {\"id\": \"2\", \"name\": \"work\", \"rank\": 1}]}");
+    CHECK(world_set_secret(world, "endpoint.open.key.1", (const uint8_t *)"https://open.example one-key", 28, NULL) ==
+          WEIVEL_STATUS_OK);
+    CHECK(world_set_secret(world, "endpoint.open.key.2", (const uint8_t *)"https://open.example two-key", 28, NULL) ==
+          WEIVEL_STATUS_OK);
+}
+
+/** Adds an account to one that has a key, as it stood before each attempt. */
+static int add_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    char store[WORLD_PATH_BYTES + 64];
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
+    remove(store);
+    snprintf(store, sizeof store, "%s/keys.json", world->accounts_folder);
+    remove(store);
+    world_remove_secret(world, "endpoint.open.key.2", NULL);
+    return action_failing(world, 6, mode, attempt);
+}
+
+/** Asked of an endpoint with several accounts, which one is meant is asked back. */
+static int remove_one_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 7, mode, attempt);
+}
+
+static int put_first_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 8, mode, attempt);
+}
+
+static int try_again_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return action_failing(world, 9, mode, attempt);
+}
+
 typedef int (*failing_step)(provider_world *world, allocation_failure_mode mode, uint64_t attempt);
 
 static void with_every_failure(provider_world *world, failing_step step, const char *label) {
@@ -330,6 +387,84 @@ static void with_every_failure(provider_world *world, failing_step step, const c
         printf("%s%s: %llu allocations\n", label, allocation_failure_mode_name((allocation_failure_mode)mode),
                (unsigned long long)attempt - 1);
     }
+}
+
+/** Has the provider say its lines and be refused anew, whose notes it else keeps past the request. */
+static void forget_said_lines(provider_world *world) {
+    said_once_free(world->provider->notes);
+    world->provider->notes = said_once_create();
+    refused_thinking_free(world->provider->refused);
+    world->provider->refused = refused_thinking_create();
+}
+
+/** An openai-responses request that gives back thinking, names an effort and holds what the format has no place for. */
+static int thinking_failing(provider_world *world, uint32_t stream, allocation_failure_mode mode, uint64_t attempt) {
+    static const char SIGNATURE[] = "$responses:{\"origin\":\"res/1/large at https://res.example\",\"item\":{\"type\":\"reasoning\","
+                                    "\"encrypted_content\":\"S\"}}";
+    asked_request asked;
+    forebay_ir_block thought[2] = {{0}};
+    forebay_ir_message messages[2];
+    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    ask_for(&asked, "res/large", stream);
+    thought[0].kind = FOREBAY_IR_BLOCK_THINKING;
+    thought[0].text = "";
+    thought[0].signature = SIGNATURE;
+    thought[1] = asked.block;
+    messages[0] = asked.message;
+    messages[1] = asked.message;
+    messages[1].role = "assistant";
+    messages[1].content = thought;
+    messages[1].content_count = 2;
+    asked.request.messages = messages;
+    asked.request.message_count = 2;
+    asked.request.effort = "max";
+    asked.request.has_top_k = 1;
+    argument.request = &asked.request;
+    int64_t before = spisor_memory_live_blocks();
+    fail_allocation(mode, attempt);
+    spisor_status status = world->definition->handle(world->definition->context, &argument, &answer, NULL);
+    if (answer.stream != NULL) {
+        read_whole_stream(world, answer.stream, "a stream with thinking", attempt);
+        end_stream(world, answer.stream);
+    }
+    int failed = spisor_memory_failed();
+    fail_allocation(mode, 0);
+    CHECK(status == SPISOR_OK || (status == SPISOR_OUT_OF_MEMORY && is_empty(&answer)));
+    world_release(world, &answer);
+    forget_said_lines(world);
+    expect_nothing_left(world, before, "an openai-responses request", attempt);
+    return failed;
+}
+
+static int thinking_whole_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return thinking_failing(world, 0, mode, attempt);
+}
+
+static int thinking_stream_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
+    return thinking_failing(world, 1, mode, attempt);
+}
+
+static const char *const RESPONSES_WHOLE_CHUNKS[] = {RESPONSES_WHOLE};
+static const char *const REFUSED_THINKING_CHUNKS[] = {"{\"error\":{\"code\":\"invalid_encrypted_content\"}}"};
+static const char *const RESPONSES_STREAM[] = {
+    "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"id\":\"r\","
+    "\"summary\":[],\"encrypted_content\":\"S\"}}\n\ndata: {\"type\":\"response.output_text.delta\",\"output_index\":1,",
+    "\"content_index\":0,\"delta\":\"Hi there\"}\n\ndata: {\"type\":\"response.completed\",\"response\":"
+    "{\"status\":\"completed\"}}\n\n"};
+
+static void answer_thinking_with_every_failure(provider_world *world) {
+    world_set(world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", "
+                     "\"format\": \"openai-responses\", \"efforts\": [\"low\"], \"models\": [\"large\"]}]}");
+    world_give_key(world, "res", WORLD_KEY);
+    world_script(world, 200, RESPONSES_WHOLE_CHUNKS, 1);
+    with_every_failure(world, thinking_whole_failing, "a reply to thinking");
+    world_script(world, 200, RESPONSES_STREAM, 2);
+    with_every_failure(world, thinking_stream_failing, "a stream with thinking");
+    world_script(world, 400, REFUSED_THINKING_CHUNKS, 1);
+    with_every_failure(world, thinking_whole_failing, "thinking that is refused");
+    with_every_failure(world, list_failing, "endpoints with efforts");
+    CHECK(world_remove_secret(world, "endpoint.res.key.1", NULL) == WEIVEL_STATUS_OK);
 }
 
 /** One endpoint whose models have sizes and one skipped for a wrong size. */
@@ -352,12 +487,16 @@ int main(void) {
     with_every_failure(&world, cooling_failing, "a cooling key");
     with_every_failure(&world, models_failing, "models");
     with_every_failure(&world, betas_failing, "two beta headers");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", "
+                      "\"format\": \"anthropic\", \"models\": [\"opus\"], \"headers\": [{\"name\": \"a\", \"value\": \"b\"}, "
+                      "{\"name\": \"c\", \"from\": [\"d\"]}]}]}");
+    with_every_failure(&world, betas_failing, "named headers");
     world_set(&world, "{\"idle_seconds\": 0, \"endpoints\": [{\"id\": \"old\", \"baseUrl\": \"https://o.example\", "
                       "\"format\": \"openai\", \"dialect\": \"older\", \"models\": [\"small\"]}, "
                       "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
                       "\"models\": [\"small\"]}]}");
     world_give_key(&world, "old", WORLD_KEY);
-    with_every_failure(&world, older_failing, "an older endpoint");
+    with_every_failure(&world, older_failing, "an older provider");
     with_every_failure(&world, open_failing, "opening the provider");
     with_every_failure(&world, set_failing, "set-key");
     world_set(&world, WORLD_IN_CLEAR);
@@ -367,13 +506,21 @@ int main(void) {
                       "\"format\": \"anthropic\", \"output\": 16384, \"models\": [\"opus\"]}]}");
     world_script(&world, 200, ANTHROPIC_WHOLE_CHUNKS, 1);
     with_every_failure(&world, lowered_failing, "a lowered maximum");
+    answer_thinking_with_every_failure(&world);
     world_set(&world, SIZED_ENDPOINTS);
     with_every_failure(&world, models_failing, "models with sizes");
     with_every_failure(&world, list_failing, "endpoints with sizes");
+    give_two_accounts(&world);
+    with_every_failure(&world, accounts_failing, "the accounts");
+    with_every_failure(&world, list_failing, "endpoints with two accounts");
+    with_every_failure(&world, remove_one_failing, "remove-account");
+    with_every_failure(&world, put_first_failing, "first-account");
+    with_every_failure(&world, try_again_failing, "try-again");
+    with_every_failure(&world, add_failing, "add-account");
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, pause_failing, "pause");
-    with_every_failure(&world, list_failing, "a paused endpoint");
+    with_every_failure(&world, list_failing, "a paused provider");
     with_every_failure(&world, forget_failing, "remove");
     with_every_failure(&world, remove_failing, "remove-key");
     world_close(&world);

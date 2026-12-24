@@ -1,0 +1,423 @@
+{
+  "source": "custom-provider's own rule",
+  "function": "validate",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "e0",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "user-agent",
+            "value": "quark-tool"
+          },
+          {
+            "name": "x-quark-session",
+            "from": [
+              "x-quark-session",
+              "x-claude-code-session-id"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e1",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": []
+      },
+      {
+        "id": "e2",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": "a"
+      },
+      {
+        "id": "e3",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a"
+          }
+        ]
+      },
+      {
+        "id": "e4",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "value": "b",
+            "from": [
+              "c"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e5",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a b",
+            "value": "c"
+          }
+        ]
+      },
+      {
+        "id": "e6",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "value": "b\r\nc: d"
+          }
+        ]
+      },
+      {
+        "id": "e7",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "value": ""
+          }
+        ]
+      },
+      {
+        "id": "e8",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": []
+          }
+        ]
+      },
+      {
+        "id": "e9",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": [
+              "b c"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e10",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": "b"
+          }
+        ]
+      },
+      {
+        "id": "e11",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "value": "b",
+            "more": 1
+          }
+        ]
+      },
+      {
+        "id": "e12",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a0",
+            "value": "b"
+          },
+          {
+            "name": "a1",
+            "value": "b"
+          },
+          {
+            "name": "a2",
+            "value": "b"
+          },
+          {
+            "name": "a3",
+            "value": "b"
+          },
+          {
+            "name": "a4",
+            "value": "b"
+          },
+          {
+            "name": "a5",
+            "value": "b"
+          },
+          {
+            "name": "a6",
+            "value": "b"
+          },
+          {
+            "name": "a7",
+            "value": "b"
+          },
+          {
+            "name": "a8",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "e13",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "e14",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "X-Api-Key",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "e15",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "x-goog-api-key",
+            "from": [
+              "b"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e16",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "content-type",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "e17",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "host",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "e18",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": [
+              "authorization"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e19",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": [
+              "b",
+              "Cookie"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "e20",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "anthropic-beta",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "n0",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "api-key",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "n1",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "a",
+            "from": [
+              "x-auth-token"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "n2",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "X-Client-Secret",
+            "value": "b"
+          }
+        ]
+      },
+      {
+        "id": "s",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "service": "quark"
+      }
+    ]
+  },
+  "result": [
+    null,
+    null,
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "headers must be a list of at most 8 records, each a name and either its value or, in from, the names of the application's headers it is taken from",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, host or content-type",
+    null
+  ]
+}

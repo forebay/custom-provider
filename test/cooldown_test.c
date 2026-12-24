@@ -234,18 +234,20 @@ static void a_success_that_began_before_the_limit_does_not_clear_it(void) {
     world_close(&world);
 }
 
-static void a_refused_key_answers_its_own_status_while_it_cools(uint32_t status) {
+static void a_refused_key_answers_401_whatever_the_vendor_did(uint32_t status) {
     provider_world world;
     forebay_provider_handle_answer answer;
     double began = world_clock;
     world_open(&world);
-    world_script(&world, status, NULL, 0);
+    const char *chunks[] = {"{\"error\":{\"code\":\"invalid_api_key\"}}"};
+    world_script(&world, status, chunks, 1);
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
+    CHECK(answer.failure != NULL && answer.failure->status == 401 && strcmp(answer.failure->body, chunks[0]) == 0);
     world_release(&world, &answer);
     world_clock += 100;
     int opened = world.http.opened;
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_own_failure(&answer, status, "FOREBAY_REPLY_API_ERROR", "refused the key");
+    expect_own_failure(&answer, 401, "FOREBAY_REPLY_API_ERROR", "refused the key");
     expect_wait(&answer, 650);
     CHECK(world.http.opened == opened);
     CHECK(answer.failure != NULL && !routing_falls_back_on(answer.failure));
@@ -279,8 +281,9 @@ int main(void) {
     a_clock_set_back_neither_lengthens_nor_clears_a_cooldown();
     a_clock_set_back_revives_no_cooldown_that_ended();
     a_success_that_began_before_the_limit_does_not_clear_it();
-    a_refused_key_answers_its_own_status_while_it_cools(401);
-    a_refused_key_answers_its_own_status_while_it_cools(403);
+    a_refused_key_answers_401_whatever_the_vendor_did(400);
+    a_refused_key_answers_401_whatever_the_vendor_did(401);
+    a_refused_key_answers_401_whatever_the_vendor_did(403);
     a_limit_during_a_refusal_s_cooldown_answers_as_a_limit();
     return check_summary("cooldown_test");
 }

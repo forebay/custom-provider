@@ -35,12 +35,16 @@ typedef struct upstream_failure {
 const char **failure_header_names(size_t *count);
 
 /**
- * What an upstream's status and headers say of the key it was asked with: `outcome` RATE_LIMITED for a 429, ERROR for
- * a 401 or a 403 and 0 for any other, and the reset it names, read by named_wait_read alike whatever the endpoint's
- * format, since one that speaks a vendor's format often names its waits in another's way. OK or OUT_OF_MEMORY.
+ * What an upstream's answer says of the account it was asked on: `outcome` ERROR for a refused key, which is a 401 or a 400 or
+ * a 403 whose error names it, and for an account without credit, which is a 402 or one whose error names that; RATE_LIMITED
+ * for any other 429; and 0 for the rest. The reset is read by named_wait_read alike whatever the endpoint's format, since one
+ * that speaks a vendor's format often names its waits in another's way. OK or OUT_OF_MEMORY.
  */
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
                               double now, endpoint_report *verdict);
+
+/** The status the failure is handed on with: 401 for a refused key and 402 for no credit, as the contract has them. */
+int64_t failure_status_told(const endpoint_report *verdict);
 
 /**
  * The provider's own failure, its body `{"reply_kind": <its name in forebay/reply.h>, "message": <message>}`, which a

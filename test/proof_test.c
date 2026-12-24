@@ -14,6 +14,7 @@
 #define PROVIDER "custom-provider"
 #define CALLER "provider-caller"
 #define KEY "proof-key-123456"
+#define SECOND_KEY "proof-key-654321"
 #define MOST_ARGUMENTS 16
 #define LOG_BYTES 65536
 #define SETTINGS_BYTES 2048
@@ -40,6 +41,7 @@ static const vendor_route ROUTES[] = {
      "\"output_tokens\":2}}",
      0},
     {"/limited/chat/completions", 429, JSON_BODY "Retry-After: 600\r\n", "{\"error\":\"slow down\"}", 0},
+    {"/v1/models", 200, JSON_BODY, "{\"object\":\"list\",\"data\":[{\"id\":\"small\"},{\"id\":\"large\"}]}", 0},
     {"/held/chat/completions", 200, EVENT_STREAM,
      "data: {\"id\":\"r5\",\"model\":\"small-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\","
      "\"content\":\"Only this\"}}]}\n\n",
@@ -77,7 +79,8 @@ static void list_caller(host_world *world) {
              "\"actions\": {"
              "\"models\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"models\"}}, "
              "\"handle\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"handle\"}}, "
-             "\"cancel\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"cancel\"}}}}",
+             "\"cancel\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"cancel\"}}, "
+             "\"accounts\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"accounts\"}}}}",
              file_name_of(CALLER_PLUGIN_PATH));
     char *folder = runtime_joined(world->base.root, "inputs/" CALLER);
     write_in(folder, "plugin.json", manifest);
@@ -118,18 +121,20 @@ static void install_world(host_world *world, const char *label, unsigned short p
     CHECK(world_install(world, NULL, world->bin) == 0);
 }
 
-/** The path, freed by the caller, of a file whose one line is the key, for a run to read as its standard input. */
-static char *write_key(host_world *world) {
-    write_in(world->base.root, "typed", KEY "\n");
+/** The path, freed by the caller, of a file whose one line is `key`, for a run to read as its standard input. */
+static char *write_key(host_world *world, const char *key) {
+    char line[64];
+    snprintf(line, sizeof line, "%s\n", key);
+    write_in(world->base.root, "typed", line);
     return runtime_joined(world->base.root, "typed");
 }
 
 /**
- * Runs `plugin`'s `action` with the NULL-ended `inputs`, handed the key when `gives_key` is 1, expecting its exit code
- * to be zero or not and `expected`.
+ * Runs `plugin`'s `action` with the NULL-ended `inputs`, handed `key` unless it is NULL, expecting its exit code to be zero
+ * or not and `expected`.
  */
-static void expect_run_given(host_world *world, const char *plugin, const char *action, const char *const *inputs,
-                             int gives_key, int succeeds, const char *expected) {
+static void expect_run_handed(host_world *world, const char *plugin, const char *action, const char *const *inputs,
+                              const char *key, int succeeds, const char *expected) {
     const char *arguments[MOST_ARGUMENTS] = {"action", LOADER_ID, plugin, action};
     size_t count = 4;
     for (size_t index = 0; inputs != NULL && inputs[index] != NULL; index++) {
@@ -139,8 +144,8 @@ static void expect_run_given(host_world *world, const char *plugin, const char *
         arguments[count++] = inputs[index];
     }
     program run;
-    char *typed = gives_key ? write_key(world) : NULL;
-    int code = gives_key ? world_run_reading(world, &run, arguments, typed) : world_run(world, &run, arguments, NULL);
+    char *typed = key != NULL ? write_key(world, key) : NULL;
+    int code = key != NULL ? world_run_reading(world, &run, arguments, typed) : world_run(world, &run, arguments, NULL);
     spisor_memory_release(typed);
     const char *printed = succeeds ? run.out : run.err;
     if ((code == 0) != succeeds || printed == NULL || strstr(printed, expected) == NULL) {
@@ -149,7 +154,14 @@ static void expect_run_given(host_world *world, const char *plugin, const char *
     }
     CHECK(run.out == NULL || strstr(run.out, KEY) == NULL);
     CHECK(run.err == NULL || strstr(run.err, KEY) == NULL);
+    CHECK(run.out == NULL || strstr(run.out, SECOND_KEY) == NULL);
+    CHECK(run.err == NULL || strstr(run.err, SECOND_KEY) == NULL);
     program_free(&run);
+}
+
+static void expect_run_given(host_world *world, const char *plugin, const char *action, const char *const *inputs,
+                             int gives_key, int succeeds, const char *expected) {
+    expect_run_handed(world, plugin, action, inputs, gives_key ? KEY : NULL, succeeds, expected);
 }
 
 static void expect_run(host_world *world, const char *plugin, const char *action, const char *const *inputs,
@@ -205,7 +217,7 @@ static void a_key_is_asked_for_set_and_used(host_world *world, vendor_server *ve
                PROVIDER ": open/small whole/small[32768] gem/flash ant/opus limited/m held/m");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
     expect_reply(world, "open/small", 0, "failure 401");
-    expect_set_key(world, "ghost", 0, "no endpoint called ghost");
+    expect_set_key(world, "ghost", 0, "no provider called ghost");
     expect_run(world, PROVIDER, "set-key", ON_THE_COMMAND_LINE, 0,
                "the input key of " PROVIDER "'s set-key is a secret");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
@@ -233,8 +245,28 @@ static void each_format_is_served(host_world *world, vendor_server *vendor) {
 static void a_429_cools_the_endpoint_across_runs(host_world *world, vendor_server *vendor) {
     set_key(world, "limited");
     expect_reply(world, "limited/m", 0, "failure 429 retry after 600000: {\\\"error\\\":\\\"slow down\\\"}");
-    expect_reply(world, "limited/m", 0, "endpoint limited is cooling down");
+    expect_reply(world, "limited/m", 0, "provider limited is cooling down");
     expect_asked(vendor, "POST /limited/chat/completions ", 1);
+}
+
+/** What a proxy does with a limited account: it asks for the others and goes on with the next free one, whose key is sent. */
+static void a_second_account_is_added_and_asked_next(host_world *world, vendor_server *vendor) {
+    static const char *const ADDED[] = {"endpoint=limited", "name=work", NULL};
+    static const char *const LIMITED[] = {"model=limited/m", NULL};
+    static const char *const ON_THE_SECOND[] = {"model=limited/m", "account=2", NULL};
+    static const char *const FIRST[] = {"endpoint=limited", "account=work", NULL};
+    expect_run_handed(world, PROVIDER, "add-account", ADDED, KEY, 0, "this is the key account 1 already has");
+    expect_run_handed(world, PROVIDER, "add-account", ADDED, SECOND_KEY, 1, "\"account\":\"2\"");
+    expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 1 limited 2 free");
+    expect_run(world, PROVIDER, "endpoints", NULL, 1, "Account 2 (work) answers next.");
+    expect_run(world, CALLER, "handle", ON_THE_SECOND, 1, "failure 429 retry after 600000");
+    expect_asked(vendor, "Authorization: Bearer " SECOND_KEY, 1);
+    expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 1 limited 2 limited");
+    expect_run(world, PROVIDER, "first-account", FIRST, 1, "\"endpoint\":\"limited\"");
+    expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 2 limited 1 limited");
+    expect_asked(vendor, "POST /limited/chat/completions ", 2);
+    expect_run(world, PROVIDER, "remove-account", FIRST, 1, "\"hasKey\":true");
+    expect_run(world, CALLER, "accounts", LIMITED, 1, "accounts, status 0: 1 limited");
 }
 
 /** The vendor never ends this answer, so only a cancel ends the request reading it whole, or the stream it is. */
@@ -280,7 +312,10 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
                "\"models\":[\"small\"],\"warning\":\"plain http to an address in your network");
 }
 
-/** One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused. */
+/**
+ * One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused or
+ * the user is asked first which of its models to use.
+ */
 static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *world, vendor_server *vendor) {
     char address[64];
     char allowed[64];
@@ -290,9 +325,14 @@ static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *w
     const char *const WRONG[] = {"endpoint=wrong", "baseUrl=ftp://a.example", "format=openai", "models=small",
                                  "--allow=ftp://a.example", NULL};
     const char *const UNASKED[] = {"endpoint=quark", address, "format=openai", "models=small", NULL};
+    const char *const WITHOUT_MODELS[] = {"endpoint=quark", address, "format=openai", allowed, NULL};
+    static const char *const NO_SERVICE[] = {"service=nobody", NULL};
     static const char *const QUARK[] = {"endpoint=quark", NULL};
     const char *const TAKEN_OUT[] = {"endpoint=quark", allowed, NULL};
     expect_run_given(world, PROVIDER, "add", UNASKED, 1, 0, "was not allowed");
+    expect_run_given(world, PROVIDER, "add", NO_SERVICE, 1, 0, "there is no service called nobody");
+    expect_run_given(world, PROVIDER, "add", WITHOUT_MODELS, 1, 1,
+                     "\"choices\":[{\"value\":\"small\",\"label\":\"small\"},{\"value\":\"large\",\"label\":\"large\"}]");
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 1, "\"hasKey\":true");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("quark"));
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 0, "there is already one called quark");
@@ -314,6 +354,7 @@ static void the_provider_serves_every_format_through_the_host(vendor_server *ven
     a_key_is_asked_for_set_and_used(&world, vendor);
     each_format_is_served(&world, vendor);
     a_429_cools_the_endpoint_across_runs(&world, vendor);
+    a_second_account_is_added_and_asked_next(&world, vendor);
     a_cancel_ends_an_answer_the_vendor_holds_open(&world);
     a_key_outlives_its_endpoint(&world, vendor);
     an_endpoint_the_network_can_read_is_warned_of(&world);

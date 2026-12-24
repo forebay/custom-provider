@@ -73,7 +73,8 @@ spisor_status serving_answer_about_endpoint(serving *request, own_failure failur
 static spisor_status is_key_replaced(const serving *request, int *replaced) {
     char *key = NULL;
     spisor_status status =
-        endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint, &key, NULL);
+        endpoint_key_read(request->provider->hooks.secrets, request->resolution.endpoint,
+                                             request->account, &key, NULL);
     *replaced = status == SPISOR_NONE || (status == SPISOR_OK && strcmp(key, request->key) != 0);
     endpoint_key_release(key);
     return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
@@ -87,7 +88,7 @@ static spisor_status report_locked(const serving *request, const endpoint_report
     patient_lock *lock = NULL;
     spisor_status status = endpoint_accounts_lock(accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_accounts_report(accounts, id, went, request->key_set_at, refusal);
+        status = endpoint_accounts_report(accounts, id, request->account, went, request->key_set_at, refusal);
     }
     patient_lock_release(lock);
     return status;
@@ -104,15 +105,17 @@ static spisor_status report_on_key(const serving *request, const endpoint_report
 }
 
 void serving_report(const serving *request, const endpoint_report *went) {
-    if (went->outcome == 0) {
+    if (went->outcome == 0 && !went->is_model_refused) {
         return;
     }
     const provider_hooks *hooks = &request->provider->hooks;
     const char *id = request->resolution.endpoint->id;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     if (report_on_key(request, went, &refusal) != SPISOR_OK) {
-        char *line = text_joined("custom-provider could not record how a request to ", id, " went: ",
-                                 refusal.detail == NULL ? "out of memory" : refusal.detail, NULL);
+        char *why = text_joined(" went: ", refusal.detail == NULL ? "out of memory" : refusal.detail, NULL);
+        char *line =
+            why == NULL ? NULL : text_line_about("custom-provider could not record how a request to ", id, why);
+        spisor_memory_release(why);
         if (line != NULL) {
             hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, line);
         }

@@ -20,7 +20,11 @@ typedef struct named_error {
 static const named_error NAMED_ERRORS[] = {
     {"invalid_api_key", 401},       {"authentication_error", 401}, {"billing_error", 402},
     {"permission_error", 403},      {"not_found_error", 404},      {"request_too_large", 413},
-    {"insufficient_quota", 429},    {"rate_limit_exceeded", 429},  {"rate_limit_error", 429},
+    {"insufficient_quota", 402},    {"rate_limit_exceeded", 429},  {"rate_limit_error", 429},
+    {"slow_down", 429},             {"invalid_prompt", 400},       {"context_length_exceeded", 400},
+    {"credit_balance_exhausted", 402},          {"organization_spend_limit_exceeded", 429},
+    {"project_spend_limit_exceeded", 429},      {"api_key_spend_limit_exceeded", 429},
+    {"organization_usage_limit_exceeded", 429}, {"server_is_overloaded", 503},
     {"invalid_request_error", 400}, {"api_error", 500},            {"server_error", 500},
     {"timeout_error", 504},         {"overloaded_error", 529},     {"service_unavailable_error", 503},
 };
@@ -93,6 +97,9 @@ static int fits(const wire_format *format, const cJSON *body) {
         return cJSON_IsObject(cJSON_GetArrayItem(member(body, "candidates"), 0)) ||
                cJSON_IsObject(member(body, "promptFeedback"));
     }
+    if (strcmp(format->name, "openai-responses") == 0) {
+        return cJSON_IsArray(member(body, "output"));
+    }
     return cJSON_IsObject(member(cJSON_GetArrayItem(member(body, "choices"), 0), "message"));
 }
 
@@ -118,4 +125,63 @@ answer_shape answer_shape_of(const wire_format *format, const char *body, size_t
     }
     cJSON_Delete(root);
     return shape;
+}
+
+static int is_one_of(const cJSON *name, const char *const *names) {
+    for (; cJSON_IsString(name) && *names != NULL; names++) {
+        if (strcmp(name->valuestring, *names) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** The fault a `code`, `type` or `reason` names. */
+static account_fault fault_named(const cJSON *name) {
+    static const char *const REFUSED_KEY[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID", NULL};
+    static const char *const NO_CREDIT[] = {"insufficient_quota", "billing_error", "credit_balance_exhausted", NULL};
+    static const char *const SPENT[] = {"enforced_spend_limit_reached",      "organization_spend_limit_exceeded",
+                                        "project_spend_limit_exceeded",      "api_key_spend_limit_exceeded",
+                                        "organization_usage_limit_exceeded", NULL};
+    if (is_one_of(name, REFUSED_KEY)) {
+        return ACCOUNT_FAULT_KEY_REFUSED;
+    }
+    if (is_one_of(name, NO_CREDIT)) {
+        return ACCOUNT_FAULT_NO_CREDIT;
+    }
+    return is_one_of(name, SPENT) ? ACCOUNT_FAULT_SPENT : ACCOUNT_FAULT_NONE;
+}
+
+/**
+ * The fault an error names, the narrowest name first.
+ *
+ * @implNote OpenAI's `type` can still be `insufficient_quota` beside the `code` of a spend limit. Google names the fault in
+ * a detail, and sends the whole answer in a list to a request for a stream.
+ */
+static account_fault fault_of(const cJSON *root) {
+    const cJSON *error = member(cJSON_IsArray(root) ? cJSON_GetArrayItem(root, 0) : root, "error");
+    const cJSON *detail = NULL;
+    account_fault fault = fault_named(member(member(error, "details"), "error_code"));
+    if (fault == ACCOUNT_FAULT_NONE) {
+        fault = fault_named(member(error, "code"));
+    }
+    cJSON_ArrayForEach(detail, member(error, "details")) {
+        fault = fault == ACCOUNT_FAULT_NONE ? fault_named(member(detail, "reason")) : fault;
+    }
+    return fault == ACCOUNT_FAULT_NONE ? fault_named(member(error, "type")) : fault;
+}
+
+int answer_names_fault(const char *body, account_fault *fault) {
+    cJSON *root = NULL;
+    const char *reason = NULL;
+    *fault = ACCOUNT_FAULT_NONE;
+    if (body == NULL) {
+        return 1;
+    }
+    if (naula_json_parse_keeping_last_value((const uint8_t *)body, strlen(body), &root, &reason) == NAULA_OUT_OF_MEMORY) {
+        return 0;
+    }
+    *fault = fault_of(root);
+    cJSON_Delete(root);
+    return 1;
 }

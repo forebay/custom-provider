@@ -13,6 +13,7 @@
 #define ANTHROPIC_VERSION_LINE "anthropic-version: 2023-06-01"
 #define GEMINI "gemini"
 #define ANTHROPIC "anthropic"
+#define RESPONSES "openai-responses"
 #define ANTHROPIC_BETA "anthropic-beta"
 
 static int is_format(const wire_format *format, const char *name) {
@@ -46,6 +47,8 @@ static char *url_of(const upstream_target *target) {
         url = text_joined(base, "/models/", target->model, method, NULL);
     } else if (is_format(target->endpoint->format, ANTHROPIC)) {
         url = text_joined(base, "/messages", NULL);
+    } else if (is_format(target->endpoint->format, RESPONSES)) {
+        url = text_joined(base, "/responses", NULL);
     } else {
         url = text_joined(base, "/chat/completions", NULL);
     }
@@ -53,24 +56,24 @@ static char *url_of(const upstream_target *target) {
     return url;
 }
 
-static const char *key_header(const wire_format *format) {
-    if (is_format(format, GEMINI)) {
-        return "x-goog-api-key: ";
+/** The beginning of the line a key is sent in. */
+static const char *key_line_as(const char *key_as) {
+    if (strcmp(key_as, "x-api-key") == 0) {
+        return "x-api-key: ";
     }
-    return is_format(format, ANTHROPIC) ? "x-api-key: " : "Authorization: Bearer ";
+    return strcmp(key_as, "x-goog-api-key") == 0 ? "x-goog-api-key: " : "Authorization: Bearer ";
 }
 
-static int is_header_value(const char *value) {
-    const char *at = value;
-    while (*at >= ' ' && *at <= '~') {
-        at++;
+static const char *key_line(const wire_format *format) {
+    if (is_format(format, GEMINI)) {
+        return key_line_as("x-goog-api-key");
     }
-    return at != value && *at == '\0';
+    return key_line_as(is_format(format, ANTHROPIC) ? "x-api-key" : "bearer");
 }
 
 static int names_betas(const forebay_pair *header) {
     return header->name != NULL && header->value != NULL && text_equals_ignoring_case(header->name, ANTHROPIC_BETA) &&
-           is_header_value(header->value);
+           text_is_header_value(header->value);
 }
 
 /** Adds the betas of one more of the client's headers to the line; 0 out of memory, the line then as it was. */
@@ -100,16 +103,43 @@ static int add_anthropic_headers(const upstream_target *target, upstream_request
     return 1;
 }
 
-int upstream_request_build(const upstream_target *target, upstream_request *request) {
-    memset(request, 0, sizeof *request);
-    request->url = url_of(target);
-    request->secret_line = text_joined(key_header(target->endpoint->format), target->key, NULL);
+static int add_named_headers(const upstream_target *target, upstream_request *request) {
+    if (!named_headers_build(target->endpoint->headers, target->client_headers, target->client_header_count,
+                             &request->named)) {
+        return 0;
+    }
+    for (size_t index = 0; index < request->named.count; index++) {
+        request->header_lines[request->header_line_count++] = request->named.lines[index];
+    }
+    return 1;
+}
+
+/** Adds the key and every header to a request whose url is set; 0 out of memory, or without a url, with `request` empty. */
+static int add_headers(const upstream_target *target, const char *line, upstream_request *request) {
+    request->secret_line = text_joined(line, target->key, NULL);
     int built = request->url != NULL && request->secret_line != NULL &&
-                (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request));
+                (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
+                add_named_headers(target, request);
     if (!built) {
         upstream_request_release(request);
     }
     return built;
+}
+
+int upstream_request_build(const upstream_target *target, upstream_request *request) {
+    memset(request, 0, sizeof *request);
+    request->method = "POST";
+    request->url = url_of(target);
+    return add_headers(target, key_line(target->endpoint->format), request);
+}
+
+int upstream_question_build(const endpoint *asked, const char *key, const char *key_as, const char *url,
+                            upstream_request *request) {
+    const upstream_target target = {asked, NULL, 0, key, NULL, 0};
+    memset(request, 0, sizeof *request);
+    request->method = "GET";
+    request->url = spisor_memory_duplicate_text(url);
+    return add_headers(&target, key_as == NULL ? key_line(asked->format) : key_line_as(key_as), request);
 }
 
 void upstream_request_release(upstream_request *request) {
@@ -118,6 +148,7 @@ void upstream_request_release(upstream_request *request) {
     }
     spisor_memory_release(request->secret_line);
     spisor_memory_release(request->beta_line);
+    named_headers_release(&request->named);
     spisor_memory_release(request->url);
     memset(request, 0, sizeof *request);
 }

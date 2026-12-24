@@ -5,16 +5,17 @@
 
 #include "provider.h"
 
-#define PLUGIN_KEYS_COUNT 6
+#define PLUGIN_KEYS_COUNT 10
 
 /**
- * The service `custom-provider:keys`, whose methods the manifest's actions call. `set` stores the text `key` for the
- * usable endpoint the text `endpoint` names and forgets its cooldown; `remove` drops an endpoint's key, configured or
- * not, so a key left by a deleted endpoint can go too; both answer `{"endpoint": <id>, "hasKey": <whether>}`. `list`
- * answers what endpoint_items_list does. `pause` and `resume` take a configured endpoint, and `forget` one that left the
- * settings, whose pause and cooldown go while its key stays; each answers `{"endpoint": <id>}`. `set` and `list` add a
- * `warning` of an endpoint whose key and prompts others in the network can read. No answer and no reason holds a key.
- * Each fails once the provider was ended.
+ * The service `custom-provider:keys`, whose methods the manifest's actions call. Each takes the text `endpoint`, but `list`,
+ * which answers what endpoint_items_list does. `set`, `add`, `removeOne` and `putFirst` are the actions of
+ * account_actions.h on one of the endpoint's accounts; `set` with a `baseUrl` is for an endpoint added just now, and
+ * without `models` answers model_question_ask's question and saves nothing. `remove`
+ * deletes every key of an endpoint, configured or not, so those a deleted endpoint left can go too. `pause` and `resume`
+ * take a configured endpoint, and `forget` one that left the settings, whose pause and cooldowns go while its keys stay;
+ * `tryAgain` forgets what its accounts rest for;
+ * each answers `{"endpoint": <id>}`. No answer and no reason holds a key. Each fails once the provider was ended.
  */
 typedef struct plugin_keys {
     weivel_c_operation operations[PLUGIN_KEYS_COUNT];

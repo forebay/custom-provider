@@ -22,6 +22,7 @@ typedef struct fake_host {
     provider_world world;
     weivel_standard_paths paths;
     weivel_standard_config config;
+    weivel_standard_log log;
     const char *missing_service;
     int refuse_methods;
     const forebay_provider_definition *provided;
@@ -58,6 +59,14 @@ static void release_tree(void *context, weivel_standard_value_tree *tree) {
     spisor_value_release(&built);
 }
 
+static weivel_status write_log(void *context, uint32_t level, const char *message, const weivel_standard_value *fields,
+                               weivel_standard_service_refusal *refusal) {
+    CHECK(context == &host && fields == NULL && refusal == NULL);
+    CHECK(level == WEIVEL_STANDARD_LOG_WARN || level == WEIVEL_STANDARD_LOG_INFO);
+    world_log(&host.world, level == WEIVEL_STANDARD_LOG_WARN ? PROVIDER_LOG_WARNING : PROVIDER_LOG_INFO, message);
+    return WEIVEL_STATUS_OK;
+}
+
 typedef struct named_service {
     const char *id;
     const void *service;
@@ -68,8 +77,10 @@ weivel_c_status weivel_c_context_get_service(weivel_c_context *context, const ch
     const named_service services[] = {
         {"http", &host.world.http.definition},         {"accounts", forebay_accounts_definition_of()},
         {"openai", forebay_openai_definition_of()},    {"gemini", forebay_gemini_definition_of()},
+        {"responses", forebay_responses_definition_of()},
         {"anthropic", forebay_anthropic_definition_of()}, {"weivel.config", &host.config},
         {"weivel.paths", &host.paths},                 {"weivel.secrets", &host.world.secrets_definition},
+        {"weivel.log", &host.log},
     };
     (void)context;
     (void)refusal;
@@ -83,9 +94,11 @@ weivel_c_status weivel_c_context_get_service(weivel_c_context *context, const ch
     return *service == NULL ? WEIVEL_C_STATUS_NONE : WEIVEL_C_STATUS_OK;
 }
 
+/** @implNote The real host prints this one to its own standard error, which nobody sees beside an application. */
 weivel_c_status weivel_c_context_log(weivel_c_context *context, uint32_t level, const char *text) {
-    CHECK(context == HOST_CONTEXT);
-    world_log(&host.world, level == WEIVEL_LOG_WARNING ? PROVIDER_LOG_WARNING : PROVIDER_LOG_INFO, text);
+    (void)context;
+    (void)level;
+    check_fail("the context's log", "was given %s, which no file keeps", text);
     return WEIVEL_C_STATUS_OK;
 }
 
@@ -120,6 +133,9 @@ static void open_host(void) {
     host.config.size = (uint32_t)sizeof host.config;
     host.config.get_tree = get_tree;
     host.config.release_tree = release_tree;
+    host.log.size = (uint32_t)sizeof host.log;
+    host.log.context = &host;
+    host.log.write = write_log;
 }
 
 static uint32_t activated(const char **reason) {
@@ -152,6 +168,30 @@ static void serves_through_what_it_provides(void) {
     expect_served(&host.world, "open/small", OPENAI_WHOLE);
     CHECK(host.methods != NULL && host.methods->count == PLUGIN_KEYS_COUNT);
     deactivated();
+    world_close(&host.world);
+}
+
+static void its_lines_go_to_the_log_the_host_keeps(void) {
+    forebay_provider_models_answer models = SPISOR_INIT(forebay_provider_models_answer);
+    open_active_host();
+    host.world.log[0] = '\0';
+    CHECK(host.provided->models(host.provided->context, &models, NULL) == SPISOR_OK);
+    host.provided->release_models_answer(host.provided->context, &models);
+    CHECK(strstr(host.world.log, "warn custom-provider skips the provider broken") != NULL);
+    deactivated();
+    world_close(&host.world);
+}
+
+static void its_lines_are_one_line_and_none_follows_the_deactivation(void) {
+    open_active_host();
+    const provider_hooks *hooks = &((const custom_provider *)host.provided)->hooks;
+    host.world.log[0] = '\0';
+    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "one\nline");
+    CHECK(strcmp(host.world.log, "warn oneline\n") == 0);
+    deactivated();
+    CHECK(hooks->log_data == NULL);
+    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "too late");
+    CHECK(strstr(host.world.log, "too late") == NULL);
     world_close(&host.world);
 }
 
@@ -356,18 +396,27 @@ static void the_host_lets_a_model_through_as_an_id_and_with_its_size(void) {
     CHECK(is_let_through_by_the_host("\"models\": [\"small\"]"));
     CHECK(is_let_through_by_the_host("\"context\": 32768, \"models\": [\"small\", {\"id\": \"b\", \"output\": 1}]"));
     CHECK(!is_let_through_by_the_host("\"context\": \"32768\", \"models\": [\"small\"]"));
+    CHECK(is_let_through_by_the_host("\"efforts\": [\"low\"], \"models\": [{\"id\": \"b\", \"efforts\": [\"high\"]}]"));
+    CHECK(!is_let_through_by_the_host("\"efforts\": \"low\", \"models\": [\"small\"]"));
+    CHECK(is_let_through_by_the_host("\"service\": \"quark\", \"headers\": [{\"name\": \"a\", \"value\": \"b\"}, "
+                                     "{\"name\": \"c\", \"from\": [\"d\"]}]"));
+    CHECK(!is_let_through_by_the_host("\"headers\": [{\"value\": \"b\"}]"));
 }
 
 int main(void) {
     spisor_json_use_library_allocator();
     the_host_lets_a_model_through_as_an_id_and_with_its_size();
     serves_through_what_it_provides();
+    its_lines_go_to_the_log_the_host_keeps();
+    its_lines_are_one_line_and_none_follows_the_deactivation();
     fails_to_activate_naming_what_the_host_lacks("http", "no http");
     fails_to_activate_naming_what_the_host_lacks("weivel.secrets", "no secrets");
     fails_to_activate_naming_what_the_host_lacks("weivel.config", "no config");
     fails_to_activate_naming_what_the_host_lacks("weivel.paths", "no folder");
+    fails_to_activate_naming_what_the_host_lacks("weivel.log", "no log");
     fails_to_activate_naming_what_the_host_lacks("accounts", "forebay-library must be installed");
     fails_to_activate_naming_what_the_host_lacks("gemini", "forebay-library must be installed");
+    fails_to_activate_naming_what_the_host_lacks("responses", "forebay-library must be installed");
     fails_to_activate_on_a_http_that_cannot_tell_what_travels_in_clear();
     deactivation_ends_a_handle_that_waits();
     deactivation_ends_a_next_that_waits();

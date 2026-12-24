@@ -14,10 +14,12 @@
 #include "plugin.h"
 #include "plugin_config.h"
 #include "plugin_keys.h"
+#include "services_text.h"
 #include "provider.h"
 #include "spisor/allocation.h"
 #include "spisor/mutex.h"
 #include "spisor/path.h"
+#include "text.h"
 
 #if defined(_WIN32)
 #define CUSTOM_PROVIDER_EXPORT __declspec(dllexport)
@@ -31,6 +33,7 @@
 #define ACCOUNTS_SERVICE "accounts"
 #define KEYS_SERVICE "custom-provider:keys"
 #define ACCOUNTS_FOLDER "accounts"
+#define LONGEST_LINE 2000
 
 /**
  * One activation: its context, NULL once it ended, the folder it keeps the endpoints' accounts in, the provider and the
@@ -80,8 +83,15 @@ static const void *service(void *context, const char *id) {
     return weivel_c_context_get_service(context, id, &found, NULL) == WEIVEL_C_STATUS_OK ? found : NULL;
 }
 
+/** @implNote The context's own log ends in the host's standard error, which no file keeps and nobody is shown. */
 static void log_line(void *data, provider_log_level level, const char *line) {
-    weivel_c_context_log(data, level == PROVIDER_LOG_WARNING ? WEIVEL_LOG_WARNING : WEIVEL_LOG_INFO, line);
+    const weivel_standard_log *log = data;
+    uint32_t standard_level = level == PROVIDER_LOG_WARNING ? WEIVEL_STANDARD_LOG_WARN : WEIVEL_STANDARD_LOG_INFO;
+    char *plain = log == NULL ? NULL : text_plain(line, LONGEST_LINE);
+    if (plain != NULL) {
+        log->write(log->context, standard_level, plain, NULL, NULL);
+    }
+    spisor_memory_release(plain);
 }
 
 static int find_accounts_folder(activation *self, const char **why) {
@@ -105,6 +115,8 @@ static int find_services(const activation *self, provider_hooks *hooks, const ch
     hooks->accounts.service = service(self->context, ACCOUNTS_SERVICE);
     hooks->settings.data = (void *)config;
     hooks->settings.read = plugin_config_read;
+    hooks->log_data = (void *)service(self->context, WEIVEL_STANDARD_SERVICE_LOG);
+    hooks->log = log_line;
     if (config == NULL || !plugin_config_readable(config)) {
         *why = "the host offers the plugin no config that can read a setting whole";
     } else if (hooks->http == NULL) {
@@ -113,6 +125,8 @@ static int find_services(const activation *self, provider_hooks *hooks, const ch
         *why = "the host offers the plugin no http that tells what travels in clear";
     } else if (hooks->secrets == NULL) {
         *why = "the host offers the plugin no secrets";
+    } else if (hooks->log_data == NULL) {
+        *why = "the host offers the plugin no log";
     } else if (hooks->accounts.service == NULL ||
                wire_services_find(&hooks->formats, service, self->context) != NULL) {
         *why = "the host offers the plugin no accounts or lacks a wire format: forebay-library must be installed";
@@ -129,9 +143,8 @@ static int open_provider(activation *self, const char **why) {
         return 0;
     }
     hooks.accounts.folder = self->accounts_folder;
+    hooks.services = SERVICES_TEXT;
     hooks.now = clock_now;
-    hooks.log = log_line;
-    hooks.log_data = self->context;
     self->provider = custom_provider_open(&hooks);
     *why = "out of memory";
     return self->provider != NULL;

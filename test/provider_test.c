@@ -5,6 +5,7 @@
  */
 
 #include "answers.h"
+#include "text.h"
 
 static void expect_text_response(const forebay_provider_handle_answer *answer, const char *model) {
     const forebay_ir_response *response = answer->response;
@@ -46,10 +47,67 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
     CHECK(answer.provider.model_count == 3 && strcmp(answer.provider.models[1].id, "gem/flash") == 0);
     CHECK(answer.provider.default_model == NULL);
-    CHECK(strstr(world.log, "warn custom-provider skips the endpoint broken: at least one model id") != NULL);
+    CHECK(strstr(world.log, "warn custom-provider skips the provider broken: at least one model id") != NULL);
     world.definition->release_models_answer(world.definition->context, &answer);
     CHECK(answer.storage == NULL && answer.size == sizeof answer);
     world_close(&world);
+}
+
+static void list_models(provider_world *world) {
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    CHECK(world->definition->models(world->definition->context, &answer, NULL) == SPISOR_OK);
+    world->definition->release_models_answer(world->definition->context, &answer);
+}
+
+static size_t times_logged(const provider_world *world, const char *part) {
+    size_t times = 0;
+    for (const char *at = strstr(world->log, part); at != NULL; at = strstr(at + 1, part)) {
+        times++;
+    }
+    return times;
+}
+
+/** A key put into the wrong member would else stay in a file that is kept and shown around. */
+static void logs_nothing_as_it_was_typed_into_the_setting(const char *endpoint, const char *part) {
+    provider_world world;
+    char settings[1024];
+    snprintf(settings, sizeof settings, "{\"endpoints\": [%s]}", endpoint);
+    world_open(&world);
+    world_set(&world, settings);
+    list_models(&world);
+    if (times_logged(&world, part) != 1 || times_logged(&world, "typed") != 0 || times_logged(&world, "\n") != 1) {
+        check_fail(endpoint, "logged %s", world.log);
+    }
+    world_close(&world);
+}
+
+static void warns_of_an_endpoint_once_until_the_setting_changes(void) {
+    static const char SKIPPED[] = "skips the provider broken";
+    provider_world world;
+    world_open(&world);
+    list_models(&world);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 1);
+    world_set(&world, "{\"endpoints\": [{\"id\": \"broken\", \"baseUrl\": \"\", \"format\": \"openai\", \"models\": []}]}");
+    list_models(&world);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 2 && times_logged(&world, "base URL is required") == 1);
+    world_set(&world, WORLD_ENDPOINTS);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 3);
+    world_close(&world);
+}
+
+static void a_line_holds_a_name_plain_and_cut(void) {
+    char name[TEXT_NAME_IN_LINE + 20];
+    memset(name, 'n', sizeof name);
+    name[sizeof name - 1] = '\0';
+    char *line = text_line_about("asks ", name, " again");
+    CHECK(line != NULL && strlen(line) == strlen("asks  again") + TEXT_NAME_IN_LINE);
+    spisor_memory_release(line);
+    line = text_line_about("asks ", "a\r\n[INFO] b", " again");
+    CHECK(line != NULL && strcmp(line, "asks a[INFO] b again") == 0);
+    spisor_memory_release(line);
 }
 
 static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(void) {
@@ -61,8 +119,8 @@ static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(vo
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
     CHECK(answer.provider.model_count == 3);
     world.definition->release_models_answer(world.definition->context, &answer);
-    CHECK(strstr(world.log, "warn custom-provider warns of the endpoint open: " FAKE_CLEAR_NOTE) != NULL);
-    CHECK(strstr(world.log, "endpoint ant") == NULL);
+    CHECK(strstr(world.log, "warn custom-provider warns of the provider open: " FAKE_CLEAR_NOTE) != NULL);
+    CHECK(strstr(world.log, "provider ant") == NULL);
     expect_served(&world, "open/small", OPENAI_WHOLE);
     CHECK(strcmp(world.http.url, "POST http://192.168.0.2:8080/v1/chat/completions") == 0);
     world_close(&world);
@@ -310,12 +368,12 @@ static void sends_an_older_server_the_older_members(void) {
     expect_sent_body(OLDER_OPEN, "open/small", 1, 1, "\"stream\":true", "stream_options");
 }
 
-static void answers_an_invalid_request_with_400_and_sends_nothing(const char *model, const char *part) {
+static void refuses_and_sends_nothing(const char *model, int status, const char *reply_kind, const char *part) {
     provider_world world;
     forebay_provider_handle_answer answer;
     world_open(&world);
     CHECK(world_handle(&world, model, 0, 1, &answer) == SPISOR_OK);
-    expect_own_failure(&answer, 400, "FOREBAY_REPLY_INVALID_REQUEST", part);
+    expect_own_failure(&answer, status, reply_kind, part);
     CHECK(answer.failure == NULL || answer.failure->has_retry_after == 0);
     CHECK(world.http.opened == 0);
     world_release(&world, &answer);
@@ -342,7 +400,7 @@ static void answers_401_naming_the_action_without_a_usable_key(const char *key) 
     provider_world world;
     forebay_provider_handle_answer answer;
     world_open(&world);
-    CHECK(world_remove_secret(&world, "endpoint.open.key", NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
     if (key != NULL) {
         world_give_key(&world, "open", key);
     }
@@ -490,7 +548,7 @@ static void a_failure_s_body_is_cut_at_the_limit(void) {
     world_close(&world);
 }
 
-static void a_disabled_key_answers_503_and_the_store_never_holds_the_key(void) {
+static void a_paused_endpoint_answers_503_and_no_store_holds_the_key(void) {
     provider_world world;
     forebay_provider_handle_answer answer;
     char path[WORLD_PATH_BYTES + 64];
@@ -500,7 +558,8 @@ static void a_disabled_key_answers_503_and_the_store_never_holds_the_key(void) {
     char *store = check_read_text(path);
     CHECK(store != NULL && strstr(store, WORLD_KEY) == NULL);
     free(store);
-    world_write(path, "{\"accounts\": [{\"id\": \"key\", \"enabled\": false}]}");
+    snprintf(path, sizeof path, "%s/paused.json", world.accounts_folder);
+    world_write(path, "{\"accounts\": [{\"id\": \"open\"}]}");
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
     expect_own_failure(&answer, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is paused");
     world_release(&world, &answer);
@@ -554,16 +613,16 @@ static void leaves_a_message_past_the_answer_s_size_alone(void) {
 }
 
 static void answers_what_it_cannot_serve(void) {
-    answers_an_invalid_request_with_400_and_sends_nothing("small", "model must be <endpointId>/<model>, got: small");
-    answers_an_invalid_request_with_400_and_sends_nothing("ghost/small", "unknown endpoint ghost");
-    answers_an_invalid_request_with_400_and_sends_nothing("broken/m", "cannot be used: at least one model id");
+    refuses_and_sends_nothing("small", 400, "FOREBAY_REPLY_INVALID_REQUEST", "model must be <provider>/<model>, got: small");
+    refuses_and_sends_nothing("ghost/small", 410, "FOREBAY_REPLY_API_ERROR", "unknown provider ghost");
+    refuses_and_sends_nothing("broken/m", 410, "FOREBAY_REPLY_API_ERROR", "cannot be used: at least one model id");
     answers_400_when_the_format_cannot_hold_the_request();
     answers_401_naming_the_action_without_a_usable_key(NULL);
     answers_401_naming_the_action_without_a_usable_key("two words");
     throws_when_the_secrets_or_the_accounts_refuse();
     throws_what_http_refuses_with();
     throws_a_whole_answer_that_breaks_off();
-    answers_502_for_an_answer_it_cannot_use("{}", "<html>", "the answer of endpoint open is not in its format");
+    answers_502_for_an_answer_it_cannot_use("{}", "<html>", "the answer of provider open is not in its format");
     answers_502_for_an_answer_it_cannot_use("{\"body_limit_bytes\": 16}", OPENAI_WHOLE,
                                             "is longer than the body_limit_bytes setting");
 }
@@ -572,6 +631,16 @@ int main(void) {
     spisor_json_use_library_allocator();
     has_every_operation_of_the_contract();
     offers_the_usable_endpoints_models_and_logs_the_skipped_one();
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"typed\\nkey\", \"format\": \"typed\"}", "the provider number 1 of the endpoints setting: ");
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"typed\", \"models\": [\"m\"]}",
+        "the provider a: format is none of openai");
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"openai\", \"models\": [\"m\"], \"typed\": 1}",
+        "the provider a: member number 5 is none of a provider's");
+    warns_of_an_endpoint_once_until_the_setting_changes();
+    a_line_holds_a_name_plain_and_cut();
     serves_a_private_address_over_plain_http_and_logs_who_can_read_it();
     refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear();
     names_a_setting_it_cannot_read("{\"endpoints\": {}}", "the endpoints setting");
@@ -592,7 +661,7 @@ int main(void) {
     a_refused_key_is_handed_on_with_the_key_hidden();
     another_failure_is_handed_on_whole_or_not_and_cools_nothing();
     a_failure_s_body_is_cut_at_the_limit();
-    a_disabled_key_answers_503_and_the_store_never_holds_the_key();
+    a_paused_endpoint_answers_503_and_no_store_holds_the_key();
     refuses_an_argument_or_an_answer_it_cannot_read();
     leaves_a_message_past_the_answer_s_size_alone();
     return check_summary("provider_test");

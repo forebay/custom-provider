@@ -4,6 +4,7 @@
 #include "endpoint_accounts.h"
 #include "forebay/provider.h"
 #include "provider_settings.h"
+#include "refused_thinking.h"
 #include "said_once.h"
 #include "token_table.h"
 #include "weivel/services.h"
@@ -21,8 +22,12 @@ typedef struct provider_hooks {
     endpoint_accounts accounts;
     const weivel_standard_secrets *secrets;
     setting_source settings;
+    /** The text of services.json, NULL for none; the provider reads it into `settings.services`, and goes on without
+     * a broken one. */
+    const char *services;
     double (*now)(void);
     void (*log)(void *data, provider_log_level level, const char *line);
+    /** NULL once the provider was ended: the host frees its log with the plugin's scope, and the provider stays. */
     void *log_data;
 } provider_hooks;
 
@@ -36,6 +41,12 @@ typedef struct custom_provider {
     token_table *calls;
     /** The models an application was logged to have asked for more than they write. */
     said_once *lowered;
+    /** The lines said once, whole. */
+    said_once *notes;
+    /** What was wrong with the settings when they were last read, as it was logged. */
+    said_once *warned;
+    refused_thinking *refused;
+    service_list *services;
 } custom_provider;
 
 /** The refusal and the message of every call once the provider was ended. */

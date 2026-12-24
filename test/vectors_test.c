@@ -7,6 +7,7 @@
 #include "check.h"
 
 #include "catalog.h"
+#include "effort.h"
 #include "endpoint_rules.h"
 #include "failure.h"
 #include "fake_http.h"
@@ -121,17 +122,50 @@ static const char *outcome_name(uint32_t outcome) {
 static cJSON *call_failure(const cJSON *argument, const endpoint_list *endpoints) {
     (void)endpoints;
     forebay_pair headers[MOST_HEADERS];
-    wire_services formats = {NULL, NULL, forebay_anthropic_definition_of()};
+    wire_services formats = {NULL, NULL, NULL, forebay_anthropic_definition_of()};
     double now = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(argument, "now"));
     double status = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(argument, "status"));
     upstream_failure failure = {(int64_t)status, headers, header_argument(argument, "headers", headers), NULL};
     endpoint_report verdict;
+    const cJSON *body = cJSON_GetObjectItemCaseSensitive(argument, "body");
+    char *sent = cJSON_IsString(body) ? spisor_memory_duplicate_text(body->valuestring) : NULL;
+    failure.body = sent;
     CHECK(failure_verdict(&formats, &failure, now, &verdict) == SPISOR_OK && verdict.now == now);
     cJSON *result = cJSON_CreateObject();
+    spisor_memory_release(sent);
     add_text(result, "outcome", outcome_name(verdict.outcome));
     cJSON_AddItemToObject(result, "resetAt",
                           verdict.has_reset_at ? cJSON_CreateNumber(verdict.reset_at) : cJSON_CreateNull());
     return result;
+}
+
+/** What a model that takes the efforts of `asked` is asked with, by an endpoint of its format, `openai` for none named. */
+static cJSON *asked_effort(const cJSON *asked) {
+    spisor_value_tree listed = SPISOR_INIT(spisor_value_tree);
+    const cJSON *efforts = cJSON_GetObjectItemCaseSensitive(asked, "efforts");
+    const char *format = text_argument(asked, "format");
+    forebay_ir_thinking off = {0, 0, 0};
+    forebay_ir_request request = SPISOR_INIT(forebay_ir_request);
+    CHECK(cJSON_IsNull(efforts) || spisor_value_of_json(efforts, &listed) == SPISOR_OK);
+    const effort_list takes = effort_list_read(cJSON_IsNull(efforts) ? NULL : &listed.root);
+    request.effort = text_argument(asked, "wanted");
+    request.thinking = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(asked, "thinkingIsOff")) ? &off : NULL;
+    int is_untold = effort_ask(&request, &takes, wire_format_named(format == NULL ? "openai" : format));
+    cJSON *result = cJSON_CreateObject();
+    add_text(result, "effort", request.effort);
+    cJSON_AddNumberToObject(result, "isUntold", is_untold);
+    spisor_value_release(&listed);
+    return result;
+}
+
+static cJSON *call_effort(const cJSON *argument, const endpoint_list *endpoints) {
+    (void)endpoints;
+    cJSON *results = cJSON_CreateArray();
+    const cJSON *asked;
+    cJSON_ArrayForEach(asked, cJSON_GetObjectItemCaseSensitive(argument, "asked")) {
+        cJSON_AddItemToArray(results, asked_effort(asked));
+    }
+    return results;
 }
 
 typedef struct named_function {
@@ -145,6 +179,7 @@ static const named_function FUNCTIONS[] = {
     {"catalog", call_catalog},
     {"upstream_request", call_upstream_request},
     {"failure", call_failure},
+    {"effort", call_effort},
 };
 
 static vector_function function_named(const char *name) {
@@ -164,7 +199,7 @@ static void read_endpoints(const cJSON *argument, endpoint_list *endpoints) {
     fake_http http;
     fake_http_open(&http);
     CHECK(spisor_value_of_json(setting == NULL ? none : setting, &tree) == SPISOR_OK);
-    CHECK(endpoint_list_read(&http.definition, &tree, endpoints, NULL) == SPISOR_OK);
+    CHECK(endpoint_list_read(&http.definition, NULL, &tree, endpoints, NULL) == SPISOR_OK);
     cJSON_Delete(none);
 }
 

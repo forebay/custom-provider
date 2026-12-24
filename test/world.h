@@ -19,7 +19,7 @@
 #define WORLD_PATH_BYTES 512
 #define WORLD_LOG_BYTES 4096
 #define WORLD_KEY "secret-key-123456"
-#define WORLD_SECRETS 5
+#define WORLD_SECRETS 8
 #define WORLD_SECRET_BYTES 512
 
 /** Two endpoints of each format's own and one that is skipped. */
@@ -37,6 +37,9 @@
     "{\"id\": \"open\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", \"format\": \"openai\", "                     \
     "\"models\": [\"small\", \"large\"]}, "                                                                         \
     "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", \"models\": [\"opus\"]}]}"
+
+/** The text of services.json the next world is opened with, NULL for none. */
+static const char *world_services = NULL;
 
 static double world_clock = 1700000000000.0;
 
@@ -219,7 +222,7 @@ static inline void world_give_key(provider_world *world, const char *id, const c
         }
     }
     CHECK(value[0] != '\0');
-    snprintf(name, sizeof name, "endpoint.%s.key", id);
+    snprintf(name, sizeof name, "endpoint.%s.key.1", id);
     CHECK(world_set_secret(world, name, (const uint8_t *)value, strlen(value), NULL) == WEIVEL_STATUS_OK);
 }
 
@@ -248,6 +251,7 @@ static inline void world_open(provider_world *world) {
     world_give_key(world, "ant", WORLD_KEY);
     world->hooks.http = &world->http.definition;
     world->hooks.formats.openai = forebay_openai_definition_of();
+    world->hooks.formats.responses = forebay_responses_definition_of();
     world->hooks.formats.gemini = forebay_gemini_definition_of();
     world->hooks.formats.anthropic = forebay_anthropic_definition_of();
     world->hooks.accounts.service = forebay_accounts_definition_of();
@@ -255,6 +259,7 @@ static inline void world_open(provider_world *world) {
     world->hooks.secrets = &world->secrets_definition;
     world->hooks.settings.data = world;
     world->hooks.settings.read = world_read_setting;
+    world->hooks.services = world_services;
     world->hooks.now = world_now;
     world->hooks.log = world_log;
     world->hooks.log_data = world;
@@ -344,6 +349,11 @@ static inline void world_cancel(provider_world *world, uint64_t token) {
     "{\"id\":\"r3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"opus-1\","                              \
     "\"content\":[{\"type\":\"text\",\"text\":\"Hi there\"}],\"stop_reason\":\"end_turn\","                          \
     "\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}"
+
+#define RESPONSES_WHOLE                                                                                            \
+    "{\"id\":\"r4\",\"object\":\"response\",\"status\":\"completed\",\"error\":null,\"model\":\"large-1\",\"output\":["  \
+    "{\"id\":\"m1\",\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":["                      \
+    "{\"type\":\"output_text\",\"text\":\"Hi there\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}"
 
 #define OPENAI_STREAM_START "data: {\"id\":\"r1\",\"model\":\"small-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"con"
 #define OPENAI_STREAM_REST                                                                                         \

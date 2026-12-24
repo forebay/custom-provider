@@ -9,6 +9,8 @@ typedef struct endpoint_resolution {
     /** The part of the request's model after its first slash. */
     const char *model;
     char *problem;
+    /** Whether the problem is that no endpoint of the model's id is served, as when the user removed it. */
+    int is_gone;
 } endpoint_resolution;
 
 /**
@@ -20,6 +22,12 @@ typedef struct endpoint_resolution {
  */
 int endpoint_check(const endpoint_list *list, size_t index, char **problem);
 
+/** Whether `id`, NULL for none, may name an endpoint, so that it holds nothing but the characters of a name. */
+int endpoint_has_valid_id(const char *id);
+
+/** Whether the endpoint could be served if it had a model. */
+int endpoint_lacks_models_alone(const endpoint *item);
+
 /** What the user should know of an endpoint that is served, `http`'s own text, NULL when there is nothing. */
 const char *endpoint_warning(const endpoint *item);
 
@@ -28,6 +36,12 @@ const char *endpoint_model_problem(const endpoint *served, const char *model);
 
 /** The most tokens `model` is stated to write, the endpoint's own for a model it does not list, 0 when none is. */
 uint64_t endpoint_most_output(const endpoint *served, const char *model);
+
+/** Whether `model` takes `temperature` and `top_p` though it may think, the endpoint's word for a model it does not list. */
+int endpoint_takes_sampling(const endpoint *served, const char *model);
+
+/** The efforts `model` takes, the endpoint's own for a model it does not list. */
+effort_list endpoint_efforts(const endpoint *served, const char *model);
 
 /**
  * Takes `model`, `<endpointId>/<model>`, apart and finds its endpoint.

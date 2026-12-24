@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Services that are ready to pick",
+  "description": "One entry a service. A user picks it and gives a key alone. Look everything up on the vendor's own pages and name them in `sources`; see CONTENT.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "ready": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*$",
+            "description": "Never changed: an endpoint added from the entry remembers it."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\u2013\\u2014]*$"
+          },
+          "said": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\u2013\\u2014]*$",
+            "maxLength": 60,
+            "description": "What the list says beside the name."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\u2013\\u2014]*$"
+            },
+            "description": "What the user should know before the key: what is free, what the terms ask, what is not certain."
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9.-]*$"
+              },
+              "baseUrl": {
+                "type": "string",
+                "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
+              },
+              "format": {
+                "enum": [
+                  "openai-responses",
+                  "openai",
+                  "gemini",
+                  "anthropic"
+                ]
+              }
+            },
+            "required": [
+              "endpoint",
+              "baseUrl",
+              "format"
+            ],
+            "description": "What the action's inputs are given, so nobody types them."
+          },
+          "record": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              },
+              "dialect": {
+                "enum": [
+                  "older"
+                ]
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9-]+$"
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\u2013\\u2014]*$"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9-]+$"
+                        },
+                        "from": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]+$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "from"
+                      ]
+                    }
+                  ]
+                },
+                "description": "Sent with every request: a fixed value, or that of the first header in `from` the application sent, left out when it sent none."
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "description": "Further members of the endpoint, saved with it and never changed by a later file."
+          },
+          "withoutInputs": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "key",
+                "efforts"
+              ]
+            },
+            "description": "Inputs the user is not asked for: `efforts` always, since the models say theirs, and `key` for a service that checks none."
+          },
+          "link": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "description": "The page a key is made on, or that gets the user started."
+          },
+          "whenSilent": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\u2013\\u2014]*$",
+            "maxLength": 120,
+            "description": "What to do when nothing answers at the address, for a service the user runs."
+          },
+          "interactiveOnly": {
+            "const": true,
+            "description": "The terms allow no jobs that run by themselves."
+          },
+          "modelsAt": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "type": "string",
+                "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
+              },
+              "keyAs": {
+                "enum": [
+                  "bearer",
+                  "x-api-key",
+                  "x-goog-api-key"
+                ],
+                "description": "How the service documents the key for this address, where that is not the way of the format."
+              },
+              "checksKey": {
+                "const": true,
+                "description": "It is answered to a right key alone, so the key is checked when the models are asked for."
+              },
+              "list": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "strip": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "context": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "output": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "efforts": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "only": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                    "description": "Where it is in the answer, a dot between the names of a member inside another."
+                  },
+                  "holds": {
+                    "type": [
+                      "string",
+                      "boolean"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "holds"
+                ],
+                "description": "Only the models whose member at `path` is `holds`, or a list with it."
+              },
+              "next": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+$"
+                  },
+                  "parameter": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "parameter"
+                ],
+                "description": "The member that names the next page, and the query parameter it is asked for with."
+              }
+            },
+            "required": [
+              "url",
+              "list",
+              "id"
+            ],
+            "description": "Where the service lists its models, on the host of `baseUrl` since the key goes there, and where in its answer they are; left out for a service that lists none. `strip` is what an id begins with there and in no request."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\u2013\\u2014]*$"
+                },
+                "context": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000
+                },
+                "output": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000000
+                },
+                "efforts": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "none",
+                      "minimal",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ]
+                  }
+                },
+                "marked": {
+                  "const": true,
+                  "description": "Taken when the user picks none."
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "accounts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "enum": [
+                  "allowed",
+                  "limited",
+                  "forbidden",
+                  "not stated",
+                  "none"
+                ]
+              },
+              "said": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              }
+            },
+            "required": [
+              "rule"
+            ],
+            "description": "Whether one person may use several accounts. `limited` and `forbidden` are told before a second one is added."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^https://"
+                },
+                "read": {
+                  "type": "string",
+                  "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$"
+                },
+                "says": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\u2013\\u2014]*$"
+                }
+              },
+              "required": [
+                "page",
+                "read",
+                "says"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "said",
+          "notes",
+          "link",
+          "input",
+          "record",
+          "withoutInputs",
+          "models",
+          "accounts",
+          "sources"
+        ]
+      }
+    }
+  },
+  "required": [
+    "ready"
+  ]
+}

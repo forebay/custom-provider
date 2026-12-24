@@ -50,9 +50,9 @@
     ]
   },
   "result": [
-    "unsupported wire format: bedrock, not one of openai, gemini and anthropic",
-    "unsupported wire format: OpenAI, not one of openai, gemini and anthropic",
-    "unsupported wire format: none, not one of openai, gemini and anthropic",
+    "format is none of openai, openai-responses, gemini and anthropic",
+    "format is none of openai, openai-responses, gemini and anthropic",
+    "format is required, one of openai, openai-responses, gemini and anthropic",
     null,
     null
   ]

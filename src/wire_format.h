@@ -3,8 +3,8 @@
 
 /**
  * @file
- * forebay-library's `openai`, `gemini` and `anthropic` services behind one shape, so a request path reads the same
- * whatever format its endpoint speaks. Every refusal filled here is the plugin's own, freed with
+ * forebay-library's `openai`, `responses`, `gemini` and `anthropic` services behind one shape, so a request path reads
+ * the same whatever format its endpoint speaks. Every refusal filled here is the plugin's own, freed with
  * spisor_refusal_release; every answer is the service's until the release for its kind.
  */
 
@@ -13,10 +13,12 @@
 #include "forebay/anthropic.h"
 #include "forebay/gemini.h"
 #include "forebay/openai.h"
+#include "forebay/responses.h"
 
 /** The services the formats are read and written by; no file but wire_format.c and failure.c looks inside. */
 typedef struct wire_services {
     const forebay_openai_definition *openai;
+    const forebay_responses_definition *responses;
     const forebay_gemini_definition *gemini;
     const forebay_anthropic_definition *anthropic;
 } wire_services;
@@ -24,8 +26,13 @@ typedef struct wire_services {
 typedef struct wire_body {
     const uint8_t *bytes;
     size_t length;
+    /** What the request held and the format has no place for, NULL for nothing. */
+    const char *left_out;
+    /** The mark of the last sealed thinking of an earlier answer it gives back, which the endpoint may refuse; 0 for none. */
+    uint64_t last_sealed;
     union {
         forebay_openai_body_answer openai;
+        forebay_responses_body_answer responses;
         forebay_gemini_body_answer gemini;
         forebay_anthropic_body_answer anthropic;
     } answer;
@@ -35,6 +42,7 @@ typedef struct wire_response {
     const forebay_ir_response *response;
     union {
         forebay_openai_response_answer openai;
+        forebay_responses_response_answer responses;
         forebay_gemini_response_answer gemini;
         forebay_anthropic_response_answer anthropic;
     } answer;
@@ -45,26 +53,41 @@ typedef struct wire_events {
     size_t count;
     union {
         forebay_openai_events_answer openai;
+        forebay_responses_events_answer responses;
         forebay_gemini_events_answer gemini;
         forebay_anthropic_events_answer anthropic;
     } answer;
 } wire_events;
 
-/** A piece of a stream, `last` 1 for the one that ends it. */
+/** Who is asked and what is known of the model, for a format whose thinking only the one who wrote it can read. */
+typedef struct wire_asking {
+    const char *origin;
+    /** The marks of sealed thinking that was refused, which stays out with all before it. */
+    const uint64_t *refused;
+    size_t refused_count;
+    /** 1 for a model that takes `temperature` and `top_p` though it may think. */
+    int takes_sampling;
+} wire_asking;
+
+/** A piece of a stream, `last` 1 for the one that ends it, and the origin it came from. */
 typedef struct wire_piece {
     const uint8_t *bytes;
     size_t length;
     int last;
+    const char *origin;
 } wire_piece;
 
 /**
- * One format's name, as an endpoint's `format` spells it, and operations; `service` is the definition they belong to. A
- * release of a zeroed answer does nothing.
+ * One format's name, as an endpoint's `format` spells it, the id of its service, and operations; `service` is the
+ * definition they belong to. An `origin` is who answers, which a format whose thinking only the one who wrote it can read
+ * keeps beside it, and gives it back to no other; NULL keeps none. A release of a zeroed answer does
+ * nothing.
  */
 typedef struct wire_format {
     const char *name;
-    spisor_status (*encode_request)(const void *service, const forebay_ir_request *request, wire_body *body,
-                                    spisor_refusal *refusal);
+    const char *service_id;
+    spisor_status (*encode_request)(const void *service, const forebay_ir_request *request, const wire_asking *asking,
+                                    wire_body *body, spisor_refusal *refusal);
     void (*release_body)(const void *service, wire_body *body);
     spisor_status (*decode_response)(const void *service, const wire_piece *body, wire_response *response,
                                      spisor_refusal *refusal);

@@ -20,9 +20,23 @@ typedef struct serving {
     provider_settings settings;
     endpoint_resolution resolution;
     double now;
+    endpoint_account_list accounts;
+    /** The account the request is served on, one of `accounts`, NULL until one was claimed. */
+    const char *account;
+    /** The one it is to wait for, as its limit is all but over, NULL for none. */
+    const char *awaited;
     char *key;
     /** When the claimed key was set, as its claim says. */
     double key_set_at;
+    /**
+     * Who answers, as wire_format has it: the endpoint, the account's number, the model and the address,
+     * never the key.
+     */
+    char *origin;
+    /** Set in place of an answer when the endpoint could not read the thinking the request gave back to it. */
+    int is_thinking_refused;
+    /** The mark of the thinking the first try was refused for, 0 before a second one, whose refusal is the answer. */
+    uint64_t blamed;
     wire_codec codec;
     wire_body body;
     upstream_request request;

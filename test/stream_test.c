@@ -69,7 +69,7 @@ static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
     forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
     read_stream(&world, stream, &reply);
     CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(reply.text, "Hi there") == 0);
-    CHECK(strcmp(reply.failure, "custom-provider: the endpoint's stream broke: nothing came for 600 seconds") == 0);
+    CHECK(strcmp(reply.failure, "custom-provider: the provider's stream broke: nothing came for 600 seconds") == 0);
     read_stream(&world, stream, &reply);
     CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && reply.text[0] == '\0');
     end_stream(&world, stream);

@@ -10,6 +10,8 @@
 /** Between a stored key and its origin; neither holds a space. */
 #define ORIGIN_END ' '
 #define ORIGIN_END_TEXT " "
+/** Sent to a server that checks none, whose clients must name one all the same. */
+#define NO_KEY "none"
 
 /** Answers a secrets operation's status, its refusal moved into `refusal` as the plugin's own. */
 static spisor_status answered(const weivel_standard_secrets *secrets, weivel_status status,
@@ -26,8 +28,9 @@ static spisor_status answered(const weivel_standard_secrets *secrets, weivel_sta
     return answer;
 }
 
-static char *secret_name(const char *id) {
-    return text_joined("endpoint.", id, ".key", NULL);
+/** @implNote An account's id holds no dot, so no endpoint and account share their secret's name with another two. */
+static char *secret_name(const char *id, const char *account) {
+    return text_joined("endpoint.", id, ".key.", account, NULL);
 }
 
 /** The key in a stored secret, `<origin> <key>`, NULL when it is for another origin. */
@@ -67,8 +70,8 @@ static spisor_status read_for_origin(const weivel_standard_secrets *secrets, con
     return status;
 }
 
-spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const endpoint *asked, char **key,
-                                spisor_refusal *refusal) {
+spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const endpoint *asked, const char *account,
+                                char **key, spisor_refusal *refusal) {
     char *origin = NULL;
     if (!endpoint_origin(asked->base_url, &origin)) {
         return SPISOR_OUT_OF_MEMORY;
@@ -76,7 +79,7 @@ spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const en
     if (origin == NULL) {
         return SPISOR_NONE;
     }
-    char *name = secret_name(asked->id);
+    char *name = secret_name(asked->id, account);
     spisor_status status =
         name == NULL ? SPISOR_OUT_OF_MEMORY : read_for_origin(secrets, name, origin, key, refusal);
     spisor_memory_release(name);
@@ -84,8 +87,9 @@ spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const en
     return status;
 }
 
-spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal) {
-    char *name = secret_name(id);
+spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, const char *account,
+                                spisor_refusal *refusal) {
+    char *name = secret_name(id, account);
     if (name == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
@@ -118,15 +122,41 @@ static spisor_status store_for_origin(const weivel_standard_secrets *secrets, co
     return answered(secrets, stored, &given, refusal);
 }
 
-spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const endpoint *asked, const char *key,
-                                 spisor_refusal *refusal) {
-    char *origin = NULL;
-    if (!text_is_visible(key)) {
-        return spisor_refuse(refusal, "the key is empty or holds a character other than visible ASCII",
-                             "pass the key alone, with no spaces, quotes or line breaks around it");
+static spisor_status check_key(const char *key, spisor_refusal *refusal) {
+    return text_is_visible(key) ? SPISOR_OK
+                                : spisor_refuse(refusal, "the key is empty or holds a character other than visible ASCII",
+                                                "pass the key alone, with no spaces, quotes or line breaks around it");
+}
+
+static int needs_no_key(const endpoint *asked) {
+    return asked->service == NULL || service_takes_no_key(asked->service);
+}
+
+int endpoint_key_is_stand_in(const char *key) {
+    return strcmp(key, NO_KEY) == 0;
+}
+
+spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal) {
+    if (given != NULL && *given != '\0') {
+        *chosen = given;
+        return check_key(given, refusal);
     }
-    char *name = secret_name(asked->id);
-    spisor_status status = SPISOR_OUT_OF_MEMORY;
+    if (!needs_no_key(asked)) {
+        return spisor_refuse(refusal, "the key is missing", "give the key of an account there");
+    }
+    *chosen = NO_KEY;
+    return SPISOR_OK;
+}
+
+spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const endpoint *asked, const char *account,
+                                 const char *key, spisor_refusal *refusal) {
+    char *origin = NULL;
+    spisor_status status = check_key(key, refusal);
+    if (status != SPISOR_OK) {
+        return status;
+    }
+    status = SPISOR_OUT_OF_MEMORY;
+    char *name = secret_name(asked->id, account);
     if (name != NULL && endpoint_origin(asked->base_url, &origin) && origin != NULL) {
         status = store_for_origin(secrets, name, origin, key, refusal);
     }
@@ -135,8 +165,9 @@ spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const e
     return status;
 }
 
-spisor_status endpoint_key_remove(const weivel_standard_secrets *secrets, const char *id, spisor_refusal *refusal) {
-    char *name = secret_name(id);
+spisor_status endpoint_key_remove(const weivel_standard_secrets *secrets, const char *id, const char *account,
+                                  spisor_refusal *refusal) {
+    char *name = secret_name(id, account);
     if (name == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }

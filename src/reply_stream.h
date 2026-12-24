@@ -8,13 +8,14 @@
 #define REPLY_CANCELLED_MESSAGE "custom-provider: the request was cancelled"
 
 /**
- * What a stream is read from. `call` and `*key` are moved into the stream when it opens, else left to the caller;
- * `body_limit` bounds the bytes that may arrive without yielding an event.
+ * What a stream is read from. `call`, `*key` and `*origin`, who answers as wire_format has it, are moved into the stream
+ * when it opens, else left to the caller; `body_limit` bounds the bytes that may arrive without yielding an event.
  */
 typedef struct reply_source {
     upstream_call *call;
     wire_codec codec;
     char **key;
+    char **origin;
     size_t body_limit;
 } reply_source;
 

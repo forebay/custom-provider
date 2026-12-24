@@ -15,6 +15,8 @@ typedef struct setting_source {
      * NONE when the key is neither stored nor defaulted. OK; REFUSED when the settings cannot be read; OUT_OF_MEMORY.
      */
     spisor_status (*read)(void *data, const char *key, spisor_value_tree *tree);
+    /** What the endpoints' services are looked up in, NULL for none. */
+    const service_list *services;
 } setting_source;
 
 /** The configuration, read afresh for every call, so a change holds without a restart. */
@@ -34,6 +36,13 @@ typedef struct provider_settings {
 /** OK; REFUSED naming a setting that cannot be read; OUT_OF_MEMORY. `settings` is released whatever it answers. */
 spisor_status provider_settings_read(const setting_source *source, const runtime_http *http,
                                      provider_settings *settings, spisor_refusal *refusal);
+
+/**
+ * The list an endpoint stands in while its user is asked for its models, read as `endpoints` is; empty unless OK, and while
+ * nobody is asked.
+ */
+spisor_status provider_asked_read(const setting_source *source, const runtime_http *http, endpoint_list *asked,
+                                  spisor_refusal *refusal);
 
 void provider_settings_release(provider_settings *settings);
 

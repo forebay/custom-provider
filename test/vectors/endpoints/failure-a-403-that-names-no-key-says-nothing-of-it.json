@@ -1,0 +1,14 @@
+{
+  "source": "new",
+  "function": "failure",
+  "argument": {
+    "status": 403,
+    "headers": {},
+    "now": 1700000000000,
+    "body": "{\"error\":{\"type\":\"permission_error\",\"message\":\"Your API key may not use this model\"}}"
+  },
+  "result": {
+    "outcome": null,
+    "resetAt": null
+  }
+}
