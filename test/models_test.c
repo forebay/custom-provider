@@ -470,6 +470,23 @@ static void a_key_kept_from_before_is_replaced_and_said_to_be(void) {
     world_close(&world);
 }
 
+/** The new key becomes the first account's, so a key only another account has is not replaced, and one more is asked about. */
+static void a_key_only_a_further_account_has_is_not_replaced(void) {
+    provider_world world;
+    open_with(&world, ENDPOINT("q", "https://quark.example/v1/", "openai", ", \"service\": \"quark\", \"models\": [\"a\"]"));
+    const input first = {"q", NULL, "first-key-123456", NULL, 0};
+    const input second = {"q", NULL, "second-key-123456", "yes", 0};
+    expect(&world, "set", first, "{\"endpoint\":\"q\",\"hasKey\":true}");
+    expect(&world, "add", second, "{\"account\":\"2\",\"endpoint\":\"q\",\"hasKey\":true}");
+    world_secret_named(&world, "endpoint.q.key.1")->name[0] = '\0';
+    input again = NEW_QUARK;
+    again.has_models = 1;
+    expect(&world, "set", again, "{\"ask\":{\"input\":\"agree\",\"say\":\"One each. Add another one all the same?\"}}");
+    again.agree = "yes";
+    expect(&world, "set", again, "{\"endpoint\":\"q\",\"hasKey\":true}");
+    world_close(&world);
+}
+
 static void expect_listed(provider_world *world, const char *words) {
     const input nothing = {NULL, NULL, NULL, NULL, 0};
     char *said = said_by(world, "list", nothing);
@@ -584,6 +601,7 @@ int main(void) {
     a_list_whose_further_page_fails_says_that_it_is_a_part();
     a_key_goes_only_to_the_address_it_was_given_for();
     a_key_kept_from_before_is_replaced_and_said_to_be();
+    a_key_only_a_further_account_has_is_not_replaced();
     a_provider_without_a_key_is_not_said_to_have_one();
     a_model_s_name_is_plain_text();
     a_key_nobody_checked_is_said_to_be_unchecked();

@@ -308,14 +308,9 @@ static spisor_status say_of_first(const endpoint *item, const char *given, int r
     return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-/** Whether a key of an endpoint of that name and address was kept when it was removed. */
+/** Whether the first account of that name and address, the one a new endpoint's key becomes, has kept a key. */
 static int has_kept_key(const keyed_accounts *accounts) {
-    for (size_t index = 0; index < accounts->list.count; index++) {
-        if (accounts->has_key[index] == KEY_THERE) {
-            return 1;
-        }
-    }
-    return 0;
+    return accounts->list.count > 0 && accounts->has_key[0] == KEY_THERE;
 }
 
 /** Sets the first key of an endpoint added just now, once its user agreed to what the terms say of one more. */
