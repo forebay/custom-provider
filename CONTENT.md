@@ -59,8 +59,9 @@ alone: no service has code of its own, and `services.schema.json` says what an e
 6. Say in `whenSilent` what to do when nothing answers, for a service the user runs, such as to start it.
 
 **What a service answers is a stranger's word.** Its models are shown under the service's own name, what it calls them loses
-every control and direction character, an id longer than 256 bytes is passed over, and of a list longer than 5,000 the first
-5,000 are offered, which is then said. All pages together may take 20 seconds, each 4 MiB. Only a 401 of an address beneath
+every control and direction character, an id longer than 256 bytes is passed over, and at most
+5,000 are offered. All pages together may take 20 seconds, the reading too, each 4 MiB. A list that is longer, or whose
+further page fails, is said to be only a part. Only a 401 of an address beneath
 the endpoint's own refuses the key; anything else is told, and the models `services.json` knows are offered.
 
 **A `services.json` that cannot be read takes the picking away and nothing else**: every endpoint is served as before.

@@ -142,7 +142,7 @@ static int is_usable(const endpoint *item, const char *id) {
 }
 
 int listed_models_add(const endpoint *item, const spisor_value *service, const spisor_value *listed_at,
-                      const spisor_value *answer, model_choices *choices, size_t *added) {
+                      const spisor_value *answer, const reading_time *time, model_choices *choices, size_t *added) {
     const list_shape shape = shape_of(item, listed_at);
     const spisor_value *models = at_path(answer, shape.list);
     *added = 0;
@@ -150,6 +150,10 @@ int listed_models_add(const endpoint *item, const spisor_value *service, const s
         const spisor_value *model = &models->items[index];
         const char *id = id_of(&shape, model);
         service_model known;
+        if (time->now() >= time->until) {
+            choices->is_cut = 1;
+            return 1;
+        }
         if (!is_usable(item, id) || !is_wanted(&shape, model) || model_choice_of(choices, id) != NULL) {
             continue;
         }
