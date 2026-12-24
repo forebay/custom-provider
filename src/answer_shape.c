@@ -136,24 +136,42 @@ static int is_one_of(const cJSON *name, const char *const *names) {
     return 0;
 }
 
-/** @implNote Google names it in a detail, and sends the whole answer in a list to a request for a stream. */
-static int error_is_one_of(const cJSON *root, const char *const *names) {
+/** The fault a `code`, `type` or `reason` names. */
+static account_fault fault_named(const cJSON *name) {
+    static const char *const REFUSED_KEY[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID", NULL};
+    static const char *const NO_CREDIT[] = {"insufficient_quota", "billing_error", "credit_balance_exhausted", NULL};
+    static const char *const SPENT[] = {"enforced_spend_limit_reached",      "organization_spend_limit_exceeded",
+                                        "project_spend_limit_exceeded",      "api_key_spend_limit_exceeded",
+                                        "organization_usage_limit_exceeded", NULL};
+    if (is_one_of(name, REFUSED_KEY)) {
+        return ACCOUNT_FAULT_KEY_REFUSED;
+    }
+    if (is_one_of(name, NO_CREDIT)) {
+        return ACCOUNT_FAULT_NO_CREDIT;
+    }
+    return is_one_of(name, SPENT) ? ACCOUNT_FAULT_SPENT : ACCOUNT_FAULT_NONE;
+}
+
+/**
+ * The fault an error names, the narrowest name first.
+ *
+ * @implNote OpenAI's `type` can still be `insufficient_quota` beside the `code` of a spend limit. Google names the fault in
+ * a detail, and sends the whole answer in a list to a request for a stream.
+ */
+static account_fault fault_of(const cJSON *root) {
     const cJSON *error = member(cJSON_IsArray(root) ? cJSON_GetArrayItem(root, 0) : root, "error");
     const cJSON *detail = NULL;
-    int is_named = is_one_of(member(error, "code"), names) || is_one_of(member(error, "type"), names);
-    cJSON_ArrayForEach(detail, member(error, "details")) {
-        is_named = is_named || is_one_of(member(detail, "reason"), names);
+    account_fault fault = fault_named(member(member(error, "details"), "error_code"));
+    if (fault == ACCOUNT_FAULT_NONE) {
+        fault = fault_named(member(error, "code"));
     }
-    return is_named;
+    cJSON_ArrayForEach(detail, member(error, "details")) {
+        fault = fault == ACCOUNT_FAULT_NONE ? fault_named(member(detail, "reason")) : fault;
+    }
+    return fault == ACCOUNT_FAULT_NONE ? fault_named(member(error, "type")) : fault;
 }
 
 int answer_names_fault(const char *body, account_fault *fault) {
-    static const char *const REFUSED_KEY[] = {"invalid_api_key", "authentication_error", "API_KEY_INVALID", NULL};
-    static const char *const NO_CREDIT[] = {"insufficient_quota", "billing_error", "credit_balance_exhausted", NULL};
-    static const char *const SPENT[] = {"enforced_spend_limit_reached", NULL};
-    static const char *const LIMIT_OF_ALL_MODELS[] = {"organization_spend_limit_exceeded", "project_spend_limit_exceeded",
-                                                      "api_key_spend_limit_exceeded",
-                                                      "organization_usage_limit_exceeded", NULL};
     cJSON *root = NULL;
     const char *reason = NULL;
     *fault = ACCOUNT_FAULT_NONE;
@@ -163,14 +181,7 @@ int answer_names_fault(const char *body, account_fault *fault) {
     if (naula_json_parse_keeping_last_value((const uint8_t *)body, strlen(body), &root, &reason) == NAULA_OUT_OF_MEMORY) {
         return 0;
     }
-    if (error_is_one_of(root, REFUSED_KEY)) {
-        *fault = ACCOUNT_FAULT_KEY_REFUSED;
-    } else if (error_is_one_of(root, NO_CREDIT)) {
-        *fault = ACCOUNT_FAULT_NO_CREDIT;
-    } else if (is_one_of(member(member(member(root, "error"), "details"), "error_code"), SPENT) ||
-               error_is_one_of(root, LIMIT_OF_ALL_MODELS)) {
-        *fault = ACCOUNT_FAULT_SPENT;
-    }
+    *fault = fault_of(root);
     cJSON_Delete(root);
     return 1;
 }

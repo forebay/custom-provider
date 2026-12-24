@@ -189,7 +189,8 @@ static spisor_status answer_whole(serving *request) {
  * @implNote OpenAI answers with the code `invalid_encrypted_content`, xAI with a message naming `encrypted_content`.
  */
 static int refuses_thinking(const serving *request, const upstream_body *body) {
-    return request->body.gives_back_thinking && request->call.response.status == BAD_REQUEST_STATUS &&
+    return !request->is_tried_again && request->body.last_sealed != 0 &&
+           request->call.response.status == BAD_REQUEST_STATUS &&
            strstr(body->bytes, SEALED_THINKING) != NULL;
 }
 

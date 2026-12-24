@@ -30,6 +30,8 @@ typedef struct endpoint_model {
     endpoint_sizes sizes;
     /** Its own, and the endpoint's where it has no list. */
     effort_list efforts;
+    /** Whether it takes `temperature` and `top_p` though it may think, its own or the endpoint's word. */
+    int takes_sampling;
     /** The first member a model has none of, NULL when there is none. */
     const char *unknown_member;
 } endpoint_model;
@@ -51,6 +53,7 @@ typedef struct endpoint {
     endpoint_sizes sizes;
     /** What counts for each model that has no list of its own, an empty one as none. */
     effort_list efforts;
+    int takes_sampling;
     /** The first member an endpoint has none of, NULL when there is none. */
     const char *unknown_member;
     endpoint_model *models;

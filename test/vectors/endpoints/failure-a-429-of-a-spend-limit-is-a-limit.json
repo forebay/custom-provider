@@ -5,7 +5,7 @@
     "status": 429,
     "headers": {},
     "now": 1700000000000,
-    "body": "{\"error\": {\"message\": \"x\", \"type\": \"billing\", \"code\": \"project_spend_limit_exceeded\"}}"
+    "body": "{\"error\": {\"message\": \"x\", \"type\": \"insufficient_quota\", \"code\": \"organization_spend_limit_exceeded\"}}"
   },
   "result": {
     "outcome": "rate-limited",

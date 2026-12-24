@@ -382,15 +382,17 @@ static void with_every_failure(provider_world *world, failing_step step, const c
     }
 }
 
-/** Has the provider say its lines anew, whose notes it else keeps past the request. */
+/** Has the provider say its lines and be refused anew, whose notes it else keeps past the request. */
 static void forget_said_lines(provider_world *world) {
     said_once_free(world->provider->notes);
     world->provider->notes = said_once_create();
+    refused_thinking_free(world->provider->refused);
+    world->provider->refused = refused_thinking_create();
 }
 
 /** An openai-responses request that gives back thinking, names an effort and holds what the format has no place for. */
 static int thinking_failing(provider_world *world, uint32_t stream, allocation_failure_mode mode, uint64_t attempt) {
-    static const char SIGNATURE[] = "$responses:{\"origin\":\"res/1/large\",\"item\":{\"type\":\"reasoning\","
+    static const char SIGNATURE[] = "$responses:{\"origin\":\"res/1/large at https://res.example\",\"item\":{\"type\":\"reasoning\","
                                     "\"encrypted_content\":\"S\"}}";
     asked_request asked;
     forebay_ir_block thought[2] = {{0}};

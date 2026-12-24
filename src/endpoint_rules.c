@@ -13,9 +13,9 @@
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
 #define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
-#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output and efforts"
+#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output, efforts and models"
+    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output, efforts, sampling and models"
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -131,6 +131,11 @@ static const endpoint_model *model_named(const endpoint *served, const char *mod
 uint64_t endpoint_most_output(const endpoint *served, const char *model) {
     const endpoint_model *listed = model_named(served, model);
     return listed == NULL ? served->sizes.output : listed->sizes.output;
+}
+
+int endpoint_takes_sampling(const endpoint *served, const char *model) {
+    const endpoint_model *listed = model_named(served, model);
+    return listed == NULL ? served->takes_sampling : listed->takes_sampling;
 }
 
 effort_list endpoint_efforts(const endpoint *served, const char *model) {

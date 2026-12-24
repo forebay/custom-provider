@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "endpoint_keys.h"
+#include "endpoint_origin.h"
 #include "endpoint_pause.h"
 #include "forebay/reply.h"
 #include "older_dialect.h"
@@ -97,19 +98,17 @@ static void log_left_out(const serving *request) {
     }
 }
 
-/**
- * Encodes the request for `origin`, sends it and answers; one its format cannot hold answers a 400. A request for no
- * origin is one more try, whose log line was written.
- */
-static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked, const char *origin) {
+/** Encodes the request without the thinking refused so far, sends it and answers; one its format cannot hold answers a 400. */
+static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked) {
+    uint64_t refused[REFUSED_THINKING_MOST];
+    const wire_asking asking = {request->origin, refused, refused_thinking_copy(request->provider->refused, refused),
+                                endpoint_takes_sampling(request->resolution.endpoint, asked->model)};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     request->codec = wire_codec_of(&request->provider->hooks.formats, request->resolution.endpoint->format);
     spisor_status status =
-        request->codec.format->encode_request(request->codec.service, asked, origin, &request->body, &refusal);
+        request->codec.format->encode_request(request->codec.service, asked, &asking, &request->body, &refusal);
     if (status == SPISOR_OK) {
-        if (origin != NULL) {
-            log_left_out(request);
-        }
+        log_left_out(request);
         status = send_encoded(request);
     } else if (serving_is_refusal(status)) {
         status = answer_invalid(request, refusal.detail != NULL
@@ -134,24 +133,33 @@ static void log_lowered(const serving *request, uint64_t most) {
     spisor_memory_release(line);
 }
 
-/** Sends the request again without the thinking the endpoint refused, which it gave itself. */
+/** Sends the request again without the thinking the endpoint refused, which no later request gives back either. */
 static spisor_status send_without_thinking(serving *request, const forebay_ir_request *asked) {
     log_line(request, PROVIDER_LOG_WARNING,
              text_joined("custom-provider asks ", request->argument->request->model,
                          " again without its earlier thinking, which the endpoint could not read", NULL));
+    refused_thinking_note(request->provider->refused, request->body.last_sealed);
+    request->is_thinking_refused = 0;
+    request->is_tried_again = 1;
     upstream_call_forget_answer(&request->call);
     upstream_request_release(&request->request);
     request->codec.format->release_body(request->codec.service, &request->body);
-    return encode_and_send(request, asked, NULL);
+    return encode_and_send(request, asked);
 }
 
 static spisor_status send_to_account(serving *request, const forebay_ir_request *asked) {
-    request->origin =
-        text_joined(request->resolution.endpoint->id, "/", request->account, "/", request->resolution.model, NULL);
+    const endpoint *served = request->resolution.endpoint;
+    char *address = NULL;
+    if (!endpoint_origin(served->base_url, &address)) {
+        return SPISOR_OUT_OF_MEMORY;
+    }
+    request->origin = text_joined(served->id, "/", request->account, "/", request->resolution.model, " at ",
+                                  address == NULL ? "" : address, NULL);
+    spisor_memory_release(address);
     if (request->origin == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
-    spisor_status status = encode_and_send(request, asked, request->origin);
+    spisor_status status = encode_and_send(request, asked);
     return status == SPISOR_OK && request->is_thinking_refused ? send_without_thinking(request, asked) : status;
 }
 

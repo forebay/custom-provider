@@ -4,6 +4,7 @@
 #include "endpoint_accounts.h"
 #include "forebay/provider.h"
 #include "provider_settings.h"
+#include "refused_thinking.h"
 #include "said_once.h"
 #include "token_table.h"
 #include "weivel/services.h"
@@ -38,6 +39,7 @@ typedef struct custom_provider {
     said_once *lowered;
     /** The lines said once, whole. */
     said_once *notes;
+    refused_thinking *refused;
 } custom_provider;
 
 /** The refusal and the message of every call once the provider was ended. */
