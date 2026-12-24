@@ -7,6 +7,7 @@
 #include "answers.h"
 
 #include "plugin_keys.h"
+#include "spisor/file.h"
 #include "pause.h"
 #include "threads.h"
 
@@ -207,6 +208,32 @@ static void the_first_free_one_answers_and_the_first_comes_back(void) {
     world_close(&world);
 }
 
+/** Every window and subagent asks in just that moment, and each that moves on has another account read its conversation anew. */
+static void one_that_is_free_again_in_a_moment_is_waited_for_by_every_request(void) {
+    provider_world world;
+    forebay_provider_handle_answer answer;
+    double began = world_clock;
+    open_with_three(&world);
+    fail_on(&world, NULL, 429, "{}", "3600");
+    fail_on(&world, "2", 429, "{}", "8");
+    expect_pick(&world, "3", KEY_THREE, "eight seconds are no moment");
+    world_clock += 3000;
+    int opened = world.http.opened;
+    ask_on(&world, NULL, 200, OPENAI_WHOLE, NULL, &answer);
+    expect_own_failure(&answer, 429, "FOREBAY_REPLY_RATE_LIMITED", "is cooling down");
+    expect_wait(&answer, 5000);
+    expect_asked(&world, &answer, "2", NULL, "the one to wait for");
+    CHECK(world.http.opened == opened);
+    world_release(&world, &answer);
+    ask_on(&world, "3", 200, OPENAI_WHOLE, NULL, &answer);
+    expect_asked(&world, &answer, "3", KEY_THREE, "one the caller names is asked at once");
+    world_release(&world, &answer);
+    world_clock += 5000;
+    expect_pick(&world, "2", KEY_TWO, "the wait is over");
+    world_clock = began;
+    world_close(&world);
+}
+
 static void with_all_limited_nothing_is_sent_and_the_first_end_is_told(void) {
     provider_world world;
     forebay_provider_handle_answer answer;
@@ -323,6 +350,17 @@ static void limit_meanwhile(provider_world *world, const char *account) {
 }
 
 #define ONLY_THE_MODEL "{\"error\":{\"message\":\"your API key may not use this model\"}}"
+
+/** Some servers name a limit per minute like missing credit, and say how long it lasts. */
+static void a_wait_the_vendor_names_is_a_limit_whatever_its_code_says(void) {
+    provider_world world;
+    open_with_three(&world);
+    fail_on(&world, NULL, 429, "{\"error\":{\"code\":\"insufficient_quota\"}}", "20");
+    expect_accounts(&world, "open/small", "1:20000 2:+ 3:+");
+    fail_with(&world, "2", 402, "{}", "20", 402);
+    expect_accounts(&world, "open/small", "1:20000 2:- 3:+");
+    world_close(&world);
+}
 
 /**
  * It may be the model, the region or the text, so the key is not called refused and serves other models as before; but the
@@ -516,6 +554,14 @@ static void a_key_typed_into_another_field_is_not_repeated(void) {
         cJSON_free(text);
     }
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
+    static const char *const REFUSED[] = {"sk-short", "gsk_abcdef", "AIzaSyabc", "4f9a8b7c6d5e4f3a2b1c", "fourth"};
+    for (size_t index = 0; index < sizeof REFUSED / sizeof REFUSED[0]; index++) {
+        const given named = {"open", NULL, REFUSED[index], "fourth"};
+        expect_done(&world, "add", named, "looks like a key");
+    }
+    add_account(&world, "customer-project-2025", "fourth");
+    add_account(&world, "openai_team_berlin_2", "fifth");
+    add_account(&world, "skiing", "sixth");
     world_close(&world);
 }
 
@@ -662,6 +708,72 @@ static void a_damaged_store_is_told_and_mended_when_the_user_acts(void) {
         CHECK((world_secret_named(&world, "endpoint.open.key.3") == NULL) == (index == 1));
         world_close(&world);
     }
+}
+
+/** Another program may hold the file for a moment, and what cannot be read must not be replaced. */
+static void a_store_that_cannot_be_read_is_not_called_damaged_and_not_replaced(void) {
+    provider_world world;
+    char store[WORLD_PATH_BYTES + 48];
+    char inside[WORLD_PATH_BYTES + 64];
+    const given open = {"open", NULL, NULL, NULL};
+    open_with_three(&world);
+    snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+    snprintf(inside, sizeof inside, "%s/held", store);
+    CHECK(remove(store) == 0 && spisor_make_directories(store) == SPISOR_OK);
+    world_write(inside, "what stands in its place");
+    expect_row(&world, "\"state\":\"problem\",\"said\":\"the list of its accounts could not be read now\",\"fix\":\"look again in a moment\"");
+    expect_done(&world, "tryAgain", open, "failed: the list of the endpoint's accounts could not be read now");
+    CHECK(remove(inside) == 0);
+    world_close(&world);
+}
+
+static void trying_again_brings_no_removed_account_back(void) {
+    provider_world world;
+    const given open = {"open", NULL, NULL, NULL};
+    const given first = {"open", "1", NULL, NULL};
+    open_with_three(&world);
+    expect_done(&world, "removeOne", first, "\"hasKey\":true");
+    expect_done(&world, "tryAgain", open, "\"endpoint\":\"open\"");
+    expect_row(&world, "\"said\":\"Account 2 (work) answers next.");
+    world_close(&world);
+}
+
+/** Another window's action, open for as long as its user takes. */
+static void try_again_on_thread(void *data) {
+    second_adder *second = data;
+    second->answer = done(second->world, "tryAgain", second->texts);
+}
+
+static int never_over(const void *data) {
+    (void)data;
+    return 0;
+}
+
+static void an_action_says_what_it_waits_for(void) {
+    static const lock_waiter PATIENT = {never_over, NULL};
+    provider_world world;
+    second_adder waiting;
+    double began = world_clock;
+    patient_lock *held = NULL;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    world_open(&world);
+    memset(&waiting, 0, sizeof waiting);
+    waiting.world = &world;
+    waiting.texts.endpoint = "open";
+    CHECK(endpoint_actions_lock(&world.hooks.accounts, "open", &PATIENT, &held, &refusal) == SPISOR_OK);
+    CHECK(start_test_thread(&waiting.thread, try_again_on_thread, &waiting));
+    for (int waited = 0; waited < 50; waited++) {
+        pause_briefly();
+    }
+    world_clock += 6000;
+    join_test_thread(&waiting.thread);
+    patient_lock_release(held);
+    if (strstr(waiting.answer, "failed: another action on this endpoint is still open") == NULL) {
+        check_fail("another action is open", "the one that waited answered %s", waiting.answer);
+    }
+    cJSON_free(waiting.answer);
+    world_clock = began;
+    world_close(&world);
 }
 
 static void a_key_is_set_for_the_account_the_user_names(void) {
@@ -818,10 +930,12 @@ static void one_account_without_credit_says_so(void) {
 int main(void) {
     spisor_json_use_library_allocator();
     the_first_free_one_answers_and_the_first_comes_back();
+    one_that_is_free_again_in_a_moment_is_waited_for_by_every_request();
     with_all_limited_nothing_is_sent_and_the_first_end_is_told();
     a_named_account_is_asked_alone();
     a_refused_account_rests_while_another_answers();
     an_account_without_credit_rests_ten_minutes_or_until_the_user_says_so();
+    a_wait_the_vendor_names_is_a_limit_whatever_its_code_says();
     an_account_a_vendor_refuses_a_model_is_asked_last_for_that_model();
     a_limit_rests_the_account_for_the_model_that_was_asked();
     a_shorter_limit_does_not_shorten_the_one_that_runs();
@@ -837,6 +951,9 @@ int main(void) {
     an_add_that_fails_leaves_no_key();
     a_lost_store_hides_no_key();
     a_damaged_store_is_told_and_mended_when_the_user_acts();
+    a_store_that_cannot_be_read_is_not_called_damaged_and_not_replaced();
+    trying_again_brings_no_removed_account_back();
+    an_action_says_what_it_waits_for();
     a_key_is_set_for_the_account_the_user_names();
     the_user_says_which_account_is_asked_first();
     a_removed_account_takes_its_key_with_it();

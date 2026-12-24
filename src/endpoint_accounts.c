@@ -32,16 +32,15 @@ static spisor_status store_of(const endpoint_accounts *accounts, const char *id,
 }
 
 /** @implNote The name is no store's, since the accounts service locks a store by a file named after it. */
-static spisor_status take_lock(const endpoint_accounts *accounts, const char *kind, const char *id, const lock_waiter *waiter,
-                               patient_lock **lock, spisor_refusal *refusal) {
+static spisor_status take_lock(const endpoint_accounts *accounts, const char *kind, const char *held_by, const char *id,
+                               const lock_waiter *waiter, patient_lock **lock, spisor_refusal *refusal) {
     char *path = NULL;
     char *name = text_joined(kind, id, ".lock", NULL);
     spisor_status status = name == NULL ? SPISOR_OUT_OF_MEMORY : account_store_path(accounts, name, &path, refusal);
     if (status == SPISOR_OK) {
         status = patient_lock_take(path, waiter, lock);
         if (status == SPISOR_NONE) {
-            status = spisor_refuse(refusal, "the call ended while another held the lock of the endpoint's accounts",
-                                   NULL);
+            status = spisor_refuse(refusal, held_by, "close the other one, or wait until it is done, and try again");
         } else if (status == SPISOR_REFUSED) {
             status = spisor_refuse(refusal, "the lock of an endpoint's accounts cannot be taken",
                                    "check that the plugin's folder for its accounts can be written");
@@ -54,12 +53,12 @@ static spisor_status take_lock(const endpoint_accounts *accounts, const char *ki
 
 spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
                                      patient_lock **lock, spisor_refusal *refusal) {
-    return take_lock(accounts, "guard.", id, waiter, lock, refusal);
+    return take_lock(accounts, "guard.", "the call ended while another held the lock of the endpoint's accounts", id, waiter, lock, refusal);
 }
 
 spisor_status endpoint_actions_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
                                     patient_lock **lock, spisor_refusal *refusal) {
-    return take_lock(accounts, "action.", id, waiter, lock, refusal);
+    return take_lock(accounts, "action.", "another action on this endpoint is still open", id, waiter, lock, refusal);
 }
 
 /** One account's claim or report: the endpoint, its store, the account and the model it is for. */
@@ -426,11 +425,11 @@ spisor_status endpoint_accounts_list(const endpoint_accounts *accounts, const ch
     return status;
 }
 
-spisor_status endpoint_accounts_are_damaged(const endpoint_accounts *accounts, const char *id, int *damaged) {
+spisor_status endpoint_accounts_condition(const endpoint_accounts *accounts, const char *id, store_condition *condition) {
     char *name = store_name(id);
     char *store = name == NULL ? NULL : account_store_named(accounts, name);
-    *damaged = 0;
-    spisor_status status = store == NULL ? SPISOR_OUT_OF_MEMORY : account_store_is_damaged(store, damaged);
+    *condition = STORE_WHOLE;
+    spisor_status status = store == NULL ? SPISOR_OUT_OF_MEMORY : account_store_condition(store, condition);
     spisor_memory_release(store);
     spisor_memory_release(name);
     return status;

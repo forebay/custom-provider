@@ -23,6 +23,8 @@ typedef struct serving {
     endpoint_account_list accounts;
     /** The account the request is served on, one of `accounts`, NULL until one was claimed. */
     const char *account;
+    /** The one it is to wait for, as its limit is all but over, NULL for none. */
+    const char *awaited;
     char *key;
     /** When the claimed key was set, as its claim says. */
     double key_set_at;

@@ -134,11 +134,12 @@ before its first byte, so a shorter limit is the user's to choose.
 | `remove-key` | `endpoint` | deletes every key of an endpoint, also of one the setting no longer holds |
 
 `account` is an account's number or its name. Left out where there are several, the action changes nothing and answers
-`{"ask": {"input": "account", "say": "Which account? Type its number: 1, 2 (work)"}}`. A text with the length and the form of a
-key is refused as a name or an account and not repeated.
+`{"ask": {"input": "account", "say": "Which account? Type its number: 1, 2 (work)"}}`. A text that begins
+like a known key (`sk-`, `gsk_`, `AIza`), holds a run of 20 letters and digits, or is the key given beside it is refused as a
+name or an account and not repeated.
 
 **Actions on one endpoint wait for each other**, in every process, from their first look at its accounts to their last write, so
-the second is told what the first left. No request waits for them. An `add-account` that fails leaves neither account nor key.
+the second is told what the first left, and after five seconds that another one is open. No request waits for them. An `add-account` that fails leaves neither account nor key.
 
 `add` and `remove` change the setting by the manifest's `setting`, which the host does on the user's word: the plugin
 itself may not write a setting that names what it may reach.
@@ -154,7 +155,9 @@ sent, and each of the `models` names it as its `item`. `problems` tells which nu
 
 An endpoint has an account for each key it was given, numbered from 1, a number not given again while a later account is left. **A
 request goes to the first account in the user's order that is free**, so one that was limited is asked again as soon as its
-limit ends, which costs one full reading of the conversation there: a vendor caches a prompt for one account alone. The order is
+limit ends, which costs one full reading of the conversation there: a vendor caches a prompt for one account alone. **One whose
+limit ends within five seconds is not passed over**: every request is answered with its limit, naming it, and routing waits for
+it once, so that other windows and subagents stay on it too. The order is
 that in which they were added, changed by `first-account`.
 
 - A failure names the account it happened on (`account`), and `accounts` lists them in that order, each free, or limited and
@@ -177,7 +180,8 @@ applications have endpoints of their own and share the keys, and a damaged setti
 until it is removed, its origin keeps it from being sent anywhere else. `accounts/keys.json` notes which accounts of which
 endpoints were given a key, since the host's secrets cannot be listed: an endpoint whose store was lost has all of them back,
 without their names and their order. **A damaged store serves nothing and says so in the list.** The next action on its
-endpoint, such as `try-again`, sets it aside as `endpoint.<id>.json.damaged` and starts a new one in the same way. An id an endpoint spells in another case is not listed: on
+endpoint, such as `try-again`, sets it aside as `endpoint.<id>.json.damaged` and starts a new one in the same way. One that is there and cannot be read, as while
+another program holds it, is told as such and never replaced. An id an endpoint spells in another case is not listed: on
 Windows the two name one secret.
 
 **The key is never part of the command.** `key` is a secret input, so `--input key=...` is refused:
@@ -264,7 +268,7 @@ A 429 cools the account **for the model that was asked**, since vendors count by
 for all of them; where another vendor counts across models, each model is asked once and then rests too. A 401 cools it for under a second, or for
 45 where the endpoint has other accounts, so that not every request goes there first; an account without credit for ten
 minutes or until `try-again`. **A 429 is no limit but missing credit when its error says so** (`insufficient_quota`, OpenAI's,
-and `billing_error`), and is handed on as a 402. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
+and `billing_error`) and the answer has no `retry-after`, and is handed on as a 402. **A 400 or a 403 says nothing of the key unless its error names it** by its `code`, its `type` or a detail's
 `reason` (`invalid_api_key`, `authentication_error`, `API_KEY_INVALID`): a 403 is as often a model, a region or a text the
 account may not have. Such an account cools for nothing, but for ten minutes it is asked last for that model, as every request
 would else be sent to it first and then again to the next. Google answers a key that is no good with a 400 and that reason

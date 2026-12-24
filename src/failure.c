@@ -53,6 +53,17 @@ const char **failure_header_names(size_t *count) {
     return names;
 }
 
+/** Whether the vendor says itself when to ask again, beside what its other headers tell of its limits. */
+static int names_a_wait(const upstream_failure *failure) {
+    for (size_t index = 0; index < failure->header_count; index++) {
+        if (text_equals_ignoring_case(failure->headers[index].name, "retry-after") ||
+            text_equals_ignoring_case(failure->headers[index].name, "retry-after-ms")) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /** Whether a vendor answers the status for an account's fault and for others too, so only its error's code tells. */
 static int needs_the_code(int64_t status) {
     return status == BAD_REQUEST_STATUS || status == FORBIDDEN_STATUS || status == RATE_LIMITED_STATUS;
@@ -61,12 +72,16 @@ static int needs_the_code(int64_t status) {
 /**
  * @implNote A 403 is as often a model, a region or a text the account may not have, with a key that serves others. Google
  * answers a key that is no good with a 400 (`API_KEY_INVALID`, google/api/error_reason.proto; "400 can indicate invalid API
- * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24), and OpenAI an account without credit with a 429.
+ * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24), and OpenAI an account without credit with a 429. Some servers
+ * give that code to a limit per minute too, which a wait they name tells apart.
  */
 static spisor_status judge(const upstream_failure *failure, endpoint_report *verdict) {
     account_fault fault = ACCOUNT_FAULT_NONE;
     if (needs_the_code(failure->status) && !answer_names_fault(failure->body, &fault)) {
         return SPISOR_OUT_OF_MEMORY;
+    }
+    if (fault == ACCOUNT_FAULT_NO_CREDIT && failure->status == RATE_LIMITED_STATUS && names_a_wait(failure)) {
+        fault = ACCOUNT_FAULT_NONE;
     }
     verdict->is_key_refused = fault == ACCOUNT_FAULT_KEY_REFUSED || failure->status == UNAUTHORIZED_STATUS;
     verdict->status = fault == ACCOUNT_FAULT_NO_CREDIT ? NO_CREDIT_STATUS : failure->status;
