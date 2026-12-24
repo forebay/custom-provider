@@ -153,6 +153,8 @@
             "baseUrl": "non-empty-text",
             "format": "non-empty-text",
             "dialect": "text",
+            "service": "text",
+            "headers": {"list": {"fields": {"name": "non-empty-text", "value": "text", "from": {"list": "text"}}, "required": ["name"]}},
             "context": "number",
             "output": "number",
             "efforts": {"list": "text"},

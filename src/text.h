@@ -12,6 +12,9 @@ int text_is_visible(const char *text);
 /** Whether every byte is a letter, a digit, '.', '_' or '-', and there is at least one. */
 int text_is_name(const char *text);
 
+/** Whether every byte is a printable ASCII character, a space among them, and there is at least one. */
+int text_is_header_value(const char *text);
+
 /** Whether two texts are equal ignoring the case of ASCII letters. */
 int text_equals_ignoring_case(const char *first, const char *second);
 

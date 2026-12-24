@@ -5,8 +5,9 @@
 #include "endpoint_rules.h"
 #include "spisor/allocation.h"
 
-static const char *const ENDPOINT_MEMBERS[] = {"id",      "label",   "baseUrl", "format", "dialect",
-                                                "context", "output", "efforts", "sampling", "models", NULL};
+static const char *const ENDPOINT_MEMBERS[] = {"id",      "label",   "baseUrl", "format",  "dialect",  "service",
+                                                "headers", "context", "output",  "efforts", "sampling", "models",
+                                                NULL};
 static const char *const MODEL_MEMBERS[] = {"id", "context", "output", "efforts", "sampling", NULL};
 
 /** The record's first member that is none of `known`, which ends with NULL; NULL when there is none. */
@@ -111,6 +112,8 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->format_name = text_member(value, "format");
     item->format = wire_format_named(item->format_name);
     item->dialect = text_member(value, "dialect");
+    item->service = text_member(value, "service");
+    item->headers = spisor_value_member(value, "headers", strlen("headers"));
     item->sizes = read_sizes(value);
     item->efforts = read_efforts(value);
     item->efforts.is_stated = item->efforts.levels != 0;

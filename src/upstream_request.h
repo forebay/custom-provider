@@ -3,6 +3,10 @@
 
 #include "endpoint_list.h"
 #include "forebay/pair.h"
+#include "named_headers.h"
+
+/** Those of the endpoint, and the two of the anthropic format. */
+#define UPSTREAM_HEADERS_MOST (NAMED_HEADERS_MOST + 2)
 
 /** Why a request in `format` cannot name `model`, a static text, NULL when it can or the format is NULL. */
 const char *upstream_model_problem(const wire_format *format, const char *model);
@@ -13,7 +17,7 @@ typedef struct upstream_target {
     const char *model;
     int stream;
     const char *key;
-    /** The client's headers, of which only those the endpoint's format takes go on. */
+    /** The client's headers, of which only those the endpoint's format takes and those its `headers` name go on. */
     const forebay_pair *client_headers;
     size_t client_header_count;
 } upstream_target;
@@ -21,9 +25,10 @@ typedef struct upstream_target {
 /** A POST's url, its header lines, and the one line carrying the key, which is sent to the url's origin alone. */
 typedef struct upstream_request {
     char *url;
-    const char *header_lines[2];
+    const char *header_lines[UPSTREAM_HEADERS_MOST];
     size_t header_line_count;
     char *beta_line;
+    named_headers named;
     char *secret_line;
 } upstream_request;
 
