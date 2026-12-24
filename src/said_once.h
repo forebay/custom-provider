@@ -13,4 +13,11 @@ void said_once_free(said_once *said);
 /** Whether `name` is asked about for the first time; 0 too when it cannot be noted, out of memory. */
 int said_once_is_first(said_once *said, const char *name);
 
+/**
+ * Has `say` say each name of `current` that `said` does not hold, in the order they were noted, and `said` hold those of
+ * `current` alone from then on. `current` is freed.
+ */
+void said_once_follow(said_once *said, said_once *current, void (*say)(const void *data, const char *name),
+                      const void *data);
+
 #endif

@@ -31,6 +31,15 @@ int text_starts_with(const char *text, const char *start);
  */
 char *text_plain(const char *text, size_t most);
 
+/** The most bytes of a name in a line for the log. */
+#define TEXT_NAME_IN_LINE 60
+
+/**
+ * `before`, `name` plain and cut to TEXT_NAME_IN_LINE, and `after` as a line for the log, freed with
+ * spisor_memory_release; NULL out of memory.
+ */
+char *text_line_about(const char *before, const char *name, const char *after);
+
 /** Replaces every byte past ASCII with '?' when `text` is not well-formed UTF-8. */
 void text_make_utf8(char *text);
 

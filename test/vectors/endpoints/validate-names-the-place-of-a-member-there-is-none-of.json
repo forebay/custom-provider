@@ -75,11 +75,11 @@
     ]
   },
   "result": [
-    "models[1].contxt is no member of a model, which has id, context, output, efforts and sampling",
-    "models[0].max is no member of a model, which has id, context, output, efforts and sampling",
-    "outputs is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
-    "apiKey is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
-    "models[0]. is no member of a model, which has id, context, output, efforts and sampling",
+    "models[1]: member number 2 is none of a model's, which are id, context, output, efforts and sampling",
+    "models[0]: member number 3 is none of a model's, which are id, context, output, efforts and sampling",
+    "member number 4 is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "member number 4 is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "models[0]: member number 2 is none of a model's, which are id, context, output, efforts and sampling",
     null
   ]
 }

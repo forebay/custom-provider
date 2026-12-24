@@ -31,8 +31,8 @@ typedef struct endpoint_model {
     effort_list efforts;
     /** Its own, and the endpoint's where it says nothing. */
     sampling_word sampling;
-    /** The first member a model has none of, NULL when there is none. */
-    const char *unknown_member;
+    /** Which of its members, counted from 1, is the first a model has none of, 0 for none. */
+    size_t unknown_member;
 } endpoint_model;
 
 /**
@@ -59,12 +59,13 @@ typedef struct endpoint {
     /** What counts for each model that has no list of its own, an empty one as none. */
     effort_list efforts;
     sampling_word sampling;
-    /** The first member an endpoint has none of, NULL when there is none. */
-    const char *unknown_member;
+    /** Which of its members, counted from 1, is the first an endpoint has none of, 0 for none. */
+    size_t unknown_member;
     endpoint_model *models;
     size_t model_count;
     /** What `http` tells the user of a base url whose requests others in the network can read, its own; else NULL. */
     const char *clear_note;
+    /** Holds nothing as it was typed but a valid id, since the log and the answers of requests carry it on. */
     char *problem;
 } endpoint;
 

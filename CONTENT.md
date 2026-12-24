@@ -159,13 +159,15 @@ program can hold the same port and be handed the key and the prompts.
 `https` only, since it can lead elsewhere. The four addresses where a cloud machine hands out its own credentials
 (169.254.169.254, 169.254.170.2, `fd00:ec2::254` and `fd20:ce::254`) are refused by any scheme, listed or not. Plain http
 is not encrypted, so **other devices in the network can read the endpoint's key and every prompt sent to it**: the log
-says so each time the models are listed, and `set-key` and `endpoints` answer it as the endpoint's `warning`, in the
+says so once until the setting changes, and `set-key` and `endpoints` answer it as the endpoint's `warning`, in the
 words of `http`'s `clear_note`, which the host shows beside the setting too.
 
 The setting is an access setting: the host keeps it in the user's access store and refuses a change by the plugin,
 because it decides where the plugin may send requests. An endpoint that breaks a rule is skipped, not the whole list;
-the `endpoints` action and the log say why. The host checks each member's kind by the
-manifest's `shape`, but not `models`, since no shape can say that an item is a text or a record.
+the `endpoints` action and the log say why, the log once until the setting changes. The reason repeats nothing that was
+typed but a valid id: an unknown format is not named, and an unknown member is told by its place, since a key may have
+been put there by mistake. The host checks each member's kind by the manifest's `shape`, but not `models`, since no
+shape can say that an item is a text or a record.
 
 An endpoint's models are offered as `<id>/<model>`, for example `groq/llama-3.1-70b`. The part before the first slash
 picks the endpoint, and the upstream is asked for the rest.

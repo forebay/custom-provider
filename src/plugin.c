@@ -19,6 +19,7 @@
 #include "spisor/allocation.h"
 #include "spisor/mutex.h"
 #include "spisor/path.h"
+#include "text.h"
 
 #if defined(_WIN32)
 #define CUSTOM_PROVIDER_EXPORT __declspec(dllexport)
@@ -32,6 +33,7 @@
 #define ACCOUNTS_SERVICE "accounts"
 #define KEYS_SERVICE "custom-provider:keys"
 #define ACCOUNTS_FOLDER "accounts"
+#define LONGEST_LINE 2000
 
 /**
  * One activation: its context, NULL once it ended, the folder it keeps the endpoints' accounts in, the provider and the
@@ -85,7 +87,11 @@ static const void *service(void *context, const char *id) {
 static void log_line(void *data, provider_log_level level, const char *line) {
     const weivel_standard_log *log = data;
     uint32_t standard_level = level == PROVIDER_LOG_WARNING ? WEIVEL_STANDARD_LOG_WARN : WEIVEL_STANDARD_LOG_INFO;
-    log->write(log->context, standard_level, line, NULL, NULL);
+    char *plain = log == NULL ? NULL : text_plain(line, LONGEST_LINE);
+    if (plain != NULL) {
+        log->write(log->context, standard_level, plain, NULL, NULL);
+    }
+    spisor_memory_release(plain);
 }
 
 static int find_accounts_folder(activation *self, const char **why) {

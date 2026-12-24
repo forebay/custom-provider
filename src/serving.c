@@ -112,8 +112,10 @@ void serving_report(const serving *request, const endpoint_report *went) {
     const char *id = request->resolution.endpoint->id;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     if (report_on_key(request, went, &refusal) != SPISOR_OK) {
-        char *line = text_joined("custom-provider could not record how a request to ", id, " went: ",
-                                 refusal.detail == NULL ? "out of memory" : refusal.detail, NULL);
+        char *why = text_joined(" went: ", refusal.detail == NULL ? "out of memory" : refusal.detail, NULL);
+        char *line =
+            why == NULL ? NULL : text_line_about("custom-provider could not record how a request to ", id, why);
+        spisor_memory_release(why);
         if (line != NULL) {
             hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, line);
         }

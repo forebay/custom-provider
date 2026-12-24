@@ -55,8 +55,11 @@ static int note(said_once *said, const char *name) {
         free_name(noted);
         return 0;
     }
-    noted->next = said->names;
-    said->names = noted;
+    said_name **end = &said->names;
+    while (*end != NULL) {
+        end = &(*end)->next;
+    }
+    *end = noted;
     return 1;
 }
 
@@ -65,4 +68,19 @@ int said_once_is_first(said_once *said, const char *name) {
     int is_first = !is_noted(said, name) && note(said, name);
     spisor_mutex_unlock(&said->lock);
     return is_first;
+}
+
+void said_once_follow(said_once *said, said_once *current, void (*say)(const void *data, const char *name),
+                      const void *data) {
+    spisor_mutex_lock(&said->lock);
+    for (const said_name *name = current->names; name != NULL; name = name->next) {
+        if (!is_noted(said, name->name)) {
+            say(data, name->name);
+        }
+    }
+    said_name *earlier = said->names;
+    said->names = current->names;
+    current->names = earlier;
+    spisor_mutex_unlock(&said->lock);
+    said_once_free(current);
 }

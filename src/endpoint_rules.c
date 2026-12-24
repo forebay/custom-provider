@@ -10,16 +10,16 @@
 
 #define LONGEST_ID 128
 #define PORT_DIGITS 5
-#define PLACE_BYTES 32
+#define PLACE_BYTES 40
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
 #define MODELS_RULE "at least one model id is required"
 #define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
 #define SAMPLING_RULE                                                                                               \
     "sampling must be true or false: whether the model takes temperature and top_p though it may think"
-#define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output, efforts and sampling"
+#define UNKNOWN_MODEL_MEMBER " is none of a model's, which are id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, "    \
+    " is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, "    \
     "output, efforts, sampling and models"
 
 static int is_blank(const char *text) {
@@ -191,18 +191,24 @@ static const char *serving_problem(const endpoint *item) {
     return problem != NULL ? problem : models_problem(item);
 }
 
-/** Names the first member of one record that is unknown, no size, no list of efforts or no word on sampling by its `place`; 0 out of memory. */
-static int check_record(const char *place, const char *unknown, const char *unknown_rule, const endpoint_sizes *sizes,
+/**
+ * Says what is wrong with the members of one record, `place` before it, which is empty for the endpoint itself: one
+ * that is unknown, no size, no list of efforts or no word on sampling; 0 out of memory.
+ */
+static int check_record(const char *place, size_t unknown, const char *unknown_rule, const endpoint_sizes *sizes,
                         const effort_list *efforts, const sampling_word *sampling, char **problem) {
-    if (unknown == NULL && sizes->wrong_member == NULL && !efforts->is_wrong && !sampling->is_wrong) {
+    if (unknown == 0 && sizes->wrong_member == NULL && !efforts->is_wrong && !sampling->is_wrong) {
         return 1;
     }
-    if (unknown != NULL) {
-        *problem = text_joined(place, unknown, unknown_rule, NULL);
+    int is_placed = place[0] != '\0';
+    if (unknown != 0) {
+        char member[PLACE_BYTES];
+        snprintf(member, sizeof member, "member number %llu", (unsigned long long)unknown);
+        *problem = text_joined(place, is_placed ? ": " : "", member, unknown_rule, NULL);
     } else if (sizes->wrong_member != NULL) {
-        *problem = text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
+        *problem = text_joined(place, is_placed ? "." : "", sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
     } else {
-        *problem = text_joined(place, efforts->is_wrong ? EFFORTS_RULE : SAMPLING_RULE, NULL);
+        *problem = text_joined(place, is_placed ? "." : "", efforts->is_wrong ? EFFORTS_RULE : SAMPLING_RULE, NULL);
     }
     return *problem != NULL;
 }
@@ -214,7 +220,7 @@ static int check_members(const endpoint *item, char **problem) {
     for (size_t index = 0; checked && *problem == NULL && index < item->model_count; index++) {
         const endpoint_model *model = &item->models[index];
         char place[PLACE_BYTES];
-        snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
+        snprintf(place, sizeof place, "models[%llu]", (unsigned long long)index);
         checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, &model->efforts,
                                &model->sampling, problem);
     }
@@ -230,8 +236,8 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
         return *problem != NULL;
     }
     if (fixed == NULL && item->format == NULL) {
-        const char *name = item->format_name == NULL ? "none" : item->format_name;
-        *problem = text_joined("unsupported wire format: ", name, ", not one of ", wire_format_names(), NULL);
+        const char *rule = item->format_name == NULL ? "format is required, one of " : "format is none of ";
+        *problem = text_joined(rule, wire_format_names(), NULL);
         return *problem != NULL;
     }
     fixed = fixed != NULL ? fixed : serving_problem(item);
@@ -241,6 +247,10 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     }
     *problem = spisor_memory_duplicate_text(fixed);
     return *problem != NULL;
+}
+
+int endpoint_has_valid_id(const char *id) {
+    return id_problem(id) == NULL;
 }
 
 int endpoint_lacks_models_alone(const endpoint *item) {
