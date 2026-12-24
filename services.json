@@ -141,6 +141,7 @@
       },
       "modelsAt": {
         "url": "https://api.deepseek.com/models",
+        "keyAs": "bearer",
         "list": "data",
         "id": "id"
       },
@@ -183,6 +184,11 @@
           "says": "address, format, x-api-key"
         },
         {
+          "page": "https://api-docs.deepseek.com/",
+          "read": "2026-12-24",
+          "says": "the key as a bearer token at the address the models are listed on"
+        },
+        {
           "page": "https://api-docs.deepseek.com/guides/thinking_mode",
           "read": "2026-12-24",
           "says": "the efforts"
@@ -214,6 +220,7 @@
       },
       "modelsAt": {
         "url": "https://api.mistral.ai/v1/models",
+        "checksKey": true,
         "list": "data",
         "id": "id",
         "context": "max_context_length",
@@ -286,6 +293,7 @@
       },
       "modelsAt": {
         "url": "https://api.openai.com/v1/models",
+        "checksKey": true,
         "list": "data",
         "id": "id",
         "next": {
@@ -388,6 +396,7 @@
       },
       "modelsAt": {
         "url": "https://generativelanguage.googleapis.com/v1beta/models",
+        "checksKey": true,
         "list": "models",
         "id": "name",
         "strip": "models/",
@@ -504,6 +513,7 @@
         "key",
         "efforts"
       ],
+      "whenSilent": "start Ollama, then add it again",
       "link": {
         "label": "Get Ollama",
         "url": "https://ollama.com/download"
@@ -705,7 +715,7 @@
         {
           "page": "https://platform.minimax.io/docs/m-plan/other-tools",
           "read": "2026-12-24",
-          "says": "address, key"
+          "says": "address; it shows the key in Authorization in place of x-api-key, but the server itself asks for x-api-key when a request has none"
         },
         {
           "page": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",

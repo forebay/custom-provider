@@ -41,6 +41,7 @@ add_library(custom_provider_objects OBJECT
     src/account_notes.c
     src/account_record.c
     src/account_store.c
+    src/account_terms.c
     src/account_words.c
     src/answer_shape.c
     src/catalog.c
@@ -58,6 +59,7 @@ add_library(custom_provider_objects OBJECT
     src/keyed_accounts.c
     src/listed_accounts.c
     src/listed_models.c
+    src/model_choices.c
     src/model_question.c
     src/named_headers.c
     src/named_wait.c

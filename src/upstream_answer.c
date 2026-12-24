@@ -29,7 +29,7 @@ void upstream_answer_release_response(const forebay_ir_response *response) {
 
 static spisor_status answer_unusable(serving *request, const char *why) {
     own_failure failure = {BAD_ANSWER_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, failure, "custom-provider: the answer of endpoint ", why);
+    return serving_answer_about_endpoint(request, failure, "custom-provider: the answer of provider ", why);
 }
 
 static reply_source source_of(serving *request) {

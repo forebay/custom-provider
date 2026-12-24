@@ -39,8 +39,8 @@ static void log_endpoint(const custom_provider *provider, const char *about, con
 static void log_endpoints(const custom_provider *provider, const endpoint_list *endpoints) {
     for (size_t index = 0; index < endpoints->count; index++) {
         const endpoint *item = &endpoints->items[index];
-        log_endpoint(provider, "custom-provider skips the endpoint ", item, item->problem);
-        log_endpoint(provider, "custom-provider warns of the endpoint ", item, endpoint_warning(item));
+        log_endpoint(provider, "custom-provider skips the provider ", item, item->problem);
+        log_endpoint(provider, "custom-provider warns of the provider ", item, endpoint_warning(item));
     }
 }
 
@@ -208,7 +208,8 @@ custom_provider *custom_provider_open(const provider_hooks *hooks) {
     provider->lowered = said_once_create();
     provider->notes = said_once_create();
     provider->refused = refused_thinking_create();
-    int is_listed = hooks->services == NULL || service_list_open(hooks->services, &provider->services) == SPISOR_OK;
+    int is_listed =
+        hooks->services == NULL || service_list_open(hooks->services, &provider->services) != SPISOR_OUT_OF_MEMORY;
     provider->hooks.settings.services = provider->services;
     if (provider->calls == NULL || provider->lowered == NULL || provider->notes == NULL || provider->refused == NULL ||
         !is_listed) {

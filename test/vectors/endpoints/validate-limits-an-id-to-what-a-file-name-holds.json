@@ -25,6 +25,6 @@
   },
   "result": [
     null,
-    "endpoint id may have at most 128 characters"
+    "provider id may have at most 128 characters"
   ]
 }

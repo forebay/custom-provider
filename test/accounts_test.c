@@ -523,14 +523,14 @@ static void an_account_that_cannot_be_used_is_refused_and_not_kept(void) {
     } REFUSED[] = {
         {{"open", NULL, "again", KEY_ONE}, "this is the key account 1 already has"},
         {{"open", NULL, NULL, KEY_TWO}, "this is the key account 2 (work) already has"},
-        {{"open", NULL, "Work", "fourth"}, "another account of this endpoint has that name"},
+        {{"open", NULL, "Work", "fourth"}, "another account of this provider has that name"},
         {{"open", NULL, "7", "fourth"}, "is a number"},
         {{"open", NULL, "a\nb", "fourth"}, "holds a line break"},
         {{"open", NULL, "a name of more than sixty-four bytes, which no row of a terminal shows", "fourth"}, "too long"},
         {{"open", NULL, "new", "with space"}, "other than visible ASCII"},
-        {{"ghost", NULL, "new", "fourth"}, "holds no endpoint called ghost"},
-        {{"open", NULL, "new", NULL}, "add-account needs an endpoint and a key"},
-        {{NULL, NULL, "new", "fourth"}, "add-account needs an endpoint and a key"},
+        {{"ghost", NULL, "new", "fourth"}, "holds no provider called ghost"},
+        {{"open", NULL, "new", NULL}, "add-account needs a provider and a key"},
+        {{NULL, NULL, "new", "fourth"}, "add-account needs a provider and a key"},
     };
     for (size_t index = 0; index < sizeof REFUSED / sizeof REFUSED[0]; index++) {
         expect_done(&world, "add", REFUSED[index].texts, REFUSED[index].why);
@@ -624,7 +624,7 @@ static void two_that_add_at_once_are_told_what_is_there_by_then(void) {
     expect_two_adds(0, two, three, "\"account\":\"2\"", "1:+ 2:+");
     expect_two_adds(1, two, three, "\"account\":\"3\"", "1:+ 2:+ 3:+");
     expect_two_adds(1, two, same_key, "this is the key account 2 (work) already has", "1:+ 2:+");
-    expect_two_adds(1, two, same_name, "another account of this endpoint has that name", "1:+ 2:+");
+    expect_two_adds(1, two, same_name, "another account of this provider has that name", "1:+ 2:+");
 }
 
 /** The accounts service with an upsert that fails for the record that would mark the key's second renewal. */
@@ -722,7 +722,7 @@ static void a_store_that_cannot_be_read_is_not_called_damaged_and_not_replaced(v
     CHECK(remove(store) == 0 && spisor_make_directories(store) == SPISOR_OK);
     world_write(inside, "what stands in its place");
     expect_row(&world, "\"state\":\"problem\",\"said\":\"the list of its accounts could not be read now\",\"fix\":\"look again in a moment\"");
-    expect_done(&world, "tryAgain", open, "failed: the list of the endpoint's accounts could not be read now");
+    expect_done(&world, "tryAgain", open, "failed: the list of the provider's accounts could not be read now");
     CHECK(remove(inside) == 0);
     world_close(&world);
 }
@@ -768,7 +768,7 @@ static void an_action_says_what_it_waits_for(void) {
     world_clock += 6000;
     join_test_thread(&waiting.thread);
     patient_lock_release(held);
-    if (strstr(waiting.answer, "failed: another action on this endpoint is still open") == NULL) {
+    if (strstr(waiting.answer, "failed: another action on this provider is still open") == NULL) {
         check_fail("another action is open", "the one that waited answered %s", waiting.answer);
     }
     cJSON_free(waiting.answer);

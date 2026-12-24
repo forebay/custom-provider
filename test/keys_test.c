@@ -16,8 +16,8 @@ static int is_true(const void *data) {
 #define KEY_SAVED "\"state\": \"ready\", \"said\": \"key saved\""
 #define NO_KEY "\"state\": \"problem\", \"said\": \"no key saved for this address\", \"fix\": \"set its key\""
 #define UNUSED_KEY(id)                                                                                               \
-    "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no endpoint uses\", " \
-    "\"fix\": \"add the endpoint again, or remove the key\"}"
+    "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no provider uses\", " \
+    "\"fix\": \"add the provider again, or remove the key\"}"
 
 /** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
 static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *endpoint, const char *base_url,
@@ -523,7 +523,7 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     weivel_c_operation_answer answer;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
-    expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no endpoint called ghost");
+    expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no provider called ghost");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "at least one model id");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the endpoints setting");
     expect_failed(called_with(&keys, "set", "ghost", "https://open.example", "typed-key", &answer), &answer,
@@ -532,8 +532,8 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     expect_failed(called(&keys, "set", "open", "typed\r\nx: 1", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "", &answer), &answer, "the key is empty");
     expect_failed(called(&keys, "set", "open", NULL, &answer), &answer, "or write it to the command's standard input");
-    expect_failed(called(&keys, "remove", "../open", NULL, &answer), &answer, "needs an endpoint's id");
-    expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs an endpoint's id");
+    expect_failed(called(&keys, "remove", "../open", NULL, &answer), &answer, "needs a provider's id");
+    expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs a provider's id");
     world.refuse_secrets = "the secrets file is locked";
     expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the secrets file is locked");
     expect_failed(called(&keys, "list", NULL, NULL, &answer), &answer, "the secrets file is locked");
@@ -567,7 +567,7 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
                     "{\"id\": \"b\", \"context\": 8192, \"output\": 512}]}, "
                     "{\"id\": \"typed\", \"label\": \"typed\", \"state\": \"problem\", \"said\": \"base URL may not carry a "
                     "user name or a password: the key is set with the set-key action\", " REPAIR "}, "
-                    "{\"label\": \"an endpoint without an id\", \"state\": \"problem\", \"said\": \"endpoint id is "
+                    "{\"label\": \"a provider without an id\", \"state\": \"problem\", \"said\": \"provider id is "
                     "required\", " REPAIR "}], "
                     "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\", \"item\": \"open\"}, "
                     "{\"id\": \"new/a\", \"name\": \"new / a\", \"item\": \"new\"}, {\"id\": \"new/b\", \"name\": \"new / b\", \"item\": \"new\"}]}");
@@ -696,7 +696,7 @@ static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
     expect_answered(called(&keys, "resume", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
     expect_state(&keys, "ready", "key saved");
     expect_served(&world, "open/small", OPENAI_WHOLE);
-    expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no endpoint called ghost");
+    expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no provider called ghost");
     world_close(&world);
 }
 

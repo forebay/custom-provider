@@ -8,7 +8,7 @@
 #include "spisor/allocation.h"
 #include "text.h"
 
-#define BROKEN_STREAM "custom-provider: the endpoint's stream broke: "
+#define BROKEN_STREAM "custom-provider: the provider's stream broke: "
 
 struct forebay_provider_stream {
     upstream_call call;

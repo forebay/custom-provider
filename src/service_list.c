@@ -55,6 +55,15 @@ void service_list_free(service_list *list) {
     }
 }
 
+size_t service_count(const service_list *list) {
+    const spisor_value *entries = list == NULL ? NULL : member(&list->tree.root, "ready");
+    return entries != NULL && entries->kind == SPISOR_VALUE_LIST ? entries->count : 0;
+}
+
+const spisor_value *service_at(const service_list *list, size_t index) {
+    return &member(&list->tree.root, "ready")->items[index];
+}
+
 const spisor_value *service_named(const service_list *list, const char *id) {
     return list == NULL ? NULL : with_id(member(&list->tree.root, "ready"), id);
 }
@@ -76,6 +85,15 @@ const char *service_accounts_warning(const spisor_value *service) {
 
 const char *service_address(const spisor_value *service) {
     return text_member(member(service, "input"), "baseUrl");
+}
+
+int service_checks_keys(const spisor_value *service) {
+    const spisor_value *checks = member(member(service, "modelsAt"), "checksKey");
+    return checks != NULL && checks->kind == SPISOR_VALUE_BOOLEAN && checks->boolean;
+}
+
+const char *service_silent_advice(const spisor_value *service) {
+    return text_member(service, "whenSilent");
 }
 
 int service_takes_no_key(const spisor_value *service) {

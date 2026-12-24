@@ -35,8 +35,8 @@ static const item_words UNREADABLE = {"problem", "the list of its accounts could
 static const item_words PAUSED = {"paused", "paused", NULL};
 static const item_words LIMITED = {"limited", NULL, NULL};
 static const item_words KEY_SAVED = {"ready", "key saved", NULL};
-static const item_words KEY_UNUSED = {"unused", "a saved key no endpoint uses",
-                                      "add the endpoint again, or remove the key"};
+static const item_words KEY_UNUSED = {"unused", "a saved key no provider uses",
+                                      "add the provider again, or remove the key"};
 
 static int add_text(cJSON *shown, const char *name, const char *text) {
     return cJSON_AddStringToObject(shown, name, text) != NULL;
@@ -187,7 +187,7 @@ static int offer_address(const endpoint *item, cJSON *shown) {
         return 1;
     }
     char *offer = text_joined("the list of services has another address for it now, ", address,
-                              "; to have your key and prompts go there, remove the endpoint and add it again", NULL);
+                              "; to have your key and prompts go there, remove the provider and add it again", NULL);
     int added = offer != NULL && add_text(shown, "fix", offer);
     spisor_memory_release(offer);
     return added;
@@ -205,7 +205,7 @@ static const char *label_of(const endpoint *item) {
     if (item->label != NULL && item->label[0] != '\0') {
         return item->label;
     }
-    return item->id == NULL ? "an endpoint without an id" : item->id;
+    return item->id == NULL ? "a provider without an id" : item->id;
 }
 
 /** A new item at the end of `items`, named `label` and `id`, NULL for none; NULL out of memory. */

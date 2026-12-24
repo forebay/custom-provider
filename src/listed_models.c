@@ -3,7 +3,11 @@
 #include <string.h>
 
 #include "endpoint_rules.h"
+#include "spisor/allocation.h"
 #include "text.h"
+
+/** The most bytes shown of what a service calls a model. */
+#define NAME_MOST 120
 
 /** Where an answer has its models and each of them its members, a dot between the names of a member inside another. */
 typedef struct list_shape {
@@ -80,22 +84,6 @@ static const char *id_of(const list_shape *shape, const spisor_value *model) {
     return id != NULL && stripped > 0 && strncmp(id, shape->strip, stripped) == 0 ? id + stripped : id;
 }
 
-static const char *chosen_id(const cJSON *choice) {
-    const cJSON *value = cJSON_GetObjectItemCaseSensitive(choice, "value");
-    return cJSON_IsString(value) ? value->valuestring
-                                 : cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(value, "id"));
-}
-
-static cJSON *choice_of(const cJSON *choices, const char *id) {
-    cJSON *choice = NULL;
-    cJSON_ArrayForEach(choice, choices) {
-        if (strcmp(chosen_id(choice), id) == 0) {
-            return choice;
-        }
-    }
-    return NULL;
-}
-
 static int add_size(cJSON *record, const char *name, uint64_t size) {
     return size == 0 || cJSON_AddNumberToObject(record, name, (double)size) != NULL;
 }
@@ -135,25 +123,26 @@ static cJSON *model_record(const list_shape *shape, const spisor_value *model, c
     return whole ? cJSON_CreateString(id) : NULL;
 }
 
-/** Adds the choice, `value` moved into it; 0 out of memory. */
-static int add_choice(cJSON *choices, cJSON *value, const char *id, const char *name) {
-    cJSON *choice = cJSON_CreateObject();
-    if (choice == NULL || !cJSON_AddItemToObject(choice, "value", value)) {
+/** Adds the model with what the service calls it as plain text, nothing when that says no more than its id; 0 out of memory. */
+static int add_named(model_choices *choices, cJSON *value, const char *id, const char *name) {
+    char *plain = name == NULL ? NULL : text_plain(name, NAME_MOST);
+    if (name != NULL && plain == NULL) {
         cJSON_Delete(value);
-        cJSON_Delete(choice);
         return 0;
     }
-    int whole = cJSON_AddStringToObject(choice, "label", id) != NULL &&
-                (name == NULL || strcmp(name, id) == 0 || cJSON_AddStringToObject(choice, "said", name) != NULL);
-    if (!whole || !cJSON_AddItemToArray(choices, choice)) {
-        cJSON_Delete(choice);
-        return 0;
-    }
-    return 1;
+    int says_more = plain != NULL && *plain != '\0' && strcmp(plain, id) != 0;
+    int added = model_choices_add(choices, value, id, says_more ? plain : NULL);
+    spisor_memory_release(plain);
+    return added;
+}
+
+/** Whether a request can name the model and its user can pick it. */
+static int is_usable(const endpoint *item, const char *id) {
+    return id != NULL && strlen(id) <= MODEL_ID_MOST && text_is_visible(id) && endpoint_model_problem(item, id) == NULL;
 }
 
 int listed_models_add(const endpoint *item, const spisor_value *service, const spisor_value *listed_at,
-                      const spisor_value *answer, cJSON *choices, size_t *added) {
+                      const spisor_value *answer, model_choices *choices, size_t *added) {
     const list_shape shape = shape_of(item, listed_at);
     const spisor_value *models = at_path(answer, shape.list);
     *added = 0;
@@ -161,12 +150,15 @@ int listed_models_add(const endpoint *item, const spisor_value *service, const s
         const spisor_value *model = &models->items[index];
         const char *id = id_of(&shape, model);
         service_model known;
-        if (id == NULL || !text_is_visible(id) || endpoint_model_problem(item, id) != NULL || !is_wanted(&shape, model) ||
-            choice_of(choices, id) != NULL) {
+        if (!is_usable(item, id) || !is_wanted(&shape, model) || model_choice_of(choices, id) != NULL) {
             continue;
         }
+        if (choices->count == MODEL_CHOICES_MOST) {
+            choices->is_cut = 1;
+            return 1;
+        }
         cJSON *value = service_model_named(service, id, &known) ? cJSON_CreateString(id) : model_record(&shape, model, id);
-        if (!add_choice(choices, value, id, shape.name == NULL ? NULL : text_of(at_path(model, shape.name)))) {
+        if (!add_named(choices, value, id, shape.name == NULL ? NULL : text_of(at_path(model, shape.name)))) {
             return 0;
         }
         ++*added;
@@ -178,27 +170,27 @@ static int is_marked(const spisor_value *model) {
     return member(model, "marked") != NULL;
 }
 
-int known_models_add(const spisor_value *service, cJSON *choices) {
+int known_models_add(const spisor_value *service, model_choices *choices) {
     const spisor_value *models = member(service, "models");
     for (size_t index = 0; models != NULL && index < models->count; index++) {
         const char *id = text_of(member(&models->items[index], "id"));
-        if (choice_of(choices, id) == NULL && !add_choice(choices, cJSON_CreateString(id), id, NULL)) {
+        if (model_choice_of(choices, id) == NULL && !model_choices_add(choices, cJSON_CreateString(id), id, NULL)) {
             return 0;
         }
     }
     return known_models_mark(service, choices);
 }
 
-int known_models_mark(const spisor_value *service, cJSON *choices) {
+int known_models_mark(const spisor_value *service, model_choices *choices) {
     const spisor_value *models = member(service, "models");
     for (size_t index = models == NULL ? 0 : models->count; index > 0; index--) {
         const spisor_value *model = &models->items[index - 1];
-        cJSON *choice = is_marked(model) ? choice_of(choices, text_of(member(model, "id"))) : NULL;
+        cJSON *choice = is_marked(model) ? model_choice_of(choices, text_of(member(model, "id"))) : NULL;
         if (choice != NULL && cJSON_AddTrueToObject(choice, "marked") == NULL) {
             return 0;
         }
         if (choice != NULL) {
-            cJSON_InsertItemInArray(choices, 0, cJSON_DetachItemViaPointer(choices, choice));
+            cJSON_InsertItemInArray(choices->list, 0, cJSON_DetachItemViaPointer(choices->list, choice));
         }
     }
     return 1;

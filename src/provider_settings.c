@@ -90,6 +90,18 @@ spisor_status provider_settings_read(const setting_source *source, const runtime
     return status == SPISOR_OK ? read_endpoints(source, http, &settings->endpoints, refusal) : status;
 }
 
+spisor_status provider_asked_read(const setting_source *source, const runtime_http *http, endpoint_list *asked,
+                                  spisor_refusal *refusal) {
+    memset(asked, 0, sizeof *asked);
+    spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
+    spisor_status status = read_setting(source, "asked", &tree, refusal);
+    if (status != SPISOR_OK || tree.root.kind == SPISOR_VALUE_LIST) {
+        return status == SPISOR_OK ? endpoint_list_read(http, source->services, &tree, asked, refusal) : status;
+    }
+    spisor_value_release(&tree);
+    return SPISOR_OK;
+}
+
 void provider_settings_release(provider_settings *settings) {
     for (size_t index = 0; index < settings->problem_count; index++) {
         spisor_memory_release(settings->problems[index]);

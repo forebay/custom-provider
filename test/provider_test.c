@@ -46,7 +46,7 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
     CHECK(answer.provider.model_count == 3 && strcmp(answer.provider.models[1].id, "gem/flash") == 0);
     CHECK(answer.provider.default_model == NULL);
-    CHECK(strstr(world.log, "warn custom-provider skips the endpoint broken: at least one model id") != NULL);
+    CHECK(strstr(world.log, "warn custom-provider skips the provider broken: at least one model id") != NULL);
     world.definition->release_models_answer(world.definition->context, &answer);
     CHECK(answer.storage == NULL && answer.size == sizeof answer);
     world_close(&world);
@@ -61,8 +61,8 @@ static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(vo
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
     CHECK(answer.provider.model_count == 3);
     world.definition->release_models_answer(world.definition->context, &answer);
-    CHECK(strstr(world.log, "warn custom-provider warns of the endpoint open: " FAKE_CLEAR_NOTE) != NULL);
-    CHECK(strstr(world.log, "endpoint ant") == NULL);
+    CHECK(strstr(world.log, "warn custom-provider warns of the provider open: " FAKE_CLEAR_NOTE) != NULL);
+    CHECK(strstr(world.log, "provider ant") == NULL);
     expect_served(&world, "open/small", OPENAI_WHOLE);
     CHECK(strcmp(world.http.url, "POST http://192.168.0.2:8080/v1/chat/completions") == 0);
     world_close(&world);
@@ -555,8 +555,8 @@ static void leaves_a_message_past_the_answer_s_size_alone(void) {
 }
 
 static void answers_what_it_cannot_serve(void) {
-    refuses_and_sends_nothing("small", 400, "FOREBAY_REPLY_INVALID_REQUEST", "model must be <endpointId>/<model>, got: small");
-    refuses_and_sends_nothing("ghost/small", 410, "FOREBAY_REPLY_API_ERROR", "unknown endpoint ghost");
+    refuses_and_sends_nothing("small", 400, "FOREBAY_REPLY_INVALID_REQUEST", "model must be <provider>/<model>, got: small");
+    refuses_and_sends_nothing("ghost/small", 410, "FOREBAY_REPLY_API_ERROR", "unknown provider ghost");
     refuses_and_sends_nothing("broken/m", 410, "FOREBAY_REPLY_API_ERROR", "cannot be used: at least one model id");
     answers_400_when_the_format_cannot_hold_the_request();
     answers_401_naming_the_action_without_a_usable_key(NULL);
@@ -564,7 +564,7 @@ static void answers_what_it_cannot_serve(void) {
     throws_when_the_secrets_or_the_accounts_refuse();
     throws_what_http_refuses_with();
     throws_a_whole_answer_that_breaks_off();
-    answers_502_for_an_answer_it_cannot_use("{}", "<html>", "the answer of endpoint open is not in its format");
+    answers_502_for_an_answer_it_cannot_use("{}", "<html>", "the answer of provider open is not in its format");
     answers_502_for_an_answer_it_cannot_use("{\"body_limit_bytes\": 16}", OPENAI_WHOLE,
                                             "is longer than the body_limit_bytes setting");
 }

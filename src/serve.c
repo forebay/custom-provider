@@ -115,7 +115,7 @@ static spisor_status encode_and_send(serving *request, const forebay_ir_request 
     } else if (serving_is_refusal(status)) {
         status = answer_invalid(request, refusal.detail != NULL
                                              ? refusal.detail
-                                             : "custom-provider: the request does not fit the endpoint's format");
+                                             : "custom-provider: the request does not fit the provider's format");
     }
     spisor_refusal_release(&refusal);
     return status;
@@ -148,7 +148,7 @@ static int is_answered(const serving *request) {
 static spisor_status send_without_thinking(serving *request, const forebay_ir_request *asked) {
     log_line(request, PROVIDER_LOG_WARNING,
              text_joined("custom-provider asks ", request->argument->request->model,
-                         " again without its earlier thinking, which the endpoint could not read", NULL));
+                         " again without its earlier thinking, which the provider could not read", NULL));
     request->blamed = request->body.last_sealed;
     upstream_call_forget_answer(&request->call);
     upstream_request_release(&request->request);
@@ -215,7 +215,7 @@ static spisor_status send_as_asked(serving *request) {
 static spisor_status answer_limited(serving *request, const endpoint_claim *claim) {
     failure_retry retry = serving_retry_until(1, claim->available_at, request->now);
     own_failure cooling = {RATE_LIMITED_STATUS, FOREBAY_REPLY_RATE_LIMITED, NULL, retry};
-    return serving_answer_about_endpoint(request, cooling, "custom-provider: endpoint ", " is cooling down");
+    return serving_answer_about_endpoint(request, cooling, "custom-provider: provider ", " is cooling down");
 }
 
 /** Answers a refused account as its endpoint's own refusal is handed on, so one wrong key has one outcome whenever it is asked. */
@@ -226,19 +226,19 @@ static spisor_status answer_refused(serving *request, const endpoint_claim *clai
     const char *why = has_no_credit
                           ? " has no credit left: top it up at the vendor, then use the try-again action, or wait ten minutes"
                           : " just refused the key: set another with the set-key action";
-    return serving_answer_about_endpoint(request, refused, "custom-provider: endpoint ", why);
+    return serving_answer_about_endpoint(request, refused, "custom-provider: provider ", why);
 }
 
 /** The user paused the endpoint, which only its resume ends. */
 static spisor_status answer_paused(serving *request) {
     own_failure paused = {UNAVAILABLE_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, paused, "custom-provider: endpoint ",
+    return serving_answer_about_endpoint(request, paused, "custom-provider: provider ",
                                          " is paused: resume it with the resume action");
 }
 
 static spisor_status answer_without_key(serving *request) {
     own_failure failure = {NO_KEY_STATUS, FOREBAY_REPLY_API_ERROR, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, failure, "custom-provider: endpoint ",
+    return serving_answer_about_endpoint(request, failure, "custom-provider: provider ",
                                          " has no usable API key for its base URL: set one with the set-key action");
 }
 

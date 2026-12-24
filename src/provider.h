@@ -22,7 +22,8 @@ typedef struct provider_hooks {
     endpoint_accounts accounts;
     const weivel_standard_secrets *secrets;
     setting_source settings;
-    /** The text of services.json, NULL for none; the provider reads it into `settings.services`. */
+    /** The text of services.json, NULL for none; the provider reads it into `settings.services`, and goes on without
+     * a broken one. */
     const char *services;
     double (*now)(void);
     void (*log)(void *data, provider_log_level level, const char *line);

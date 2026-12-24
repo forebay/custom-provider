@@ -24,6 +24,13 @@ void text_make_lower_case(char *text);
 /** Whether `text` starts with `start`, which is in lower case, ignoring the case of its ASCII letters. */
 int text_starts_with(const char *text, const char *start);
 
+/**
+ * A copy of a stranger's text that acts on nothing that draws it, at most `most` bytes long: without control characters and
+ * without the invisible ones that turn a text's direction, break a line or hide in it; freed by the caller, NULL out of
+ * memory. What is no UTF-8 is ASCII afterwards.
+ */
+char *text_plain(const char *text, size_t most);
+
 /** Replaces every byte past ASCII with '?' when `text` is not well-formed UTF-8. */
 void text_make_utf8(char *text);
 

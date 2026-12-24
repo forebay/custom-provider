@@ -240,7 +240,7 @@ static void refused_thinking_is_left_out_of_one_more_try(void) {
     expect_body(&world, "the second try", "\"content\":\"Hi\"", 1);
     CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 400);
     CHECK(strstr(world.log, "warn custom-provider asks res/large again without its earlier thinking, which the "
-                            "endpoint could not read") != NULL);
+                            "provider could not read") != NULL);
     world_release(&world, &answer);
     world_close(&world);
 }

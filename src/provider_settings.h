@@ -37,6 +37,13 @@ typedef struct provider_settings {
 spisor_status provider_settings_read(const setting_source *source, const runtime_http *http,
                                      provider_settings *settings, spisor_refusal *refusal);
 
+/**
+ * The list an endpoint stands in while its user is asked for its models, read as `endpoints` is; empty unless OK, and while
+ * nobody is asked.
+ */
+spisor_status provider_asked_read(const setting_source *source, const runtime_http *http, endpoint_list *asked,
+                                  spisor_refusal *refusal);
+
 void provider_settings_release(provider_settings *settings);
 
 #endif
