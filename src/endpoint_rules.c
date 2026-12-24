@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "named_headers.h"
 #include "spisor/allocation.h"
 #include "text.h"
 #include "upstream_request.h"
@@ -17,7 +18,8 @@
     "sampling must be true or false: whether the model takes temperature and top_p though it may think"
 #define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output, efforts, sampling and models"
+    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, service, headers, context, "    \
+    "output, efforts, sampling and models"
 
 static int is_blank(const char *text) {
     return text == NULL || text[strspn(text, " \t\r\n")] == '\0';
@@ -184,6 +186,7 @@ static const char *dialect_problem(const endpoint *item) {
 static const char *serving_problem(const endpoint *item) {
     const char *problem = base_url_problem(item->base_url, item->clear_note != NULL);
     problem = problem != NULL ? problem : dialect_problem(item);
+    problem = problem != NULL ? problem : named_headers_problem(item->headers);
     return problem != NULL ? problem : models_problem(item);
 }
 

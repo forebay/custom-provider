@@ -46,6 +46,7 @@ add_library(custom_provider_objects OBJECT
     src/failure.c
     src/keyed_accounts.c
     src/listed_accounts.c
+    src/named_headers.c
     src/named_wait.c
     src/model_rests.c
     src/noted_keys.c
