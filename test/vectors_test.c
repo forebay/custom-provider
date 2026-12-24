@@ -199,7 +199,7 @@ static void read_endpoints(const cJSON *argument, endpoint_list *endpoints) {
     fake_http http;
     fake_http_open(&http);
     CHECK(spisor_value_of_json(setting == NULL ? none : setting, &tree) == SPISOR_OK);
-    CHECK(endpoint_list_read(&http.definition, &tree, endpoints, NULL) == SPISOR_OK);
+    CHECK(endpoint_list_read(&http.definition, NULL, &tree, endpoints, NULL) == SPISOR_OK);
     cJSON_Delete(none);
 }
 

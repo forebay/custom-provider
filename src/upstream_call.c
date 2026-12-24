@@ -33,10 +33,12 @@ spisor_status upstream_call_open(upstream_call *call, const upstream_request *re
     runtime_http_request sent = SPISOR_INIT(runtime_http_request);
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
     sent.url = request->url;
-    sent.method = "POST";
-    sent.body = sending->body->bytes;
-    sent.body_length = sending->body->length;
-    sent.content_type = "application/json";
+    sent.method = request->method;
+    if (sending->body != NULL) {
+        sent.body = sending->body->bytes;
+        sent.body_length = sending->body->length;
+        sent.content_type = "application/json";
+    }
     sent.header_lines = request->header_lines;
     sent.header_line_count = request->header_line_count;
     sent.secret_header_lines = secret_lines;

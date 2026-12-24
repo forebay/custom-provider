@@ -21,13 +21,18 @@ typedef struct account_request {
     const char *key;
     /** Whether the endpoint was added just now, so its first account is meant and nothing is kept of a refusal. */
     int is_endpoint_new;
+    /** Whether the user agreed to what the service's terms say of several accounts. */
+    int is_agreed;
 } account_request;
 
 /** Stores the key as the account's and forgets its cooldown; `{"endpoint", "hasKey", "warning"?}`. */
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal);
 
-/** Adds an account behind the others; `{"endpoint", "account", "hasKey", "warning"?}`. */
+/**
+ * Adds an account behind the others; `{"endpoint", "account", "hasKey", "warning"?}`. A second one at a service whose terms
+ * speak against it is asked about first: `{"ask": {"input": "agree", "say": <what they say>}}`.
+ */
 spisor_status account_add(const custom_provider *provider, const account_request *request, cJSON *answer,
                           spisor_refusal *refusal);
 

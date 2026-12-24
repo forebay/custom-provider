@@ -208,7 +208,10 @@ custom_provider *custom_provider_open(const provider_hooks *hooks) {
     provider->lowered = said_once_create();
     provider->notes = said_once_create();
     provider->refused = refused_thinking_create();
-    if (provider->calls == NULL || provider->lowered == NULL || provider->notes == NULL || provider->refused == NULL) {
+    int is_listed = hooks->services == NULL || service_list_open(hooks->services, &provider->services) == SPISOR_OK;
+    provider->hooks.settings.services = provider->services;
+    if (provider->calls == NULL || provider->lowered == NULL || provider->notes == NULL || provider->refused == NULL ||
+        !is_listed) {
         custom_provider_close(provider);
         return NULL;
     }
@@ -222,6 +225,7 @@ void custom_provider_close(custom_provider *provider) {
         said_once_free(provider->notes);
         refused_thinking_free(provider->refused);
         token_table_free(provider->calls);
+        service_list_free(provider->services);
         spisor_memory_release(provider);
     }
 }

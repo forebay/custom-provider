@@ -176,12 +176,29 @@ static spisor_status say_of_endpoint(const provider_hooks *hooks, const endpoint
     return say_keyed(hooks, item, shown, refusal);
 }
 
+/**
+ * Offers the address the list has for the endpoint's service now, where the item has nothing more pressing to fix.
+ *
+ * @implNote Never taken over by itself: a key goes only where its user sent it.
+ */
+static int offer_address(const endpoint *item, cJSON *shown) {
+    const char *address = service_address(item->service);
+    if (address == NULL || strcmp(address, item->base_url) == 0 || cJSON_HasObjectItem(shown, "fix")) {
+        return 1;
+    }
+    char *offer = text_joined("the list of services has another address for it now, ", address,
+                              "; to have your key and prompts go there, remove the endpoint and add it again", NULL);
+    int added = offer != NULL && add_text(shown, "fix", offer);
+    spisor_memory_release(offer);
+    return added;
+}
+
 /** @implNote A skipped endpoint's base url is left out, since one is skipped for holding a password. */
 static int add_facts(const endpoint *item, cJSON *shown) {
     const char *warning = endpoint_warning(item);
     return item->problem != NULL ||
            (add_text(shown, "baseUrl", item->base_url) && add_text(shown, "format", item->format_name) &&
-            add_models(item, shown) && (warning == NULL || add_text(shown, "warning", warning)));
+            add_models(item, shown) && offer_address(item, shown) && (warning == NULL || add_text(shown, "warning", warning)));
 }
 
 static const char *label_of(const endpoint *item) {

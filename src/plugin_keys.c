@@ -7,6 +7,7 @@
 #include "endpoint_items.h"
 #include "endpoint_pause.h"
 #include "endpoint_rules.h"
+#include "model_question.h"
 #include "spisor/allocation.h"
 #include "spisor/json_value.h"
 #include "text.h"
@@ -108,12 +109,22 @@ static const char *text_argument(const weivel_standard_value *arguments, const c
     return NULL;
 }
 
+static int has_argument(const weivel_standard_value *arguments, const char *name) {
+    for (size_t index = 0; index < arguments->count; index++) {
+        if (strcmp(arguments->entries[index].key, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static account_request request_of(const weivel_standard_value *arguments) {
     account_request request;
     request.endpoint = text_argument(arguments, "endpoint");
     request.account = text_argument(arguments, "account");
     request.name = text_argument(arguments, "name");
     request.key = text_argument(arguments, "key");
+    request.is_agreed = text_argument(arguments, "agree") != NULL;
     request.is_endpoint_new = text_argument(arguments, "baseUrl") != NULL;
     return request;
 }
@@ -132,8 +143,12 @@ static spisor_status refuse_without_key(const char *action, spisor_refusal *refu
 static spisor_status set_key(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,
                              spisor_refusal *refusal) {
     const account_request request = request_of(arguments);
-    return request.endpoint == NULL || request.key == NULL ? refuse_without_key("set-key", refusal)
-                                                           : account_set_key(provider, &request, answer, refusal);
+    if (request.endpoint == NULL || (request.key == NULL && !request.is_endpoint_new)) {
+        return refuse_without_key("set-key", refusal);
+    }
+    return request.is_endpoint_new && !has_argument(arguments, "models")
+               ? model_question_ask(provider, request.endpoint, request.key, answer, refusal)
+               : account_set_key(provider, &request, answer, refusal);
 }
 
 static spisor_status add_account(const custom_provider *provider, const weivel_standard_value *arguments, cJSON *answer,

@@ -30,14 +30,16 @@
       "label": "Add a custom endpoint",
       "note": "Any server that speaks one of OpenAI's two formats, Gemini's or Anthropic's. Its address gets the key and every prompt you send to it.",
       "inputs": {
-        "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as groq"},
-        "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.groq.com/openai/v1"},
+        "endpoint": {"type": "text", "label": "Short name", "help": "letters, digits, dots and dashes, such as quark"},
+        "baseUrl": {"type": "text", "label": "Address", "help": "such as https://api.quark.example/v1"},
         "format": {"type": "choice", "label": "Format", "help": "openai-responses for OpenAI itself, whose newest models think and use tools only this way; openai for nearly every other server that calls itself OpenAI compatible; gemini for Google; anthropic for Anthropic and servers compatible with it", "choices": ["openai-responses", "openai", "gemini", "anthropic"]},
-        "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them"},
+        "models": {"type": "list", "label": "Models", "help": "their names at this address, with commas between them", "asked": true},
         "efforts": {"type": "list", "label": "Efforts the models take", "help": "how hard a model may be told to think, from none, minimal, low, medium, high, xhigh and max, as its maker's page lists them; without this the effort you choose is not sent", "optional": true},
-        "key": {"type": "secret", "label": "Key", "help": "any text for a server that checks none"}
+        "service": {"type": "text", "label": "Service", "help": "one of those that are ready to pick", "asked": true},
+        "key": {"type": "secret", "label": "Key", "help": "left empty for a server on this PC or in your own network that checks none", "optional": true}
       },
-      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models", "efforts": "efforts"}},
+      "ready": {"file": "services.json", "input": "service"},
+      "setting": {"key": "endpoints", "add": {"id": "endpoint", "baseUrl": "baseUrl", "format": "format", "models": "models", "efforts": "efforts", "service": "service"}},
       "call": {"service": "custom-provider:keys", "method": "set"}
     },
     "endpoints": {
@@ -75,7 +77,8 @@
       "inputs": {
         "endpoint": {"type": "text", "label": "Endpoint id"},
         "name": {"type": "text", "label": "Name", "help": "a word you know it by, such as work", "optional": true},
-        "key": {"type": "secret", "label": "Its key", "help": "of another account than those already here"}
+        "key": {"type": "secret", "label": "Its key", "help": "of another account than those already here"},
+        "agree": {"type": "choice", "label": "Add it all the same", "choices": ["yes"], "asked": true}
       },
       "call": {"service": "custom-provider:keys", "method": "add"}
     },
