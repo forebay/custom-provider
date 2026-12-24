@@ -54,6 +54,9 @@ typedef struct fake_script {
     /** Called once while the next open is answered, NULL for nothing, so a test can have more happen meanwhile. */
     void (*meanwhile)(void *data);
     void *meanwhile_data;
+    /** What every open after the first is answered with, NULL for the same again. */
+    const struct fake_script *then;
+    int is_used;
 } fake_script;
 
 typedef struct fake_http {
@@ -149,6 +152,10 @@ static inline spisor_status fake_open(void *context, const runtime_http_request 
     fake_http *http = context;
     fake_record(http, request);
     http->opened++;
+    if (http->script.is_used && http->script.then != NULL) {
+        http->script = *http->script.then;
+    }
+    http->script.is_used = 1;
     fake_have_more_happen(http);
     if (http->script.refuse_open != NULL) {
         return spisor_refuse(refusal, http->script.refuse_open, "a fix the provider keeps to itself");

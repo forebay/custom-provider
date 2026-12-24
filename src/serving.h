@@ -35,8 +35,8 @@ typedef struct serving {
     char *origin;
     /** Set in place of an answer when the endpoint could not read the thinking the request gave back to it. */
     int is_thinking_refused;
-    /** Set once the request was sent a second time, whose refusal is the answer. */
-    int is_tried_again;
+    /** The mark of the thinking the first try was refused for, 0 before a second one, whose refusal is the answer. */
+    uint64_t blamed;
     wire_codec codec;
     wire_body body;
     upstream_request request;

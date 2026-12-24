@@ -100,8 +100,10 @@ static void log_left_out(const serving *request) {
 
 /** Encodes the request without the thinking refused so far, sends it and answers; one its format cannot hold answers a 400. */
 static spisor_status encode_and_send(serving *request, const forebay_ir_request *asked) {
-    uint64_t refused[REFUSED_THINKING_MOST];
-    const wire_asking asking = {request->origin, refused, refused_thinking_copy(request->provider->refused, refused),
+    uint64_t refused[REFUSED_THINKING_MOST + 1];
+    size_t refused_count = refused_thinking_copy(request->provider->refused, refused);
+    refused[refused_count] = request->blamed;
+    const wire_asking asking = {request->origin, refused, refused_count + 1,
                                 endpoint_takes_sampling(request->resolution.endpoint, asked->model)};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     request->codec = wire_codec_of(&request->provider->hooks.formats, request->resolution.endpoint->format);
@@ -133,18 +135,29 @@ static void log_lowered(const serving *request, uint64_t most) {
     spisor_memory_release(line);
 }
 
-/** Sends the request again without the thinking the endpoint refused, which no later request gives back either. */
+/** Whether the request was answered with what the model said. */
+static int is_answered(const serving *request) {
+    return request->answer->kind == FOREBAY_PROVIDER_HANDLE_RESPONSE ||
+           request->answer->kind == FOREBAY_PROVIDER_HANDLE_STREAM;
+}
+
+/**
+ * Sends the request again without the thinking the endpoint refused, which no later request gives back either once this
+ * one is answered: refused as well, it shows that the thinking was not why.
+ */
 static spisor_status send_without_thinking(serving *request, const forebay_ir_request *asked) {
     log_line(request, PROVIDER_LOG_WARNING,
              text_joined("custom-provider asks ", request->argument->request->model,
                          " again without its earlier thinking, which the endpoint could not read", NULL));
-    refused_thinking_note(request->provider->refused, request->body.last_sealed);
-    request->is_thinking_refused = 0;
-    request->is_tried_again = 1;
+    request->blamed = request->body.last_sealed;
     upstream_call_forget_answer(&request->call);
     upstream_request_release(&request->request);
     request->codec.format->release_body(request->codec.service, &request->body);
-    return encode_and_send(request, asked);
+    spisor_status status = encode_and_send(request, asked);
+    if (status == SPISOR_OK && is_answered(request)) {
+        refused_thinking_note(request->provider->refused, request->blamed);
+    }
+    return status;
 }
 
 static spisor_status send_to_account(serving *request, const forebay_ir_request *asked) {

@@ -215,6 +215,14 @@ static void look_at_first_try(void *data) {
 
 static const char *const REFUSED_CHUNKS[] = {REFUSED_THINKING};
 static const char *const OTHER_CHUNKS[] = {ANOTHER_REFUSAL};
+static const char *const ANSWER_CHUNKS[] = {RESPONSES_WHOLE};
+
+/** Refuses the thinking of the first request, and answers whatever comes after it. */
+static void script_one_refusal(provider_world *world) {
+    static const fake_script ANSWER = {.status = 200, .chunks = ANSWER_CHUNKS, .chunk_count = 1};
+    world_script(world, 400, REFUSED_CHUNKS, 1);
+    world->http.script.then = &ANSWER;
+}
 
 static void refused_thinking_is_left_out_of_one_more_try(void) {
     provider_world world;
@@ -245,7 +253,7 @@ static void a_refusal_is_remembered_for_the_turns_after_it(void) {
     forebay_ir_message messages[5];
     open_world(&world);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
-    world_script(&world, 400, REFUSED_CHUNKS, 1);
+    script_one_refusal(&world);
     ask(&world, &held.request);
     memcpy(messages, held.messages, sizeof held.messages);
     later[0] = held.answer[0];
@@ -263,6 +271,21 @@ static void a_refusal_is_remembered_for_the_turns_after_it(void) {
     expect_body(&world, "the turn after a refusal", "SEALED", 0);
     expect_body(&world, "the turn after a refusal", "FRESH", 1);
     CHECK(times_in(world.log, "again without its earlier thinking") == 1);
+    world_close(&world);
+}
+
+/** A second try that is refused too shows that the thinking was not why, so the next turn gives it back. */
+static void thinking_is_blamed_only_once_a_try_without_it_works(void) {
+    provider_world world;
+    conversation held;
+    open_world(&world);
+    begin_conversation(&held, "res/large", NOTE("res/1/large"));
+    world_script(&world, 400, REFUSED_CHUNKS, 1);
+    ask(&world, &held.request);
+    CHECK(world.http.opened == 2);
+    world_script(&world, 200, ANSWER_CHUNKS, 1);
+    ask(&world, &held.request);
+    expect_body(&world, "the turn after two refusals", "SEALED", 1);
     world_close(&world);
 }
 
@@ -415,6 +438,7 @@ int main(void) {
     refused_thinking_is_left_out_of_one_more_try();
     no_other_refusal_is_tried_again();
     a_refusal_is_remembered_for_the_turns_after_it();
+    thinking_is_blamed_only_once_a_try_without_it_works();
     thinking_does_not_follow_the_endpoint_to_another_address();
     sampling_is_sent_where_the_setting_says_it_is_taken();
     an_effort_reaches_each_format_as_its_model_takes_it();
