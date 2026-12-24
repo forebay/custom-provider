@@ -16,6 +16,9 @@ spisor_status endpoint_key_read(const weivel_standard_secrets *secrets, const en
 spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const char *id, const char *account,
                                 spisor_refusal *refusal);
 
+/** Whether it is what endpoint_key_choose answers where no key was given. */
+int endpoint_key_is_stand_in(const char *key);
+
 /** Overwrites the key's bytes and frees it. NULL does nothing. */
 void endpoint_key_release(char *key);
 

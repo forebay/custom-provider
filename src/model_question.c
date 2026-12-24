@@ -21,8 +21,7 @@
 #define ANSWER_BYTES (4u * 1024 * 1024)
 #define MOST_PAGES 20
 #define STATUS_BYTES 40
-#define IN_TEXT(number) #number
-#define CUT_NOTE(most) " It lists more than " IN_TEXT(most) "; the first " IN_TEXT(most) " are here."
+#define PART_NOTE " This is only the first part of its list; a model that is not in it can be typed."
 /** A token no request carries, so that cancelling one never ends a question. */
 #define QUESTION_TOKEN UINT64_MAX
 
@@ -161,16 +160,22 @@ static spisor_status refuse_key(const question *asked, spisor_refusal *refusal) 
                        "check that the whole key was copied and that it is one for this service, then send it again");
 }
 
+static double end_of(const question *asked) {
+    return asked->began + ANSWER_MILLISECONDS;
+}
+
 /** Adds what the body lists and finds the next page; a body that is no list says why. */
 static spisor_status take_models(question *asked, const upstream_body *body, const char *url, char **next) {
     cJSON *parsed = cJSON_ParseWithLength(body->bytes, body->length);
     spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
     spisor_status status = parsed == NULL ? SPISOR_OK : spisor_value_of_json(parsed, &tree);
     int is_read = parsed != NULL;
+    const reading_time time = {asked->provider->hooks.now, end_of(asked)};
     size_t added = 0;
     cJSON_Delete(parsed);
     if (status == SPISOR_OK && is_read &&
-        !listed_models_add(asked->item, asked->item->service, asked->listed_at, &tree.root, &asked->choices, &added)) {
+        !listed_models_add(asked->item, asked->item->service, asked->listed_at, &tree.root, &time,
+                           &asked->choices, &added)) {
         status = SPISOR_OUT_OF_MEMORY;
     }
     asked->listed += added;
@@ -197,13 +202,13 @@ static int is_beneath(const char *url, const char *base_url) {
 }
 
 static double left_of(const question *asked) {
-    return ANSWER_MILLISECONDS - (asked->provider->hooks.now() - asked->began);
+    return end_of(asked) - asked->provider->hooks.now();
 }
 
 /** Says why it was not reached, or refuses with what its entry advises then. */
 static spisor_status take_silence(question *asked, const char *detail, spisor_refusal *refusal) {
     const char *advice = service_silent_advice(asked->item->service);
-    if (advice == NULL) {
+    if (advice == NULL || asked->listed > 0) {
         return say_why(asked, detail == NULL ? "it could not be reached" : detail);
     }
     return refuse_with(refusal, text_joined(name_of(asked->item), " does not answer", NULL), advice);
@@ -285,6 +290,7 @@ static spisor_status ask_service(question *asked, spisor_refusal *refusal) {
         spisor_memory_release(address);
         address = next;
     }
+    asked->choices.is_cut = asked->choices.is_cut || address != NULL || (asked->listed > 0 && asked->why != NULL);
     spisor_memory_release(address);
     spisor_memory_release(url);
     return status;
@@ -296,7 +302,7 @@ static char *words_of(const question *asked) {
     int has_choices = asked->choices.count > 0;
     if (has_choices && (asked->listed > 0 || asked->why == NULL)) {
         return text_joined("Which models of ", name, " do you want to use?",
-                           asked->choices.is_cut ? CUT_NOTE(MODEL_CHOICES_MOST) : "", NULL);
+                           asked->choices.is_cut ? PART_NOTE : "", NULL);
     }
     return text_joined(name, " did not say which models it has: ", asked->why == NULL ? "it was not asked" : asked->why, ".",
                        asked->is_key_given ? " Its key could not be checked." : "",
@@ -360,7 +366,10 @@ static spisor_status ask_of(const custom_provider *provider, const endpoint *ite
     asked.item = item;
     asked.is_key_given = request->key != NULL && *request->key != '\0';
     asked.began = provider->hooks.now();
-    spisor_status status = endpoint_key_choose(item, request->key, &asked.key, refusal);
+    spisor_status status = account_check_address(request, item, refusal);
+    if (status == SPISOR_OK) {
+        status = endpoint_key_choose(item, request->key, &asked.key, refusal);
+    }
     if (status == SPISOR_OK && !request->is_agreed) {
         status = ask_about_terms(provider, item, answer, &asks, refusal);
     }

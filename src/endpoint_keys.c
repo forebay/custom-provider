@@ -132,6 +132,10 @@ static int needs_no_key(const endpoint *asked) {
     return asked->service == NULL || service_takes_no_key(asked->service);
 }
 
+int endpoint_key_is_stand_in(const char *key) {
+    return strcmp(key, NO_KEY) == 0;
+}
+
 spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal) {
     if (given != NULL && *given != '\0') {
         *chosen = given;

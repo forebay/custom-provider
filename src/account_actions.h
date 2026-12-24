@@ -19,15 +19,24 @@ typedef struct account_request {
     const char *account;
     const char *name;
     const char *key;
-    /** Whether the endpoint was added just now, so its first account is meant and nothing is kept of a refusal. */
-    int is_endpoint_new;
+    /** The address of an endpoint added just now, so its first account is meant and nothing is kept of a refusal; else NULL. */
+    const char *base_url;
     /** Whether the user agreed to what the service's terms say of several accounts. */
     int is_agreed;
 } account_request;
 
 /**
+ * Whether the endpoint found under the name still has the address the user gave the key for: OK, also when they gave none, or
+ * REFUSED.
+ *
+ * @implNote Two windows may add one name with different addresses, and a key belongs to the one it was typed beside.
+ */
+spisor_status account_check_address(const account_request *request, const endpoint *found, spisor_refusal *refusal);
+
+/**
  * Stores the key as the account's and forgets its cooldown; `{"endpoint", "hasKey", "warning"?}`, and for an endpoint added
- * just now `said`, when nobody told whether the key is right, or the question account_terms_ask asks first.
+ * just now `said`, when it replaces one kept from before or nobody told whether it is right, or the question account_terms_ask
+ * asks first.
  */
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal);

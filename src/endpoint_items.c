@@ -35,6 +35,8 @@ static const item_words UNREADABLE = {"problem", "the list of its accounts could
 static const item_words PAUSED = {"paused", "paused", NULL};
 static const item_words LIMITED = {"limited", NULL, NULL};
 static const item_words KEY_SAVED = {"ready", "key saved", NULL};
+static const item_words KEY_NOT_NEEDED = {"ready", "no key", NULL};
+static const item_words KEY_MAYBE_FORGOTTEN = {"ready", "no key; if it was forgotten, set one", NULL};
 static const item_words KEY_UNUSED = {"unused", "a saved key no provider uses",
                                       "add the provider again, or remove the key"};
 
@@ -112,13 +114,22 @@ static spisor_status say_limited(cJSON *shown, double until) {
                                                                                           : status;
 }
 
-/** A key that is there and was not refused: which models it is limited for, and what others in the network can read of it. */
-static spisor_status say_saved(cJSON *shown, const endpoint *item, const endpoint_account *account, double now) {
+/** What is said of an account nothing was refused to. */
+static item_words words_of_key(const endpoint *item, account_key has_key) {
+    if (has_key == KEY_THERE) {
+        return KEY_SAVED;
+    }
+    return service_takes_no_key(item->service) || endpoint_warning(item) != NULL ? KEY_NOT_NEEDED : KEY_MAYBE_FORGOTTEN;
+}
+
+/** A key that is there, or not needed, and was not refused: which models it is limited for, and what others in the network can read of it. */
+static spisor_status say_saved(cJSON *shown, const endpoint *item, const endpoint_account *account, account_key has_key,
+                               double now) {
     const char *warning = endpoint_warning(item);
-    item_words words = KEY_SAVED;
+    item_words words = words_of_key(item, has_key);
     char *limits = account_model_limits_told(account, now);
     char *said = limits == NULL ? NULL
-                                : text_joined(KEY_SAVED.said, limits[0] == '\0' ? "" : ", ", limits, warning == NULL ? "" : ". ",
+                                : text_joined(words.said, limits[0] == '\0' ? "" : ", ", limits, warning == NULL ? "" : ". ",
                                               warning == NULL ? "" : warning, NULL);
     words.said = said;
     spisor_status status = said == NULL ? SPISOR_OUT_OF_MEMORY : say(shown, words);
@@ -127,7 +138,7 @@ static spisor_status say_saved(cJSON *shown, const endpoint *item, const endpoin
     return status;
 }
 
-static spisor_status say_account(const endpoint_account *account, int has_key, const endpoint *item, double now, cJSON *shown) {
+static spisor_status say_account(const endpoint_account *account, account_key has_key, const endpoint *item, double now, cJSON *shown) {
     if (!has_key) {
         return say(shown, NEEDS_KEY);
     }
@@ -135,7 +146,7 @@ static spisor_status say_account(const endpoint_account *account, int has_key, c
         return say_refused(shown, account->refused_status);
     }
     double until = account_limited_until(account, item);
-    return until != 0 ? say_limited(shown, until) : say_saved(shown, item, account, now);
+    return until != 0 ? say_limited(shown, until) : say_saved(shown, item, account, has_key, now);
 }
 
 static spisor_status say_keyed(const provider_hooks *hooks, const endpoint *item, cJSON *shown, spisor_refusal *refusal) {

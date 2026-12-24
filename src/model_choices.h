@@ -15,7 +15,7 @@ typedef struct model_choices {
     /** Taken by the answer it is put into. */
     cJSON *list;
     size_t count;
-    /** Whether there were more than it takes. */
+    /** Whether it holds only a part of the service's list, which was longer than it takes or was not read to its end. */
     int is_cut;
     /** The choices by the hash of their id, at most a third of the places taken. */
     cJSON **places;

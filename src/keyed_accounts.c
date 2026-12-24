@@ -14,13 +14,13 @@ typedef struct key_question {
     const char *model;
 } key_question;
 
-/** Whether the account has a key, into `*has_key`; OK, REFUSED or OUT_OF_MEMORY. */
-static spisor_status look_for_key(const key_question *asked, const char *account, int *has_key, spisor_refusal *refusal) {
+/** Which key the account has, into `*has_key`; OK, REFUSED or OUT_OF_MEMORY. */
+static spisor_status look_for_key(const key_question *asked, const char *account, account_key *has_key, spisor_refusal *refusal) {
     char *key = NULL;
     spisor_status status = asked->item == NULL
                                ? endpoint_key_find(asked->hooks->secrets, asked->id, account, refusal)
                                : endpoint_key_read(asked->hooks->secrets, asked->item, account, &key, refusal);
-    *has_key = status == SPISOR_OK;
+    *has_key = status != SPISOR_OK ? KEY_MISSING : key != NULL && endpoint_key_is_stand_in(key) ? KEY_NOT_GIVEN : KEY_THERE;
     endpoint_key_release(key);
     return status == SPISOR_NONE ? SPISOR_OK : status;
 }
