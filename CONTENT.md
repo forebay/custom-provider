@@ -40,6 +40,20 @@ models it serves. It is a weivel plugin written in C, built as a shared library 
 forebay-library's `forebay.provider` contract (`include/forebay/provider.h`), so a proxy reaches every endpoint the way
 it reaches any other provider.
 
+## Services that are ready to pick
+
+`services.json` lists services a user can pick, so that nobody types an address, a format or a model's sizes. It is data
+alone: no service has code of its own, and `services.schema.json` says what an entry holds.
+
+**To add one**, add an entry and run `services_test`:
+
+1. Look up its address, format, models, sizes and efforts on the service's own pages, and name each page in `sources` with
+   the day you read it. Leave out what no page says: a size that is missing is told to nobody, a wrong one cuts answers off.
+2. Say in `notes` what a user should know before giving a key: what is free, what the terms ask for, and what is not certain.
+3. Say in `accounts` whether one person may use several. `limited` and `forbidden` are told before a second account is added.
+4. Give `modelsAt` where the service lists its models itself, on the host the key goes to anyway, and mark a few good ones
+   for the case that it does not answer.
+
 ## Configuring an endpoint
 
 The `endpoints` setting is a list, read at every request, so a change holds without a restart:
