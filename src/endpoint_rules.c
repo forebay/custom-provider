@@ -13,6 +13,8 @@
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
 #define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
+#define SAMPLING_RULE                                                                                               \
+    "sampling must be true or false: whether the model takes temperature and top_p though it may think"
 #define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
     " is no member of an endpoint, which has id, label, baseUrl, format, dialect, context, output, efforts, sampling and models"
@@ -135,7 +137,7 @@ uint64_t endpoint_most_output(const endpoint *served, const char *model) {
 
 int endpoint_takes_sampling(const endpoint *served, const char *model) {
     const endpoint_model *listed = model_named(served, model);
-    return listed == NULL ? served->takes_sampling : listed->takes_sampling;
+    return listed == NULL ? served->sampling.is_taken : listed->sampling.is_taken;
 }
 
 effort_list endpoint_efforts(const endpoint *served, const char *model) {
@@ -185,10 +187,10 @@ static const char *serving_problem(const endpoint *item) {
     return problem != NULL ? problem : models_problem(item);
 }
 
-/** Names the first member of one record that is unknown, no size or no list of efforts by its `place`; 0 out of memory. */
+/** Names the first member of one record that is unknown, no size, no list of efforts or no word on sampling by its `place`; 0 out of memory. */
 static int check_record(const char *place, const char *unknown, const char *unknown_rule, const endpoint_sizes *sizes,
-                        const effort_list *efforts, char **problem) {
-    if (unknown == NULL && sizes->wrong_member == NULL && !efforts->is_wrong) {
+                        const effort_list *efforts, const sampling_word *sampling, char **problem) {
+    if (unknown == NULL && sizes->wrong_member == NULL && !efforts->is_wrong && !sampling->is_wrong) {
         return 1;
     }
     if (unknown != NULL) {
@@ -196,20 +198,21 @@ static int check_record(const char *place, const char *unknown, const char *unkn
     } else if (sizes->wrong_member != NULL) {
         *problem = text_joined(place, sizes->wrong_member, SIZE_RULE(ENDPOINT_MOST_TOKENS), NULL);
     } else {
-        *problem = text_joined(place, EFFORTS_RULE, NULL);
+        *problem = text_joined(place, efforts->is_wrong ? EFFORTS_RULE : SAMPLING_RULE, NULL);
     }
     return *problem != NULL;
 }
 
 /** Checks the endpoint's own members, then each model's; 0 out of memory. */
 static int check_members(const endpoint *item, char **problem) {
-    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, &item->efforts, problem);
+    int checked = check_record("", item->unknown_member, UNKNOWN_ENDPOINT_MEMBER, &item->sizes, &item->efforts,
+                               &item->sampling, problem);
     for (size_t index = 0; checked && *problem == NULL && index < item->model_count; index++) {
         const endpoint_model *model = &item->models[index];
         char place[PLACE_BYTES];
         snprintf(place, sizeof place, "models[%llu].", (unsigned long long)index);
         checked = check_record(place, model->unknown_member, UNKNOWN_MODEL_MEMBER, &model->sizes, &model->efforts,
-                               problem);
+                               &model->sampling, problem);
     }
     return checked;
 }

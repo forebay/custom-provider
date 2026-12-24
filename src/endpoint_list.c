@@ -56,17 +56,22 @@ static effort_list read_efforts(const spisor_value *record) {
     return effort_list_read(spisor_value_member(record, "efforts", strlen("efforts")));
 }
 
-/** What the record's `sampling` says, `fallback` for one that says neither true nor false. */
-static int read_sampling(const spisor_value *record, int fallback) {
+/** What the record's `sampling` says, `fallback` for one that has none. */
+static sampling_word read_sampling(const spisor_value *record, sampling_word fallback) {
     const spisor_value *sampling = spisor_value_member(record, "sampling", strlen("sampling"));
-    return sampling != NULL && sampling->kind == SPISOR_VALUE_BOOLEAN ? sampling->boolean != 0 : fallback;
+    if (sampling == NULL) {
+        return fallback;
+    }
+    int is_word = sampling->kind == SPISOR_VALUE_BOOLEAN;
+    const sampling_word word = {is_word && sampling->boolean, 1, !is_word};
+    return word;
 }
 
 /** Reads a model written as its id alone or as a record of its id and what counts for it, the endpoint's else. */
 static endpoint_model read_model(const spisor_value *value, const endpoint *item) {
     endpoint_model model = {value->kind == SPISOR_VALUE_TEXT ? value->text : text_member(value, "id"),
                             read_sizes(value), read_efforts(value),
-                            read_sampling(value, item->takes_sampling), unknown_member_of(value, MODEL_MEMBERS)};
+                            read_sampling(value, item->sampling), unknown_member_of(value, MODEL_MEMBERS)};
     model.sizes.context = model.sizes.context == 0 ? item->sizes.context : model.sizes.context;
     model.sizes.output = model.sizes.output == 0 ? item->sizes.output : model.sizes.output;
     model.efforts = model.efforts.is_stated ? model.efforts : item->efforts;
@@ -109,7 +114,7 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     item->sizes = read_sizes(value);
     item->efforts = read_efforts(value);
     item->efforts.is_stated = item->efforts.levels != 0;
-    item->takes_sampling = read_sampling(value, 0);
+    item->sampling = read_sampling(value, item->sampling);
     item->unknown_member = unknown_member_of(value, ENDPOINT_MEMBERS);
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }

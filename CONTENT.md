@@ -64,7 +64,7 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `context` | the window, in tokens, of each model that names none of its own; may be left out |
 | `output` | the most tokens an answer may have, for each model that names none of its own; may be left out |
 | `efforts` | the efforts each model takes that has no list of its own, of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, see below; an empty list counts as left out, as the add form saves an empty field; may be left out |
-| `sampling` | `true` for models of the `openai-responses` format that take `temperature` and `top_p` though they think; left out, those two are sent only beside an effort of `none`, since OpenAI's models refuse them, and the log says so |
+| `sampling` | `true` or `false`, `true` for models of the `openai-responses` format that take `temperature` and `top_p` though they think; left out, those two are sent only beside an effort of `none`, since OpenAI's models refuse them, and the log says so |
 | `models` | the upstream's own models, at least one, each its id or `{"id": ..., "context": ..., "output": ..., "efforts": [...], "sampling": ...}` with what is its own. A Gemini model id goes into the url, so it holds only letters, digits, `.`, `_` and `-` |
 
 **Which format a server needs:**
@@ -264,7 +264,8 @@ goes back only to the endpoint, address, account and model that wrote it, since 
 conversation goes without. When the endpoint refuses it all the same, as after its key was exchanged for another
 organization's under the same account number, the request is sent once more without the refused thinking and the log says
 so. It stays out of that conversation from then on, while what the model thinks after it is given back; a restart of the
-host forgets that, so the endpoint may refuse it once more. The conversation holds the endpoint's id and address, the
+host forgets that. The endpoint may then refuse it once more, and all thinking of the conversation up to then stays out,
+the newer too, since the refusal does not say for sure which was meant. The conversation holds the endpoint's id and address, the
 account's number and the model's name beside the thinking, never the key.
 
 ## What it answers

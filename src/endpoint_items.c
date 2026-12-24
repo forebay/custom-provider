@@ -58,14 +58,19 @@ static int add_efforts(cJSON *shown, const effort_list *efforts) {
     return names != NULL || !efforts->is_stated;
 }
 
-/** The model as the setting takes it: its id alone, or a record when it has a size or efforts; NULL out of memory. */
+static int add_sampling(cJSON *shown, const sampling_word *sampling) {
+    return !sampling->is_stated || cJSON_AddBoolToObject(shown, "sampling", sampling->is_taken) != NULL;
+}
+
+/** The model as the setting takes it: its id alone, or a record when more is said of it; NULL out of memory. */
 static cJSON *shown_model(const endpoint_model *model) {
-    if (model->sizes.context == 0 && model->sizes.output == 0 && !model->efforts.is_stated) {
+    if (model->sizes.context == 0 && model->sizes.output == 0 && !model->efforts.is_stated && !model->sampling.is_stated) {
         return cJSON_CreateString(model->id);
     }
     cJSON *shown = cJSON_CreateObject();
     if (shown == NULL || !add_text(shown, "id", model->id) || !add_size(shown, "context", model->sizes.context) ||
-        !add_size(shown, "output", model->sizes.output) || !add_efforts(shown, &model->efforts)) {
+        !add_size(shown, "output", model->sizes.output) || !add_efforts(shown, &model->efforts) ||
+        !add_sampling(shown, &model->sampling)) {
         cJSON_Delete(shown);
         return NULL;
     }
