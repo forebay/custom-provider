@@ -37,8 +37,8 @@ The rest is for people who work on this repository or build on it.
 
 A connector to the AI providers the user adds: any number of them, each a base URL, a wire format, a key and the
 models it serves. It is a weivel plugin written in C, built as a shared library on weivel/c's layer, that provides
-forebay-library's `forebay.connector` contract (`include/forebay/connector.h`), so a proxy reaches every provider the way
-it reaches any other provider.
+forebay-library's `forebay.connector` contract (`include/forebay/connector.h`), so a proxy calls it the way it
+calls any other connector.
 
 ## Services that are ready to pick
 
@@ -437,8 +437,6 @@ every platform, the name `plugin.json`'s `entry` gives.
   leaves for the next request, two requests at once, and what the item says.
 - `vectors_test` runs every vector under `test/vectors/providers`: the provider rules, the model lookup, the catalog,
   each format's url and headers, and what a status and its headers say of a key.
-- `takeover_test` lays out what the plugin kept under its earlier name, custom-provider, as that version wrote it, runs
-  `takeover/` over it and reads the provider, its accounts and its keys through the connector's own code.
 - `connector_test`, `answer_test`, `cooldown_test`, `secret_test`, `stream_test` and `keys_test` call the contract and
   the actions over a fake `http` and fake secrets, with forebay-library's real accounts and wire formats; cancellation
   runs from a second thread.

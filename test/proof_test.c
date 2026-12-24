@@ -4,7 +4,8 @@
  * test-only caller plugin, both in the c-host layer, beside the built forebay-library, whose services the connector
  * consumes and whose `forebay.connector` contract the host checks it against, and the runtime that takes plain http. A
  * vendor server on loopback answers for every provider. Each action is one run of the host, so what one run leaves,
- * a key or a cooldown, the next finds in the host's own places.
+ * a key or a cooldown, the next finds in the host's own places. One session is a launch of two layers, the caller in a
+ * language of its own, so that its process can be killed while it reads.
  */
 
 #include "c_plugin_fixture.h"
@@ -13,6 +14,13 @@
 
 #define CONNECTOR "custom-connector"
 #define CALLER "connector-caller"
+#define SECOND_CALLER "connector-caller-second"
+#define SECOND_LANGUAGE "second"
+#define CONNECTOR_IDENTITY LOADER_ID ".c"
+#define READ_MODEL_FILE "activations.txt.read"
+#define SESSION_TAG "reading"
+/** Far less than the 600 seconds the connector waits for a silent provider by itself. */
+#define CANCEL_LIMIT_MILLISECONDS 20000
 #define KEY "proof-key-123456"
 #define SECOND_KEY "proof-key-654321"
 #define MOST_ARGUMENTS 16
@@ -69,20 +77,23 @@ static void write_providers(host_world *world, unsigned short port) {
     write_access_store(world, CONNECTOR, settings);
 }
 
-static void list_caller(host_world *world) {
+/** The caller as `id` in `language`. */
+static void list_caller(host_world *world, const char *id, const char *language) {
     char manifest[2048];
+    char rest[128];
     snprintf(manifest, sizeof manifest,
-             "{\"id\": \"" CALLER "\", \"importName\": \"" CALLER "\", \"version\": \"1.0.0\", "
-             "\"language\": \"c\", \"entry\": \"%s\", "
+             "{\"id\": \"%s\", \"importName\": \"%s\", \"version\": \"1.0.0\", "
+             "\"language\": \"%s\", \"entry\": \"%s\", "
              "\"capabilities\": {\"provides\": [], \"consumes\": [\"forebay.connector\"]}, "
-             "\"services\": {\"provides\": [\"" CALLER ":calls\"], \"consumes\": []}, "
+             "\"services\": {\"provides\": [\"%s:calls\"], \"consumes\": []}, "
              "\"actions\": {"
-             "\"models\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"models\"}}, "
-             "\"handle\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"handle\"}}, "
-             "\"cancel\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"cancel\"}}, "
-             "\"accounts\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"accounts\"}}}}",
-             file_name_of(CALLER_PLUGIN_PATH));
-    char *folder = runtime_joined(world->base.root, "inputs/" CALLER);
+             "\"models\": {\"call\": {\"service\": \"%s:calls\", \"method\": \"models\"}}, "
+             "\"handle\": {\"call\": {\"service\": \"%s:calls\", \"method\": \"handle\"}}, "
+             "\"cancel\": {\"call\": {\"service\": \"%s:calls\", \"method\": \"cancel\"}}, "
+             "\"accounts\": {\"call\": {\"service\": \"%s:calls\", \"method\": \"accounts\"}}}}",
+             id, id, language, file_name_of(CALLER_PLUGIN_PATH), id, id, id, id, id);
+    snprintf(rest, sizeof rest, "inputs/%s", id);
+    char *folder = runtime_joined(world->base.root, rest);
     write_manifest_in(folder, manifest);
     char *path = runtime_joined(folder, "plugin.json");
     list_built_plugin(world, path, CALLER_PLUGIN_PATH);
@@ -102,7 +113,8 @@ static void list_forebay_library(install_base *base) {
     cJSON_Delete(declaration);
 }
 
-static void install_world(host_world *world, const char *label, unsigned short port) {
+/** The connector and the caller in one layer, or with `reads_apart` the caller as the front door in another. */
+static void install_world_with(host_world *world, const char *label, unsigned short port, int reads_apart) {
     start_world_at(world, "provider-proof", label);
     install_fake_application(world);
     install_base *base = &world->base;
@@ -111,14 +123,24 @@ static void install_world(host_world *world, const char *label, unsigned short p
     list_runtime_staged_in(base, runtime_folder);
     spisor_memory_release(runtime_folder);
     cJSON *application = application_json(APPLICATION_ID, APPLICATION_ID, "{\"fake\": \"fixture-pkg\"}");
-    list_loader_requiring(base, LOADER_ID, "1.0.0", application, "[]", 0, "[]", "[\"" CONNECTOR "\", \"" CALLER "\"]");
+    list_loader_requiring(base, LOADER_ID, "1.0.0", application, "[]", 0, "[]",
+                          reads_apart ? "[\"" SECOND_CALLER "\", \"" CONNECTOR "\"]" : "[\"" CONNECTOR "\", \"" CALLER "\"]");
     list_built_plugin(world, CONNECTOR_SOURCE_PATH "/plugin.json", CONNECTOR_PLUGIN_PATH);
     write_providers(world, port);
-    list_caller(world);
+    if (reads_apart) {
+        list_c_host_program_as(world, SECOND_LANGUAGE);
+        list_caller(world, SECOND_CALLER, SECOND_LANGUAGE);
+    } else {
+        list_caller(world, CALLER, "c");
+    }
     list_forebay_library(base);
     list_staged_c_host(base);
     write_catalog(base);
     CHECK(world_install(world, NULL, world->bin) == 0);
+}
+
+static void install_world(host_world *world, const char *label, unsigned short port) {
+    install_world_with(world, label, port, 0);
 }
 
 /** The path, freed by the caller, of a file whose one line is `key`, for a run to read as its standard input. */
@@ -363,6 +385,48 @@ static void the_connector_serves_every_format_through_the_host(vendor_server *ve
     finish_world(&world);
 }
 
+static long process_of(const host_world *world, const char *identity) {
+    cJSON *holders = holders_of(world, identity);
+    long process = started_pid(holders);
+    cJSON_Delete(holders);
+    return process;
+}
+
+/** The vendor is silent and the caller's process is gone, so nobody but the dropped connection can end the request. */
+static void expect_the_request_ended(vendor_server *vendor, unsigned closed_before) {
+    double since = runtime_now_milliseconds();
+    while (vendor_server_closed(vendor) == closed_before && runtime_now_milliseconds() - since < CANCEL_LIMIT_MILLISECONDS) {
+        runtime_pause_milliseconds(20);
+    }
+    printf("the request ended %.0f ms after its reader was killed\n", runtime_now_milliseconds() - since);
+    CHECK(vendor_server_closed(vendor) == closed_before + 1);
+}
+
+static void a_reader_killed_while_the_vendor_is_silent_ends_the_request(vendor_server *vendor) {
+    static const char *const PASSED[] = {SESSION_TAG, "0", NULL};
+    host_world world;
+    program launcher;
+    install_world_with(&world, "killed", vendor_server_port(vendor), 1);
+    set_key(&world, "held");
+    write_in(world.base.root, READ_MODEL_FILE, "held/m");
+    unsigned closed = vendor_server_closed(vendor);
+    launch(&world, &launcher, PASSED, NULL);
+    char *noted = await_activations_holding(&world, "caller ");
+    expect_contains(noted, "caller reads", "the caller reads a stream of the other layer");
+    long reader = process_of(&world, LOADER_ID);
+    long connector = process_of(&world, CONNECTOR_IDENTITY);
+    CHECK(reader > 0 && connector > 0 && reader != connector);
+    CHECK(vendor_server_closed(vendor) == closed);
+    kill_pid(reader);
+    expect_the_request_ended(vendor, closed);
+    CHECK(!gone_within(connector, 0));
+    release_application(&world, SESSION_TAG);
+    program_finish(&launcher, START_TIMEOUT);
+    program_free(&launcher);
+    spisor_memory_release(noted);
+    finish_world(&world);
+}
+
 int main(void) {
     user_path_guard guard;
     guard_user_path(&guard);
@@ -370,6 +434,7 @@ int main(void) {
     CHECK(vendor != NULL);
     if (vendor != NULL) {
         the_connector_serves_every_format_through_the_host(vendor);
+        a_reader_killed_while_the_vendor_is_silent_ends_the_request(vendor);
         vendor_server_stop(vendor);
     }
     expect_user_path_unchanged(&guard);

@@ -5,6 +5,9 @@
  * first implementation's catalog, `handle` one request for the text argument `model` (`stream` "yes" to ask for a
  * stream) summarised, and `cancel` the same with its token cancelled from another thread while the answer, or the stream
  * it was answered with, is waited for. `handle` takes an `account` to serve on, and `accounts` lists those of a `model`.
+ *
+ * One activated while `<activations>.read` holds a model takes that file away and reads a stream of that model on a thread
+ * of its own until its process is killed, noting `caller reads` in the activations once the first text arrived.
  */
 
 #if !defined(_WIN32)
@@ -19,6 +22,7 @@
 #include <weivel/c/context/operations.h>
 #include <weivel/c/host/entry.h>
 
+#include "connector_call.h"
 #include "forebay/connector.h"
 #include "threads.h"
 
@@ -156,7 +160,7 @@ static void summarise_stream(const forebay_connector_definition *connector, fore
     char said[SAID_BYTES] = "";
     char ended[SAID_BYTES] = "ended";
     forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
-    while (connector->next(connector->context, stream, &next) == SPISOR_OK && next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
+    while (connector_next(connector, stream, &next) == SPISOR_OK && next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
         if (next.event->text != NULL) {
             snprintf(said + strlen(said), sizeof said - strlen(said), "%s", next.event->text);
         }
@@ -263,6 +267,66 @@ static weivel_c_status cancel(void *data, const weivel_standard_value *arguments
     return answer_request(data, arguments, 1, answer);
 }
 
+/** The model the file beside the activations asks to read, taken from it; 0 for none. */
+static int take_model_to_read(char *model, size_t capacity) {
+    const char *activations_path = getenv("SPISOR_FIXTURE_ACTIVATIONS");
+    char path[1024];
+    snprintf(path, sizeof path, "%s.read", activations_path == NULL ? "" : activations_path);
+    FILE *file = fopen(path, "r");
+    if (file == NULL) {
+        return 0;
+    }
+    model[fread(model, 1, capacity - 1, file)] = '\0';
+    fclose(file);
+    return remove(path) == 0;
+}
+
+static void note(const char *line) {
+    FILE *file = fopen(getenv("SPISOR_FIXTURE_ACTIVATIONS"), "a");
+    if (file != NULL) {
+        fprintf(file, "%s\n", line);
+        fclose(file);
+    }
+}
+
+static void read_and_note(const forebay_connector_definition *connector, forebay_connector_stream *stream) {
+    forebay_connector_next_argument argument = SPISOR_INIT(forebay_connector_next_argument);
+    forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
+    argument.token = CANCELLED_TOKEN;
+    while (connector->next(connector->context, stream, &argument, &next) == SPISOR_OK && next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
+        if (next.event->text != NULL) {
+            note("caller reads");
+        }
+    }
+    note("caller was answered to the end");
+}
+
+/** Waits for the connector of the other layer, which joins after this plugin was activated. */
+static void read_on_thread(void *data) {
+    static char model[SAID_BYTES];
+    const activation *self = data;
+    const forebay_connector_definition *connector = NULL;
+    weivel_c_implementations list;
+    if (!take_model_to_read(model, sizeof model)) {
+        return;
+    }
+    while (!first_connector(self, &list, &connector)) {
+        weivel_c_implementations_release(&list);
+        pause_milliseconds(CANCEL_AFTER_MILLISECONDS);
+    }
+    asked_request asked;
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
+    ask_for(&asked, model, 1);
+    argument.request = &asked.request;
+    argument.token = CANCELLED_TOKEN;
+    if (connector->handle(connector->context, &argument, &answer, NULL) == SPISOR_OK && answer.stream != NULL) {
+        read_and_note(connector, answer.stream);
+    } else {
+        note("caller got no stream");
+    }
+}
+
 static void describe_methods(activation *self) {
     static const char *const NAMES[OPERATION_COUNT] = {"models", "handle", "cancel", "accounts"};
     static const weivel_c_operation_function CALLS[OPERATION_COUNT] = {models, handle, cancel, accounts};
@@ -307,6 +371,8 @@ static uint32_t activate(void *data, weivel_c_context *context, weivel_c_complet
             return WEIVEL_C_ENTRY_FAILED;
         }
     }
+    static test_thread reading;
+    start_test_thread(&reading, read_on_thread, self);
     return WEIVEL_C_ENTRY_DONE;
 }
 

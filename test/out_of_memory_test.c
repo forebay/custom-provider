@@ -5,6 +5,7 @@
  * with every block released and nothing of http held.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 
 #include "allocation.h"
@@ -72,11 +73,11 @@ static void next_until_answered(connector_world *world, forebay_connector_stream
                                 forebay_connector_next_answer *next) {
     forebay_connector_next_answer empty = SPISOR_INIT(forebay_connector_next_answer);
     *next = empty;
-    spisor_status status = world->definition->next(world->definition->context, stream, next);
+    spisor_status status = connector_next(world->definition, stream, next);
     if (status == SPISOR_OUT_OF_MEMORY) {
         CHECK(next->event == NULL && next->failure == NULL);
         fail_allocation(FAIL_ONE_ALLOCATION, 0);
-        status = world->definition->next(world->definition->context, stream, next);
+        status = connector_next(world->definition, stream, next);
     }
     CHECK(status == SPISOR_OK);
 }

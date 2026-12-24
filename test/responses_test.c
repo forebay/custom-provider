@@ -4,6 +4,7 @@
  * whom, what happens when the provider refuses it, and what the log says was left out.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 #include "spisor/definition.h"
 
@@ -134,7 +135,7 @@ static void a_stream_s_thinking_names_them_too(void) {
     forebay_connector_stream *stream = open_stream(&world, "res/large", 1);
     for (uint32_t kind = FOREBAY_CONNECTOR_NEXT_EVENT; kind == FOREBAY_CONNECTOR_NEXT_EVENT;) {
         forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
-        CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
+        CHECK(connector_next(world.definition, stream, &next) == SPISOR_OK);
         kind = next.kind;
         if (kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_THINKING_SIGNATURE) {
             signatures += strcmp(next.event->signature, NOTE("res/1/large")) == 0;

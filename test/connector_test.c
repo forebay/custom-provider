@@ -53,6 +53,27 @@ static void offers_the_usable_providers_models_and_logs_the_skipped_one(void) {
     world_close(&world);
 }
 
+/** A proxy keeps back what tells a user's conversations apart, unless a provider's service cannot do without it. */
+static void asks_for_the_headers_its_providers_take_from_the_client(void) {
+    connector_world world;
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
+    world_open(&world);
+    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK && answer.asked_header_count == 0);
+    world.definition->release_models_answer(world.definition->context, &answer);
+    world_set(&world, "{\"providers\": ["
+                      "{\"id\": \"quark\", \"baseUrl\": \"https://quark.example/v1\", \"format\": \"openai\", \"models\": [\"a\"], "
+                      "\"headers\": [{\"name\": \"x-talk\", \"from\": [\"X-Talk\", \"x-other-talk\"]}, "
+                      "{\"name\": \"x-agent\", \"value\": \"forebay\"}]}, "
+                      "{\"id\": \"lepton\", \"baseUrl\": \"https://lepton.example/v1\", \"format\": \"openai\", \"models\": [\"b\"], "
+                      "\"headers\": [{\"name\": \"x-room\", \"from\": [\"x-talk\"]}]}]}");
+    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
+    CHECK(answer.asked_header_count == 2 && strcmp(answer.asked_headers[0], "x-talk") == 0 &&
+          strcmp(answer.asked_headers[1], "x-other-talk") == 0);
+    world.definition->release_models_answer(world.definition->context, &answer);
+    CHECK(answer.asked_headers == NULL);
+    world_close(&world);
+}
+
 static void list_models(connector_world *world) {
     forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world->definition->models(world->definition->context, &answer, NULL) == SPISOR_OK);
@@ -584,7 +605,7 @@ static void refuses_an_argument_or_an_answer_it_cannot_read(void) {
     argument.size = 8;
     CHECK(definition->handle(definition->context, &argument, &answer, NULL) == SPISOR_MALFORMED);
     CHECK(definition->models(definition->context, NULL, NULL) == SPISOR_MALFORMED);
-    CHECK(definition->next(definition->context, NULL, NULL) == SPISOR_MALFORMED);
+    CHECK(definition->next(definition->context, NULL, NULL, NULL) == SPISOR_MALFORMED);
     CHECK(definition->cancel(definition->context, NULL, NULL) == SPISOR_MALFORMED);
     cancel.size = 4;
     CHECK(definition->cancel(definition->context, &cancel, NULL) == SPISOR_MALFORMED);
@@ -620,6 +641,7 @@ int main(void) {
         "{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"openai\", \"models\": [\"m\"], \"typed\": 1}",
         "the provider a: member number 5 is none of a provider's");
     warns_of_an_provider_once_until_the_setting_changes();
+    asks_for_the_headers_its_providers_take_from_the_client();
     a_line_holds_a_name_plain_and_cut();
     serves_a_private_address_over_plain_http_and_logs_who_can_read_it();
     refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear();

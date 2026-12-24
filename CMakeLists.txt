@@ -110,16 +110,6 @@ endif()
 spisor_strict_warnings(custom_connector)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
-    # Run once by hand on the install that has the plugin under its earlier name, and removed after that.
-    add_library(takeover_objects OBJECT takeover/takeover.c)
-    target_include_directories(takeover_objects PUBLIC takeover ${custom_connector_library}/runtime/src)
-    target_link_libraries(takeover_objects PUBLIC custom_connector_objects)
-    spisor_strict_warnings(takeover_objects)
-    add_executable(takeover takeover/main.c)
-    get_property(takeover_libraries GLOBAL PROPERTY SPISOR_RUNTIME_EXECUTABLE_LIBRARIES)
-    target_link_libraries(takeover PRIVATE takeover_objects custom_connector_objects forebay_objects runtime_objects runtime_path_entry runtime_secret_store
-        spisor_allocator ${takeover_libraries})
-    spisor_strict_warnings(takeover)
     enable_testing()
     include(${custom_connector_library}/cmake/test_timeouts.cmake)
     spisor_refuse_unbounded_tests("${CMAKE_CURRENT_SOURCE_DIR}")

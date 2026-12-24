@@ -4,6 +4,7 @@
  * body's end, and in a stream's errors, left in what a model says, and a key too short to be one.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 
 #include "secret_text.h"
@@ -141,7 +142,7 @@ static void expect_members(const char *key, const char *param, int kept) {
     world_script(&world, 200, chunks, 1);
     forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
-    CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
+    CHECK(connector_next(world.definition, stream, &next) == SPISOR_OK);
     CHECK(next.kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_ERROR &&
           strcmp(next.event->message, "bad") == 0);
     if (next.event != NULL && (next.event->extensions != NULL) != kept) {

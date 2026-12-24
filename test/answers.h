@@ -3,6 +3,7 @@
 
 /** @file What the connector's answers are expected to be, for the tests that call it over world.h. */
 
+#include "connector_call.h"
 #include "world.h"
 
 #include "forebay/routing.h"
@@ -128,7 +129,7 @@ static inline void read_stream(connector_world *world, forebay_connector_stream 
     memset(reply, 0, sizeof *reply);
     while (reply->ended == 0) {
         forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
-        CHECK(world->definition->next(world->definition->context, stream, &next) == SPISOR_OK);
+        CHECK(connector_next(world->definition, stream, &next) == SPISOR_OK);
         if (next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
             add_said(reply, next.event);
         } else {

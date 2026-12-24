@@ -147,3 +147,29 @@ void named_headers_release(named_headers *headers) {
     }
     memset(headers, 0, sizeof *headers);
 }
+
+/** The names the header at `index` of the setting is taken from, NULL for one with a value of its own. */
+static const spisor_value *sources_of(const spisor_value *setting, size_t index) {
+    return spisor_value_member(&setting->items[index], "from", strlen("from"));
+}
+
+size_t named_headers_asked_count(const spisor_value *setting) {
+    size_t count = 0;
+    for (size_t index = 0; setting != NULL && index < setting->count; index++) {
+        const spisor_value *from = sources_of(setting, index);
+        count += from == NULL ? 0 : from->count;
+    }
+    return count;
+}
+
+const char *named_headers_asked(const spisor_value *setting, size_t index) {
+    for (size_t header = 0; header < setting->count; header++) {
+        const spisor_value *from = sources_of(setting, header);
+        size_t count = from == NULL ? 0 : from->count;
+        if (index < count) {
+            return from->items[index].text;
+        }
+        index -= count;
+    }
+    return NULL;
+}

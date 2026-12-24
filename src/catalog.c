@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "named_headers.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -48,6 +49,66 @@ static int fill_models(const provider_list *providers, forebay_catalog_model *mo
     return 1;
 }
 
+static void free_asked_headers(const char *const *names, size_t count) {
+    for (size_t index = 0; index < count; index++) {
+        spisor_memory_release((char *)names[index]);
+    }
+    spisor_memory_release((void *)names);
+}
+
+static size_t asked_header_count(const provider_list *providers) {
+    size_t count = 0;
+    for (size_t index = 0; index < providers->count; index++) {
+        const provider *item = &providers->items[index];
+        count += item->problem == NULL ? named_headers_asked_count(item->headers) : 0;
+    }
+    return count;
+}
+
+static int is_listed(const char *const *names, size_t count, const char *name) {
+    for (size_t index = 0; index < count; index++) {
+        if (text_equals_ignoring_case(names[index], name)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Adds each header the provider's requests take from the client that is not listed yet; 0 out of memory. */
+static int add_asked_headers(const provider *item, const char **names, size_t *count) {
+    size_t asked = item->problem == NULL ? named_headers_asked_count(item->headers) : 0;
+    for (size_t index = 0; index < asked; index++) {
+        const char *name = named_headers_asked(item->headers, index);
+        if (is_listed(names, *count, name)) {
+            continue;
+        }
+        char *copy = text_joined(name, NULL);
+        if (copy == NULL) {
+            return 0;
+        }
+        text_make_lower_case(copy);
+        names[(*count)++] = copy;
+    }
+    return 1;
+}
+
+static int fill_asked_headers(const provider_list *providers, forebay_connector_models_answer *answer) {
+    size_t most = asked_header_count(providers);
+    size_t count = 0;
+    const char **names = most == 0 ? NULL : spisor_memory_allocate_zeroed(most, sizeof *names);
+    int is_filled = most == 0 || names != NULL;
+    for (size_t index = 0; is_filled && most > 0 && index < providers->count; index++) {
+        is_filled = add_asked_headers(&providers->items[index], names, &count);
+    }
+    if (!is_filled) {
+        free_asked_headers(names, count);
+        return 0;
+    }
+    answer->asked_headers = names;
+    answer->asked_header_count = count;
+    return 1;
+}
+
 spisor_status catalog_fill(const provider_list *providers, forebay_connector_models_answer *answer) {
     size_t count = usable_model_count(providers);
     forebay_catalog_model *models = NULL;
@@ -58,6 +119,10 @@ spisor_status catalog_fill(const provider_list *providers, forebay_connector_mod
             return SPISOR_OUT_OF_MEMORY;
         }
     }
+    if (!fill_asked_headers(providers, answer)) {
+        free_models(models, count);
+        return SPISOR_OUT_OF_MEMORY;
+    }
     answer->provider = CATALOG_CONNECTOR_NAME;
     answer->models = models;
     answer->model_count = count;
@@ -67,6 +132,7 @@ spisor_status catalog_fill(const provider_list *providers, forebay_connector_mod
 
 void catalog_release(forebay_connector_models_answer *answer) {
     free_models(answer->storage, answer->model_count);
+    free_asked_headers(answer->asked_headers, answer->asked_header_count);
     uint32_t size = answer->size;
     memset(answer, 0, sizeof *answer);
     answer->size = size;

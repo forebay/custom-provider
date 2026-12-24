@@ -29,6 +29,9 @@ unsigned short vendor_server_port(const vendor_server *server);
 /** Every request received so far, heads and bodies in order, copied into `log`. */
 void vendor_server_read_log(vendor_server *server, char *log, size_t capacity);
 
+/** How many answers held open the client closed. */
+unsigned vendor_server_closed(vendor_server *server);
+
 void vendor_server_stop(vendor_server *server);
 
 #endif

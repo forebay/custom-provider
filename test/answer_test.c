@@ -4,6 +4,7 @@
  * one, and a stream answered with something else.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 
 typedef struct body_case {
@@ -281,7 +282,7 @@ static void a_whole_answer_to_a_request_for_a_stream_is_handed_on_as_events(void
         answer_with(&world, REPLAYED[index].model, 1, "application/json", REPLAYED[index].body, &answer);
         CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM);
         while (answer.stream != NULL &&
-               world.definition->next(world.definition->context, answer.stream, &next) == SPISOR_OK &&
+               connector_next(world.definition, answer.stream, &next) == SPISOR_OK &&
                next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
             tell(told, sizeof told, next.event);
             CHECK(next.event->block_kind != FOREBAY_IR_BLOCK_UNKNOWN || next.event->block->raw != NULL);

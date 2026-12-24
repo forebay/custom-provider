@@ -32,6 +32,7 @@
 #define CONNECTOR_CAPABILITY "forebay.connector"
 #define ACCOUNTS_SERVICE "forebay.accounts"
 #define KEYS_SERVICE "custom-connector:keys"
+#define NO_SERVICE(id) "the host offers the plugin no service " id
 #define ACCOUNTS_FOLDER "accounts"
 #define LONGEST_LINE 2000
 
@@ -107,6 +108,15 @@ static int find_accounts_folder(activation *self, const char **why) {
     return self->accounts_folder != NULL;
 }
 
+/** What the host does not offer of the services in `hooks`, NULL when it offers them all. */
+static const char *missing_service(const connector_hooks *hooks) {
+    return hooks->http == NULL                ? NO_SERVICE(RUNTIME_HTTP_SERVICE)
+           : hooks->secrets == NULL           ? NO_SERVICE(WEIVEL_STANDARD_SERVICE_SECRETS)
+           : hooks->log_data == NULL          ? NO_SERVICE(WEIVEL_STANDARD_SERVICE_LOG)
+           : hooks->accounts.service == NULL ? NO_SERVICE(ACCOUNTS_SERVICE)
+                                              : NULL;
+}
+
 /** The services every request needs, which the host answers for: the manifest needs each. 0 with `*why` set. */
 static int find_services(const activation *self, connector_hooks *hooks, const char **why) {
     const weivel_standard_config *config = service(self->context, WEIVEL_STANDARD_SERVICE_CONFIG);
@@ -119,13 +129,13 @@ static int find_services(const activation *self, connector_hooks *hooks, const c
     hooks->log = log_line;
     if (config == NULL || !plugin_config_readable(config)) {
         *why = "the host offers the plugin no config that can read a setting whole";
-    } else if (hooks->http == NULL || hooks->secrets == NULL || hooks->log_data == NULL || hooks->accounts.service == NULL ||
-               wire_services_find(&hooks->formats, service, self->context) != NULL) {
-        *why = "out of memory";
-    } else {
-        return 1;
+        return 0;
     }
-    return 0;
+    *why = missing_service(hooks);
+    if (*why == NULL && wire_services_find(&hooks->formats, service, self->context) != NULL) {
+        *why = "the host offers the plugin not every wire format of forebay-library";
+    }
+    return *why == NULL;
 }
 
 static int open_connector(activation *self, const char **why) {

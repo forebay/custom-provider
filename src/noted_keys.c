@@ -21,7 +21,7 @@ static spisor_status read_notes(const connector_hooks *hooks, forebay_accounts_l
     return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
 }
 
-static int names_an_provider(const provider_list *providers, const char *id) {
+static int names_a_provider(const provider_list *providers, const char *id) {
     for (size_t index = 0; index < providers->count; index++) {
         const char *listed = providers->items[index].id;
         if (listed != NULL && text_equals_ignoring_case(listed, id)) {
@@ -48,7 +48,7 @@ spisor_status noted_keys_list(const connector_hooks *hooks, const provider_list 
     spisor_status status = read_notes(hooks, &notes);
     for (size_t index = 0; status == SPISOR_OK && index < notes.count; index++) {
         const spisor_value *id = spisor_value_member(&notes.accounts[index], "id", 2);
-        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_an_provider(providers, id->text)) {
+        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_a_provider(providers, id->text)) {
             status = list_key(hooks, id->text, listed, data, refusal);
         }
     }

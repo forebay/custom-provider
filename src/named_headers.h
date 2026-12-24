@@ -30,6 +30,12 @@ const char *named_headers_problem(const spisor_value *setting);
 int named_headers_build(const spisor_value *setting, const forebay_pair *client_headers, size_t client_header_count,
                         named_headers *headers);
 
+/** How many of the client's headers a setting without a problem names, one named twice counted twice. */
+size_t named_headers_asked_count(const spisor_value *setting);
+
+/** The client's header the setting names at `index` below that count, as it is written there. */
+const char *named_headers_asked(const spisor_value *setting, size_t index);
+
 void named_headers_release(named_headers *headers);
 
 #endif

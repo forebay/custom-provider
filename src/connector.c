@@ -20,6 +20,7 @@
 #define ACCOUNTS_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_accounts_argument, model)
 #define ACCOUNTS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_accounts_answer, storage)
 #define CANCEL_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_cancel_argument, token)
+#define NEXT_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_next_argument, token)
 
 /** Notes what `says` of the provider at `index`, `about` before its name; nothing when `says` is NULL. */
 static void note_provider(said_once *lines, const provider_list *providers, size_t index, const char *about,
@@ -136,9 +137,11 @@ static spisor_status handle(void *context, const forebay_connector_handle_argume
 }
 
 /** Goes on after the connector was ended, since the stream holds all it reads and was cancelled by then. */
-static spisor_status next(void *context, forebay_connector_stream *stream, forebay_connector_next_answer *answer) {
+static spisor_status next(void *context, forebay_connector_stream *stream, const forebay_connector_next_argument *argument,
+                          forebay_connector_next_answer *answer) {
     const custom_connector *connector = context;
-    if (stream == NULL || answer == NULL || !spisor_has_shape(answer->size, NEXT_ANSWER_SHAPE)) {
+    if (stream == NULL || argument == NULL || !spisor_has_shape(argument->size, NEXT_ARGUMENT_SHAPE) || answer == NULL ||
+        !spisor_has_shape(answer->size, NEXT_ANSWER_SHAPE)) {
         return SPISOR_MALFORMED;
     }
     int entered = custom_connector_enter(connector);
@@ -212,6 +215,7 @@ static void describe(custom_connector *connector) {
     definition->release_handle_answer = release_handle_answer;
     definition->release_refusal = spisor_release_refusal;
     definition->cancel = cancel;
+    definition->cancel_next = cancel;
     definition->accounts = accounts;
     definition->release_accounts_answer = release_accounts_answer;
 }

@@ -48,6 +48,7 @@ struct vendor_server {
     spisor_mutex lock;
     char log[LOG_BYTES];
     test_thread thread;
+    unsigned closed;
 };
 
 static void send_text(server_socket connection, const char *text) {
@@ -106,7 +107,7 @@ static void wait_until_closed(server_socket connection) {
     }
 }
 
-static void answer(server_socket connection, const vendor_route *route) {
+static void answer(vendor_server *server, server_socket connection, const vendor_route *route) {
     char head[512];
     char length_line[64] = "";
     if (!route->held_open) {
@@ -118,10 +119,13 @@ static void answer(server_socket connection, const vendor_route *route) {
     send_text(connection, route->body);
     if (route->held_open) {
         wait_until_closed(connection);
+        spisor_mutex_lock(&server->lock);
+        server->closed++;
+        spisor_mutex_unlock(&server->lock);
     }
 }
 
-static void answer_request(const vendor_server *server, server_socket connection, const char *request) {
+static void answer_request(vendor_server *server, server_socket connection, const char *request) {
     static const vendor_route UNKNOWN = {"", 404, NULL, "no such path", 0};
     const vendor_route *route = &UNKNOWN;
     for (size_t index = 0; index < server->route_count && route == &UNKNOWN; index++) {
@@ -129,7 +133,7 @@ static void answer_request(const vendor_server *server, server_socket connection
             route = &server->routes[index];
         }
     }
-    answer(connection, route);
+    answer(server, connection, route);
 }
 
 static void serve(void *data) {
@@ -207,6 +211,13 @@ void vendor_server_read_log(vendor_server *server, char *log, size_t capacity) {
     spisor_mutex_lock(&server->lock);
     snprintf(log, capacity, "%s", server->log);
     spisor_mutex_unlock(&server->lock);
+}
+
+unsigned vendor_server_closed(vendor_server *server) {
+    spisor_mutex_lock(&server->lock);
+    unsigned closed = server->closed;
+    spisor_mutex_unlock(&server->lock);
+    return closed;
 }
 
 /** @implNote Asks the server to stop over a connection of its own, which wakes an accept on every platform. */

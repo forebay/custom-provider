@@ -4,6 +4,7 @@
  * waits for its answer, while a stream waits for its next bytes, and against requests coming and going.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 
 #define CANCELLED "custom-connector: the request was cancelled"
@@ -137,7 +138,7 @@ static void a_stream_released_before_its_end_leaves_nothing_held(void) {
     world_script(&world, 200, OPENAI_STREAM, 3);
     forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
-    CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
+    CHECK(connector_next(world.definition, stream, &next) == SPISOR_OK);
     CHECK(next.kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_MESSAGE_START);
     CHECK(world.http.live_responses == 1);
     end_stream(&world, stream);
