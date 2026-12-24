@@ -184,7 +184,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
 
 /** An Anthropic request with two beta headers and an older OpenAI one, whose extensions are extended. */
 static int asking_failing(provider_world *world, const char *model, allocation_failure_mode mode, uint64_t attempt) {
-    static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}};
+    static const forebay_pair BETAS[] = {{"anthropic-beta", "one"}, {"anthropic-beta", "two"}, {"d", "e"}};
     static const spisor_entry NOTES[] = {{"x", 1, {SPISOR_VALUE_BOOLEAN, 1, 0, NULL, 0, NULL, NULL, 0}}};
     static const spisor_value EXTENSIONS = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, NOTES, 1};
     asked_request asked;
@@ -194,7 +194,7 @@ static int asking_failing(provider_world *world, const char *model, allocation_f
     asked.request.extensions = &EXTENSIONS;
     argument.request = &asked.request;
     argument.headers = BETAS;
-    argument.header_count = 2;
+    argument.header_count = sizeof BETAS / sizeof *BETAS;
     world_script(world, 500, NULL, 0);
     int64_t before = spisor_memory_live_blocks();
     fail_allocation(mode, attempt);
@@ -480,6 +480,10 @@ int main(void) {
     with_every_failure(&world, cooling_failing, "a cooling key");
     with_every_failure(&world, models_failing, "models");
     with_every_failure(&world, betas_failing, "two beta headers");
+    world_set(&world, "{\"endpoints\": [{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", "
+                      "\"format\": \"anthropic\", \"models\": [\"opus\"], \"headers\": [{\"name\": \"a\", \"value\": \"b\"}, "
+                      "{\"name\": \"c\", \"from\": [\"d\"]}]}]}");
+    with_every_failure(&world, betas_failing, "named headers");
     world_set(&world, "{\"idle_seconds\": 0, \"endpoints\": [{\"id\": \"old\", \"baseUrl\": \"https://o.example\", "
                       "\"format\": \"openai\", \"dialect\": \"older\", \"models\": [\"small\"]}, "
                       "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "

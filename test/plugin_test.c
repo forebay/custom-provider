@@ -385,6 +385,9 @@ static void the_host_lets_a_model_through_as_an_id_and_with_its_size(void) {
     CHECK(!is_let_through_by_the_host("\"context\": \"32768\", \"models\": [\"small\"]"));
     CHECK(is_let_through_by_the_host("\"efforts\": [\"low\"], \"models\": [{\"id\": \"b\", \"efforts\": [\"high\"]}]"));
     CHECK(!is_let_through_by_the_host("\"efforts\": \"low\", \"models\": [\"small\"]"));
+    CHECK(is_let_through_by_the_host("\"service\": \"quark\", \"headers\": [{\"name\": \"a\", \"value\": \"b\"}, "
+                                     "{\"name\": \"c\", \"from\": [\"d\"]}]"));
+    CHECK(!is_let_through_by_the_host("\"headers\": [{\"value\": \"b\"}]"));
 }
 
 int main(void) {

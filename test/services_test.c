@@ -206,8 +206,6 @@ static void the_schema_refuses(const cJSON *schema, const cJSON *services, const
 static cJSON *endpoint_of(const cJSON *entry) {
     const cJSON *input = cJSON_GetObjectItemCaseSensitive(entry, "input");
     cJSON *made = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(entry, "record"), 1);
-    cJSON_DeleteItemFromObjectCaseSensitive(made, "service");
-    cJSON_DeleteItemFromObjectCaseSensitive(made, "headers");
     cJSON_AddStringToObject(made, "id", member_text(input, "endpoint"));
     cJSON_AddStringToObject(made, "baseUrl", member_text(input, "baseUrl"));
     cJSON_AddStringToObject(made, "format", member_text(input, "format"));

@@ -57,6 +57,10 @@ typedef struct endpoint {
     const wire_format *format;
     /** NULL or empty for the format as its vendor has it now, ENDPOINT_DIALECT_OLDER for a server that lags behind. */
     const char *dialect;
+    /** The entry of services.json it was added from, NULL for one the user wrote. */
+    const char *service;
+    /** What its requests carry beside the format's own headers, as named_headers.h reads it; NULL for nothing. */
+    const spisor_value *headers;
     /** What counts for each model that names none of its own. */
     endpoint_sizes sizes;
     /** What counts for each model that has no list of its own, an empty one as none. */

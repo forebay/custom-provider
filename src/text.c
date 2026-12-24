@@ -42,6 +42,14 @@ int text_is_visible(const char *text) {
     return at != text && *at == '\0';
 }
 
+int text_is_header_value(const char *text) {
+    const char *at = text;
+    while (*at >= ' ' && *at <= '~') {
+        at++;
+    }
+    return at != text && *at == '\0';
+}
+
 static char lower_case(char character) {
     return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a') : character;
 }

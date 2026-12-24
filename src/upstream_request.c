@@ -63,17 +63,9 @@ static const char *key_header(const wire_format *format) {
     return is_format(format, ANTHROPIC) ? "x-api-key: " : "Authorization: Bearer ";
 }
 
-static int is_header_value(const char *value) {
-    const char *at = value;
-    while (*at >= ' ' && *at <= '~') {
-        at++;
-    }
-    return at != value && *at == '\0';
-}
-
 static int names_betas(const forebay_pair *header) {
     return header->name != NULL && header->value != NULL && text_equals_ignoring_case(header->name, ANTHROPIC_BETA) &&
-           is_header_value(header->value);
+           text_is_header_value(header->value);
 }
 
 /** Adds the betas of one more of the client's headers to the line; 0 out of memory, the line then as it was. */
@@ -103,12 +95,24 @@ static int add_anthropic_headers(const upstream_target *target, upstream_request
     return 1;
 }
 
+static int add_named_headers(const upstream_target *target, upstream_request *request) {
+    if (!named_headers_build(target->endpoint->headers, target->client_headers, target->client_header_count,
+                             &request->named)) {
+        return 0;
+    }
+    for (size_t index = 0; index < request->named.count; index++) {
+        request->header_lines[request->header_line_count++] = request->named.lines[index];
+    }
+    return 1;
+}
+
 int upstream_request_build(const upstream_target *target, upstream_request *request) {
     memset(request, 0, sizeof *request);
     request->url = url_of(target);
     request->secret_line = text_joined(key_header(target->endpoint->format), target->key, NULL);
     int built = request->url != NULL && request->secret_line != NULL &&
-                (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request));
+                (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
+                add_named_headers(target, request);
     if (!built) {
         upstream_request_release(request);
     }
@@ -121,6 +125,7 @@ void upstream_request_release(upstream_request *request) {
     }
     spisor_memory_release(request->secret_line);
     spisor_memory_release(request->beta_line);
+    named_headers_release(&request->named);
     spisor_memory_release(request->url);
     memset(request, 0, sizeof *request);
 }

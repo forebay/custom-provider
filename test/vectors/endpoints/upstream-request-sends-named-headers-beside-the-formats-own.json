@@ -1,0 +1,46 @@
+{
+  "source": "custom-provider's own rule",
+  "function": "upstream_request",
+  "argument": {
+    "endpoints": [
+      {
+        "id": "quark",
+        "baseUrl": "https://a.example/v1",
+        "format": "anthropic",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "user-agent",
+            "value": "quark-tool"
+          },
+          {
+            "name": "x-quark-session",
+            "from": [
+              "x-quark-session",
+              "x-claude-code-session-id"
+            ]
+          }
+        ]
+      }
+    ],
+    "model": "m",
+    "stream": true,
+    "key": "placeholder-key",
+    "clientHeaders": {
+      "anthropic-beta": "one",
+      "x-quark-session": "s-2"
+    }
+  },
+  "result": {
+    "url": "https://a.example/v1/messages",
+    "headers": [
+      "anthropic-version: 2023-06-01",
+      "anthropic-beta: one",
+      "user-agent: quark-tool",
+      "x-quark-session: s-2"
+    ],
+    "secret": "x-api-key: placeholder-key"
+  }
+}

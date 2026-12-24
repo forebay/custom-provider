@@ -75,6 +75,8 @@ The `endpoints` setting is a list, read at every request, so a change holds with
 | `baseUrl` | the API's root with its version, `https`, or `http` on `localhost`, `127.0.0.1` and `[::1]` and at an address of your own network, see below. No query, no fragment, no password |
 | `format` | `openai-responses`, `openai`, `gemini` or `anthropic`, see below which server needs which |
 | `dialect` | left out, or `older` for a server of the `openai` format that knows only its older members, see below |
+| `service` | the entry of `services.json` it was added from, which its sizes and efforts are read from; left out for one the user wrote |
+| `headers` | what its requests carry beside the format's own headers, at most 8, see below; may be left out |
 | `context` | the window, in tokens, of each model that names none of its own; may be left out |
 | `output` | the most tokens an answer may have, for each model that names none of its own; may be left out |
 | `efforts` | the efforts each model takes that has no list of its own, of `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, see below; an empty list counts as left out, as the add form saves an empty field; may be left out |
@@ -98,6 +100,16 @@ model with an empty list takes none, and nothing is said of it. The vendor's pag
 
 ```json
 {"id": "quark", "baseUrl": "https://api.quark.example/v1", "format": "openai-responses", "efforts": ["low", "medium", "high"], "models": ["large", {"id": "small", "efforts": []}]}
+```
+
+**Headers a service asks for.** Each is `{"name", "value"}`, sent as it is, or `{"name", "from"}`: then it takes the value of
+the first header in `from` that the application sent, and is left out when it sent none. So a service that wants a header of
+its own for each conversation gets the application's. None may be one that carries a key or a login, neither as `name` nor in
+`from`, since the application's login is for its own server alone. They are saved with the endpoint, and no later version of
+`services.json` changes them.
+
+```json
+{"id": "quark", "baseUrl": "https://api.quark.example/v1", "format": "openai", "headers": [{"name": "user-agent", "value": "forebay"}, {"name": "x-quark-session", "from": ["x-claude-code-session-id"]}], "models": ["large"]}
 ```
 
 **Say each model's window.** A client is told it and shortens a conversation before it is full; nothing asks the server
@@ -260,8 +272,9 @@ Under 2023-06-01 they are taken by the models up to Claude 4.6 without thinking;
 `temperature` of 1 and a `top_p` of 0.99 and no `top_k`, and every model refuses `temperature` and `top_p` together.
 Such a request goes out as the client sent it and the API's 400 comes back.
 
-Every `anthropic-beta` header of the client goes on, joined into one; no other header of the client does. The endpoint's
-id is the request's route key, so a route plugin such as `proxy-pool` can keep one proxy per endpoint.
+Every `anthropic-beta` header of the client goes on, joined into one; no other header of the client does but
+those the endpoint's `headers` take. The endpoint's id is the request's route key, so a route plugin such as `proxy-pool`
+can keep one proxy per endpoint.
 
 The bodies are forebay-library's `openai`, `responses`, `gemini` and `anthropic` services', whose `CONTENT.md` says what each writes.
 An `openai` endpoint is asked with `max_completion_tokens` and `stream_options`, as OpenAI's current models need:
