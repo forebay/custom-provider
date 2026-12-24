@@ -355,7 +355,8 @@ calls inside it have. What it had handed back stays valid until its holder relea
 ## Structure
 
 - `src/plugin.c`, `src/plugin_config.c`, `src/plugin_keys.c`: the entry on weivel/c's layer, the settings through
-  `weivel.config`, and the methods `custom-provider:keys` behind the actions.
+  `weivel.config`, the log through `weivel.log` (the application's `logs` folder, one file a day and start), and the
+  methods `custom-provider:keys` behind the actions.
 - `src/provider.c`: the contract's operations. `src/serve.c` brings a request to its endpoint, `src/upstream_answer.c`
   brings the answer back, and `src/serving.c` holds what both answer with. `src/reply_stream.c` is a stream being read,
   `src/response_events.c` a whole answer told as one.
