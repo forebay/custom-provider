@@ -1,7 +1,7 @@
-#ifndef CUSTOM_PROVIDER_TEST_ANSWERS_H
-#define CUSTOM_PROVIDER_TEST_ANSWERS_H
+#ifndef CUSTOM_CONNECTOR_TEST_ANSWERS_H
+#define CUSTOM_CONNECTOR_TEST_ANSWERS_H
 
-/** @file What the provider's answers are expected to be, for the tests that call it over world.h. */
+/** @file What the connector's answers are expected to be, for the tests that call it over world.h. */
 
 #include "world.h"
 
@@ -20,7 +20,7 @@ static inline const char *header_of(const forebay_ir_failure *failure, const cha
     return NULL;
 }
 
-/** Expects a failure of the provider's own: `status`, a body of `reply_kind` and a message holding `part`. */
+/** Expects a failure of the connector's own: `status`, a body of `reply_kind` and a message holding `part`. */
 static inline void expect_own_failure(const forebay_connector_handle_answer *answer, uint32_t status,
                                       const char *reply_kind, const char *part) {
     if (answer->kind != FOREBAY_CONNECTOR_HANDLE_FAILURE) {
@@ -57,7 +57,7 @@ static inline void expect_wait(const forebay_connector_handle_answer *answer, do
     }
 }
 
-/** Whether routing, which falls back to a proxy's next provider on a rate limit alone, reads the failure as one. */
+/** Whether routing, which falls back to a proxy's next connector on a rate limit alone, reads the failure as one. */
 static inline int routing_falls_back_on(const forebay_ir_failure *failure) {
     const forebay_routing_definition *routing = forebay_routing_definition_of();
     forebay_outcome_argument argument = SPISOR_INIT(forebay_outcome_argument);
@@ -73,7 +73,7 @@ static inline int routing_falls_back_on(const forebay_ir_failure *failure) {
 }
 
 /** Expects the next request for `model` to be answered 429 without being sent, its key freeing in `wait`. */
-static inline void expect_cooling(provider_world *world, const char *model, double wait) {
+static inline void expect_cooling(connector_world *world, const char *model, double wait) {
     forebay_connector_handle_answer answer;
     int opened = world->http.opened;
     CHECK(world_handle(world, model, 0, 1, &answer) == SPISOR_OK);
@@ -85,7 +85,7 @@ static inline void expect_cooling(provider_world *world, const char *model, doub
 }
 
 /** Expects `model` to be served whole when the upstream answers 200 and `body`. */
-static inline void expect_served(provider_world *world, const char *model, const char *body) {
+static inline void expect_served(connector_world *world, const char *model, const char *body) {
     forebay_connector_handle_answer answer;
     const char *chunks[] = {body};
     world_script(world, 200, chunks, 1);
@@ -98,7 +98,7 @@ static inline void expect_served(provider_world *world, const char *model, const
 }
 
 /** The stream a request for `model` under `token` is answered with, the rest of the answer released. */
-static inline forebay_connector_stream *open_stream(provider_world *world, const char *model, uint64_t token) {
+static inline forebay_connector_stream *open_stream(connector_world *world, const char *model, uint64_t token) {
     forebay_connector_handle_answer answer;
     CHECK(world_handle(world, model, 1, token, &answer) == SPISOR_OK);
     CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM && answer.stream != NULL);
@@ -124,7 +124,7 @@ static inline void add_said(read_reply *reply, const forebay_ir_event *event) {
     snprintf(reply->text + used, sizeof reply->text - used, "%s", said);
 }
 
-static inline void read_stream(provider_world *world, forebay_connector_stream *stream, read_reply *reply) {
+static inline void read_stream(connector_world *world, forebay_connector_stream *stream, read_reply *reply) {
     memset(reply, 0, sizeof *reply);
     while (reply->ended == 0) {
         forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
@@ -138,7 +138,7 @@ static inline void read_stream(provider_world *world, forebay_connector_stream *
     }
 }
 
-static inline void end_stream(provider_world *world, forebay_connector_stream *stream) {
+static inline void end_stream(connector_world *world, forebay_connector_stream *stream) {
     world->definition->release_stream(world->definition->context, stream);
 }
 

@@ -1,7 +1,7 @@
-#ifndef CUSTOM_PROVIDER_FAILURE_H
-#define CUSTOM_PROVIDER_FAILURE_H
+#ifndef CUSTOM_CONNECTOR_FAILURE_H
+#define CUSTOM_CONNECTOR_FAILURE_H
 
-#include "endpoint_accounts.h"
+#include "provider_accounts.h"
 #include "forebay/ir.h"
 #include "wire_format.h"
 
@@ -11,7 +11,7 @@ typedef struct failure_retry {
     double milliseconds;
 } failure_retry;
 
-/** A failure of the provider's own. */
+/** A failure of the connector's own. */
 typedef struct own_failure {
     uint32_t status;
     /** A forebay_reply_kind. */
@@ -37,17 +37,17 @@ const char **failure_header_names(size_t *count);
 /**
  * What an upstream's answer says of the account it was asked on: `outcome` ERROR for a refused key, which is a 401 or a 400 or
  * a 403 whose error names it, and for an account without credit, which is a 402 or one whose error names that; RATE_LIMITED
- * for any other 429; and 0 for the rest. The reset is read by named_wait_read alike whatever the endpoint's format, since one
+ * for any other 429; and 0 for the rest. The reset is read by named_wait_read alike whatever the provider's format, since one
  * that speaks a vendor's format often names its waits in another's way. OK or OUT_OF_MEMORY.
  */
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
-                              double now, endpoint_report *verdict);
+                              double now, provider_report *verdict);
 
 /** The status the failure is handed on with: 401 for a refused key and 402 for no credit, as the contract has them. */
-int64_t failure_status_told(const endpoint_report *verdict);
+int64_t failure_status_told(const provider_report *verdict);
 
 /**
- * The provider's own failure, its body `{"reply_kind": <its name in forebay/reply.h>, "message": <message>}`, which a
+ * The connector's own failure, its body `{"reply_kind": <its name in forebay/reply.h>, "message": <message>}`, which a
  * proxy writes in its client's format; NULL out of memory.
  */
 forebay_ir_failure *failure_of_own(const own_failure *failure);

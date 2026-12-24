@@ -19,7 +19,7 @@
 
 /** What the plugin finds at its host and what it gave it. */
 typedef struct fake_host {
-    provider_world world;
+    connector_world world;
     weivel_standard_paths paths;
     weivel_standard_config config;
     weivel_standard_log log;
@@ -63,7 +63,7 @@ static weivel_status write_log(void *context, uint32_t level, const char *messag
                                weivel_standard_service_refusal *refusal) {
     CHECK(context == &host && fields == NULL && refusal == NULL);
     CHECK(level == WEIVEL_STANDARD_LOG_WARN || level == WEIVEL_STANDARD_LOG_INFO);
-    world_log(&host.world, level == WEIVEL_STANDARD_LOG_WARN ? PROVIDER_LOG_WARNING : PROVIDER_LOG_INFO, message);
+    world_log(&host.world, level == WEIVEL_STANDARD_LOG_WARN ? CONNECTOR_LOG_WARNING : CONNECTOR_LOG_INFO, message);
     return WEIVEL_STATUS_OK;
 }
 
@@ -120,7 +120,7 @@ weivel_c_status weivel_c_context_register_methods(weivel_c_context *context, con
     (void)answerer;
     (void)handle;
     (void)refusal;
-    CHECK(strcmp(id, "custom-provider:keys") == 0);
+    CHECK(strcmp(id, "custom-connector:keys") == 0);
     host.methods = methods;
     return host.refuse_methods ? WEIVEL_C_STATUS_FAILED : WEIVEL_C_STATUS_OK;
 }
@@ -177,20 +177,20 @@ static void its_lines_go_to_the_log_the_host_keeps(void) {
     host.world.log[0] = '\0';
     CHECK(host.provided->models(host.provided->context, &models, NULL) == SPISOR_OK);
     host.provided->release_models_answer(host.provided->context, &models);
-    CHECK(strstr(host.world.log, "warn custom-provider skips the provider broken") != NULL);
+    CHECK(strstr(host.world.log, "warn custom-connector skips the provider broken") != NULL);
     deactivated();
     world_close(&host.world);
 }
 
 static void its_lines_are_one_line_and_none_follows_the_deactivation(void) {
     open_active_host();
-    const provider_hooks *hooks = &((const custom_provider *)host.provided)->hooks;
+    const connector_hooks *hooks = &((const custom_connector *)host.provided)->hooks;
     host.world.log[0] = '\0';
-    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "one\nline");
+    hooks->log(hooks->log_data, CONNECTOR_LOG_WARNING, "one\nline");
     CHECK(strcmp(host.world.log, "warn oneline\n") == 0);
     deactivated();
     CHECK(hooks->log_data == NULL);
-    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "too late");
+    hooks->log(hooks->log_data, CONNECTOR_LOG_WARNING, "too late");
     CHECK(strstr(host.world.log, "too late") == NULL);
     world_close(&host.world);
 }
@@ -230,7 +230,7 @@ static void deactivation_ends_a_handle_that_waits(void) {
     CHECK(host.world.http.live_cancels == 0);
     join_test_thread(&thread);
     CHECK(call.status == SPISOR_OK);
-    expect_thrown(&call.answer, "custom-provider: the request was cancelled");
+    expect_thrown(&call.answer, "custom-connector: the request was cancelled");
     world_release(&host.world, &call.answer);
     world_close(&host.world);
 }
@@ -275,7 +275,7 @@ static void a_stream_held_over_the_deactivation_is_ended_and_released_after_it(v
     deactivated();
     read_stream(&host.world, stream, &reply);
     CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE);
-    CHECK(strcmp(reply.failure, "custom-provider: the request was cancelled") == 0);
+    CHECK(strcmp(reply.failure, "custom-connector: the request was cancelled") == 0);
     end_stream(&host.world, stream);
     world_close(&host.world);
 }
@@ -314,14 +314,14 @@ static void a_call_after_the_deactivation_is_answered_at_once(void) {
     deactivated();
     int opened = host.world.http.opened;
     CHECK(world_handle(&host.world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_thrown(&answer, "custom-provider was stopped");
+    expect_thrown(&answer, "custom-connector was stopped");
     world_release(&host.world, &answer);
     CHECK(host.provided->models(host.provided->context, &models, &refusal) == SPISOR_REFUSED);
-    CHECK(refusal.detail != NULL && strcmp(refusal.detail, "custom-provider was stopped") == 0);
+    CHECK(refusal.detail != NULL && strcmp(refusal.detail, "custom-connector was stopped") == 0);
     host.provided->release_refusal(host.provided->context, &refusal);
     CHECK(host.methods->operations[2]->call(host.methods->operations[2]->data, NULL, &listed) ==
           WEIVEL_C_STATUS_FAILED);
-    CHECK(listed.reason != NULL && strcmp(listed.reason, "custom-provider was stopped") == 0);
+    CHECK(listed.reason != NULL && strcmp(listed.reason, "custom-connector was stopped") == 0);
     if (listed.release != NULL) {
         listed.release(listed.release_data, &listed);
     }
@@ -350,7 +350,7 @@ static void an_activation_whose_methods_are_refused_fails_and_ends_what_it_provi
     CHECK(activated(&reason) == WEIVEL_C_ENTRY_FAILED && reason != NULL);
     host.world.definition = host.provided;
     CHECK(world_handle(&host.world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    expect_thrown(&answer, "custom-provider was stopped");
+    expect_thrown(&answer, "custom-connector was stopped");
     world_release(&host.world, &answer);
     world_close(&host.world);
 }
@@ -365,14 +365,14 @@ static void unloading_frees_the_ended_activations_alone(void) {
     world_close(&host.world);
 }
 
-/** Whether the shape plugin.json declares for `endpoints` holds an endpoint with `members` beside the required ones. */
+/** Whether the shape plugin.json declares for `providers` holds a provider with `members` beside the required ones. */
 static int is_let_through_by_the_host(const char *members) {
     char setting[512];
     char place[128];
     spisor_shape_fault fault = {place, sizeof place, NULL, NULL};
-    char *text = check_read_text(CUSTOM_PROVIDER_MANIFEST_PATH);
+    char *text = check_read_text(CUSTOM_CONNECTOR_MANIFEST_PATH);
     cJSON *manifest = cJSON_Parse(text);
-    const cJSON *declared = cJSON_GetObjectItem(cJSON_GetObjectItem(manifest, "settings"), "endpoints");
+    const cJSON *declared = cJSON_GetObjectItem(cJSON_GetObjectItem(manifest, "settings"), "providers");
     snprintf(setting, sizeof setting,
              "[{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"openai\", %s}]", members);
     cJSON *value = cJSON_Parse(setting);

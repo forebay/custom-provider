@@ -29,7 +29,7 @@ void upstream_answer_release_response(const forebay_ir_response *response) {
 
 static spisor_status answer_unusable(serving *request, const char *why) {
     own_failure failure = {BAD_ANSWER_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, failure, "custom-provider: the answer of provider ", why);
+    return serving_answer_about_provider(request, failure, "custom-connector: the answer of provider ", why);
 }
 
 static reply_source source_of(serving *request) {
@@ -72,9 +72,9 @@ static size_t sent_headers(const runtime_http_response *response, forebay_pair *
 
 /** Hands on the failure, whose body it takes. */
 static spisor_status answer_failure(serving *request, upstream_failure *failure) {
-    endpoint_report verdict;
-    double now = request->provider->hooks.now();
-    if (failure_verdict(&request->provider->hooks.formats, failure, now, &verdict) != SPISOR_OK) {
+    provider_report verdict;
+    double now = request->connector->hooks.now();
+    if (failure_verdict(&request->connector->hooks.formats, failure, now, &verdict) != SPISOR_OK) {
         spisor_memory_release(failure->body);
         return SPISOR_OUT_OF_MEMORY;
     }
@@ -184,7 +184,7 @@ static spisor_status answer_whole(serving *request) {
 }
 
 /**
- * Whether the endpoint refused the request for thinking given back to it.
+ * Whether the provider refused the request for thinking given back to it.
  *
  * @implNote OpenAI answers with the code `invalid_encrypted_content`, xAI with a message naming `encrypted_content`.
  */
@@ -194,7 +194,7 @@ static int refuses_thinking(const serving *request, const upstream_body *body) {
            strstr(body->bytes, SEALED_THINKING) != NULL;
 }
 
-/** Hands on the refusal, unless it is of thinking the endpoint could not read, which is left for another try. */
+/** Hands on the refusal, unless it is of thinking the provider could not read, which is left for another try. */
 static spisor_status take_refusal(serving *request, upstream_body *body) {
     if (refuses_thinking(request, body)) {
         request->is_thinking_refused = 1;

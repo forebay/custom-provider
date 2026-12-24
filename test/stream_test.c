@@ -6,11 +6,11 @@
 
 #include "answers.h"
 
-#define CANCELLED "custom-provider: the request was cancelled"
+#define CANCELLED "custom-connector: the request was cancelled"
 #define RACING_REQUESTS 200
 
 static void streams_events_across_any_split_and_ends(void) {
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
@@ -29,7 +29,7 @@ static void streams_gemini(void) {
         "data: {\"responseId\":\"r\",\"modelVersion\":\"flash-1\",\"candidates\":[{\"content\":{\"role\":\"model\","
         "\"parts\":[{\"text\":\"Hi\"}]}}]}\r\n\r\n",
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" there\"}]},\"finishReason\":\"STOP\"}]}"};
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, CHUNKS, 2);
@@ -48,7 +48,7 @@ static void streams_anthropic(void) {
         "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi there\"}}"
         "\n\n",
         "data: {\"type\":\"message_stop\"}\n\n"};
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, CHUNKS, 3);
@@ -61,7 +61,7 @@ static void streams_anthropic(void) {
 }
 
 static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 2);
@@ -69,7 +69,7 @@ static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
     forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     read_stream(&world, stream, &reply);
     CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && strcmp(reply.text, "Hi there") == 0);
-    CHECK(strcmp(reply.failure, "custom-provider: the provider's stream broke: nothing came for 600 seconds") == 0);
+    CHECK(strcmp(reply.failure, "custom-connector: the provider's stream broke: nothing came for 600 seconds") == 0);
     read_stream(&world, stream, &reply);
     CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && reply.text[0] == '\0');
     end_stream(&world, stream);
@@ -86,7 +86,7 @@ static void a_stream_that_is_cut_says_so(void) {
         OPENAI_CUT, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi there\"}]}}]}\n\n", ANTHROPIC_CUT};
     for (size_t index = 0; index < 3; index++) {
         static const char SAID[] = "Hi therethe stream ended before";
-        provider_world world;
+        connector_world world;
         read_reply reply;
         world_open(&world);
         world_script(&world, 200, &cut[index], 1);
@@ -104,7 +104,7 @@ static void a_stream_that_is_cut_says_so(void) {
 static void a_stream_that_never_began_is_a_502(void) {
     static const char *const BODIES[] = {NULL, "\r\n\r\n", "<html>\n<body>login</body>\n\n</html>\n\n"};
     for (size_t index = 0; index < 3; index++) {
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         world_open(&world);
         world_script(&world, 200, &BODIES[index], BODIES[index] == NULL ? 0 : 1);
@@ -118,7 +118,7 @@ static void a_stream_that_never_began_is_a_502(void) {
 
 static void a_stream_that_never_completes_an_event_is_broken_at_the_limit(void) {
     static const char *const ENDLESS[] = {"data: aaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "never read"};
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_set(&world, "{\"body_limit_bytes\": 40}");
@@ -132,7 +132,7 @@ static void a_stream_that_never_completes_an_event_is_broken_at_the_limit(void) 
 }
 
 static void a_stream_released_before_its_end_leaves_nothing_held(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
     forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
@@ -147,7 +147,7 @@ static void a_stream_released_before_its_end_leaves_nothing_held(void) {
 
 /** A request made on a thread of its own, for a test that cancels it from another. */
 typedef struct asking {
-    provider_world *world;
+    connector_world *world;
     const char *model;
     uint64_t token;
     forebay_connector_handle_answer answer;
@@ -160,7 +160,7 @@ static void ask_on_thread(void *data) {
 }
 
 static void a_cancel_ends_a_request_waiting_for_its_answer(void) {
-    provider_world world;
+    connector_world world;
     test_thread thread;
     world_open(&world);
     world_script(&world, 200, NULL, 0);
@@ -185,7 +185,7 @@ static void ask_for_a_stream_on_thread(void *data) {
 
 /** With `pings`, what comes until then is comments, which may stand before a body as well as before a stream. */
 static void a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(const char *pings) {
-    provider_world world;
+    connector_world world;
     test_thread thread;
     world_open(&world);
     world_script(&world, 200, NULL, 0);
@@ -203,7 +203,7 @@ static void a_cancel_ends_a_request_waiting_for_its_stream_s_first_byte(const ch
 }
 
 static void a_cancel_ends_a_whole_answer_being_read(int64_t status) {
-    provider_world world;
+    connector_world world;
     test_thread thread;
     world_open(&world);
     world_script(&world, status, NULL, 0);
@@ -219,7 +219,7 @@ static void a_cancel_ends_a_whole_answer_being_read(int64_t status) {
 }
 
 typedef struct reading {
-    provider_world *world;
+    connector_world *world;
     forebay_connector_stream *stream;
     read_reply reply;
 } reading;
@@ -230,7 +230,7 @@ static void read_on_thread(void *data) {
 }
 
 /** Cancels the stream's token from here while a thread reads it, which then ends it as cancelled after `said`. */
-static void cancel_while_reading(provider_world *world, const char *said) {
+static void cancel_while_reading(connector_world *world, const char *said) {
     test_thread thread;
     reading call = {world, open_stream(world, "open/small", 7), {0}};
     CHECK(start_test_thread(&thread, read_on_thread, &call));
@@ -248,7 +248,7 @@ static void cancel_while_reading(provider_world *world, const char *said) {
 }
 
 static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 2);
     world.http.script.hold_read = 1;
@@ -258,7 +258,7 @@ static void a_cancel_ends_a_stream_waiting_for_its_next_bytes(void) {
 
 /** A ping yields no event, so the `next` that reads them waits though bytes come. */
 static void a_cancel_ends_a_stream_that_only_gets_pings(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 2);
     world.http.script.repeat_until_cancelled = ": ping\n\n";
@@ -267,7 +267,7 @@ static void a_cancel_ends_a_stream_that_only_gets_pings(void) {
 }
 
 static void a_cancel_between_two_reads_ends_the_stream(void) {
-    provider_world world;
+    connector_world world;
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
@@ -281,7 +281,7 @@ static void a_cancel_between_two_reads_ends_the_stream(void) {
 
 /** Cancels one token over and over until told to stop. */
 typedef struct cancelling {
-    provider_world *world;
+    connector_world *world;
     spisor_mutex lock;
     int stop;
 } cancelling;
@@ -298,7 +298,7 @@ static void cancel_on_thread(void *data) {
 
 /** Every request racing its own cancellations is either served or thrown as cancelled, and holds nothing after. */
 static void a_cancel_racing_a_request_leaves_it_whole_or_cancelled(void) {
-    provider_world world;
+    connector_world world;
     test_thread thread;
     const char *chunks[] = {OPENAI_WHOLE};
     world_open(&world);
@@ -321,7 +321,7 @@ static void a_cancel_racing_a_request_leaves_it_whole_or_cancelled(void) {
 }
 
 static void a_cancel_of_an_unknown_or_answered_token_changes_nothing(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     world_cancel(&world, 1);
     expect_served(&world, "open/small", OPENAI_WHOLE);

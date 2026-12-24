@@ -1,6 +1,6 @@
 /**
  * @file
- * An endpoint with several accounts: which one a request goes to, what the caller learns to go on with another, and what the
+ * A provider with several accounts: which one a request goes to, what the caller learns to go on with another, and what the
  * user does to them and is told of them.
  */
 
@@ -18,17 +18,17 @@
 
 /** The texts an action is given, each NULL to leave it out. */
 typedef struct given {
-    const char *endpoint;
+    const char *provider;
     const char *account;
     const char *name;
     const char *key;
 } given;
 
-static weivel_c_status act(provider_world *world, const char *method, given texts, weivel_c_operation_answer *answer) {
+static weivel_c_status act(connector_world *world, const char *method, given texts, weivel_c_operation_answer *answer) {
     const struct {
         const char *name;
         const char *text;
-    } inputs[] = {{"endpoint", texts.endpoint}, {"account", texts.account}, {"name", texts.name}, {"key", texts.key}};
+    } inputs[] = {{"provider", texts.provider}, {"account", texts.account}, {"name", texts.name}, {"key", texts.key}};
     weivel_standard_entry entries[4];
     weivel_standard_value arguments;
     weivel_c_operation_answer empty = WEIVEL_INIT(weivel_c_operation_answer);
@@ -48,7 +48,7 @@ static weivel_c_status act(provider_world *world, const char *method, given text
         }
     }
     *answer = empty;
-    plugin_keys_describe(&keys, world->provider);
+    plugin_keys_describe(&keys, world->connector);
     for (size_t index = 0; index < PLUGIN_KEYS_COUNT; index++) {
         if (strcmp(keys.operations[index].name, method) == 0) {
             return keys.operations[index].call(keys.operations[index].data, &arguments, answer);
@@ -58,7 +58,7 @@ static weivel_c_status act(provider_world *world, const char *method, given text
 }
 
 /** The action's answer as text, `failed: ` and the reason for one that failed; freed with cJSON_free. */
-static char *done(provider_world *world, const char *method, given texts) {
+static char *done(connector_world *world, const char *method, given texts) {
     weivel_c_operation_answer answer;
     cJSON *result = NULL;
     weivel_c_status status = act(world, method, texts, &answer);
@@ -78,7 +78,7 @@ static char *done(provider_world *world, const char *method, given texts) {
     return text;
 }
 
-static void expect_done(provider_world *world, const char *method, given texts, const char *part) {
+static void expect_done(connector_world *world, const char *method, given texts, const char *part) {
     char *text = done(world, method, texts);
     if (strstr(text, part) == NULL) {
         check_fail(part, "%s answered %s", method, text);
@@ -86,20 +86,20 @@ static void expect_done(provider_world *world, const char *method, given texts, 
     cJSON_free(text);
 }
 
-static void add_account(provider_world *world, const char *name, const char *key) {
+static void add_account(connector_world *world, const char *name, const char *key) {
     const given texts = {"open", NULL, name, key};
     expect_done(world, "add", texts, "\"hasKey\":true");
 }
 
-/** A world whose endpoint `open` has the accounts 1 without a name, 2 (work) and 3 (spare). */
-static void open_with_three(provider_world *world) {
+/** A world whose provider `open` has the accounts 1 without a name, 2 (work) and 3 (spare). */
+static void open_with_three(connector_world *world) {
     world_open(world);
     add_account(world, "work", KEY_TWO);
     add_account(world, "spare", KEY_THREE);
 }
 
-/** Serves `model` on `account`, NULL for the provider's own pick, the vendor answering `status` and `body`. */
-static void ask_model_on(provider_world *world, const char *model, const char *account, int64_t status, const char *body,
+/** Serves `model` on `account`, NULL for the connector's own pick, the vendor answering `status` and `body`. */
+static void ask_model_on(connector_world *world, const char *model, const char *account, int64_t status, const char *body,
                          const char *retry_after, forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
@@ -119,7 +119,7 @@ static void ask_model_on(provider_world *world, const char *model, const char *a
     CHECK(world->definition->handle(world->definition->context, &argument, answer, NULL) == SPISOR_OK);
 }
 
-static void ask_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
+static void ask_on(connector_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
                    forebay_connector_handle_answer *answer) {
     ask_model_on(world, "open/small", account, status, body, retry_after, answer);
 }
@@ -129,7 +129,7 @@ static int is_text(const char *text, const char *expected) {
 }
 
 /** Expects the answer to name `account` and, unless `key` is NULL, the vendor to have been asked with that key. */
-static void expect_asked(const provider_world *world, const forebay_connector_handle_answer *answer, const char *account,
+static void expect_asked(const connector_world *world, const forebay_connector_handle_answer *answer, const char *account,
                          const char *key, const char *label) {
     if (!is_text(answer->account, account)) {
         check_fail(label, "expected account %s, got %s", account == NULL ? "(none)" : account,
@@ -140,8 +140,8 @@ static void expect_asked(const provider_world *world, const forebay_connector_ha
     }
 }
 
-/** Expects the provider's own pick to be `account`, which answers. */
-static void expect_model_pick(provider_world *world, const char *model, const char *account, const char *key, const char *label) {
+/** Expects the connector's own pick to be `account`, which answers. */
+static void expect_model_pick(connector_world *world, const char *model, const char *account, const char *key, const char *label) {
     forebay_connector_handle_answer answer;
     ask_model_on(world, model, NULL, 200, OPENAI_WHOLE, NULL, &answer);
     CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE);
@@ -149,12 +149,12 @@ static void expect_model_pick(provider_world *world, const char *model, const ch
     world_release(world, &answer);
 }
 
-static void expect_pick(provider_world *world, const char *account, const char *key, const char *label) {
+static void expect_pick(connector_world *world, const char *account, const char *key, const char *label) {
     expect_model_pick(world, "open/small", account, key, label);
 }
 
-/** Has the vendor answer `status` on the account, expecting the provider to answer `answered` for it. */
-static void fail_with(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
+/** Has the vendor answer `status` on the account, expecting the connector to answer `answered` for it. */
+static void fail_with(connector_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
                       int64_t answered) {
     forebay_connector_handle_answer answer;
     ask_on(world, account, status, body, retry_after, &answer);
@@ -163,12 +163,12 @@ static void fail_with(provider_world *world, const char *account, int64_t status
     world_release(world, &answer);
 }
 
-static void fail_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after) {
+static void fail_on(connector_world *world, const char *account, int64_t status, const char *body, const char *retry_after) {
     fail_with(world, account, status, body, retry_after, status);
 }
 
 /** Expects the accounts of `model` as `id:+` for one that is free, `id:<milliseconds>` for a limit and `id:-` else. */
-static void expect_accounts(provider_world *world, const char *model, const char *expected) {
+static void expect_accounts(connector_world *world, const char *model, const char *expected) {
     forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
     forebay_connector_accounts_answer answer = SPISOR_INIT(forebay_connector_accounts_answer);
     char told[256] = "";
@@ -189,7 +189,7 @@ static void expect_accounts(provider_world *world, const char *model, const char
 }
 
 static void the_first_free_one_answers_and_the_first_comes_back(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     open_with_three(&world);
     expect_pick(&world, "1", KEY_ONE, "all are free");
@@ -210,7 +210,7 @@ static void the_first_free_one_answers_and_the_first_comes_back(void) {
 
 /** Every window and subagent asks in just that moment, and each that moves on has another account read its conversation anew. */
 static void one_that_is_free_again_in_a_moment_is_waited_for_by_every_request(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     double began = world_clock;
     open_with_three(&world);
@@ -235,7 +235,7 @@ static void one_that_is_free_again_in_a_moment_is_waited_for_by_every_request(vo
 }
 
 static void with_all_limited_nothing_is_sent_and_the_first_end_is_told(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     open_with_three(&world);
     fail_on(&world, "1", 429, "{}", "60");
@@ -253,7 +253,7 @@ static void with_all_limited_nothing_is_sent_and_the_first_end_is_told(void) {
 
 /** Another window may have met its limit since it was listed, and the caller goes on itself. */
 static void a_named_account_is_asked_alone(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     open_with_three(&world);
     fail_on(&world, "2", 429, "{}", "30");
@@ -282,7 +282,7 @@ static void a_refused_account_rests_while_another_answers(void) {
                     {401, "{}", 401, "had its key refused with 401"},
                     {403, NAMES_THE_KEY, 401, "had its key refused with 403"}};
     for (size_t index = 0; index < sizeof REFUSALS / sizeof REFUSALS[0]; index++) {
-        provider_world world;
+        connector_world world;
         double began = world_clock;
         open_with_three(&world);
         fail_with(&world, NULL, REFUSALS[index].status, REFUSALS[index].body, NULL, REFUSALS[index].answered);
@@ -305,7 +305,7 @@ static void an_account_without_credit_rests_ten_minutes_or_until_the_user_says_s
     const given open = {"open", NULL, NULL, NULL};
     const given listed = {NULL, NULL, NULL, NULL};
     for (size_t index = 0; index < 2; index++) {
-        provider_world world;
+        connector_world world;
         double began = world_clock;
         open_with_three(&world);
         fail_with(&world, NULL, STATUSES[index], BODIES[index], NULL, 402);
@@ -313,7 +313,7 @@ static void an_account_without_credit_rests_ten_minutes_or_until_the_user_says_s
         expect_done(&world, "list", listed, "Account 1 has no credit left");
         world_clock += 599000;
         expect_pick(&world, "2", KEY_TWO, "the first has no credit");
-        expect_done(&world, "tryAgain", open, "\"endpoint\":\"open\"");
+        expect_done(&world, "tryAgain", open, "\"provider\":\"open\"");
         expect_pick(&world, "1", KEY_ONE, "the user says that it has");
         fail_with(&world, NULL, STATUSES[index], BODIES[index], NULL, 402);
         world_clock += 601000;
@@ -325,7 +325,7 @@ static void an_account_without_credit_rests_ten_minutes_or_until_the_user_says_s
 
 #define HOW "The first free one answers, so a limited one is asked again as soon as its limit ends."
 
-static void expect_row(provider_world *world, const char *row) {
+static void expect_row(connector_world *world, const char *row) {
     const given listed = {NULL, NULL, NULL, NULL};
     expect_done(world, "list", listed, row);
 }
@@ -335,7 +335,7 @@ static void limit_for_a_minute(void *data) {
     fail_on(data, "2", 429, "{}", "60");
 }
 
-static void limit_meanwhile(provider_world *world, const char *account) {
+static void limit_meanwhile(connector_world *world, const char *account) {
     forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     CHECK(strcmp(account, "2") == 0);
@@ -353,7 +353,7 @@ static void limit_meanwhile(provider_world *world, const char *account) {
 
 /** Some servers name a limit per minute like missing credit, and say how long it lasts. */
 static void a_wait_the_vendor_names_is_a_limit_whatever_its_code_says(void) {
-    provider_world world;
+    connector_world world;
     open_with_three(&world);
     fail_on(&world, NULL, 429, "{\"error\":{\"code\":\"insufficient_quota\"}}", "20");
     expect_accounts(&world, "open/small", "1:20000 2:+ 3:+");
@@ -367,7 +367,7 @@ static void a_wait_the_vendor_names_is_a_limit_whatever_its_code_says(void) {
  * account that may not use a model is not asked for it first by every request, each of which would be sent twice.
  */
 static void an_account_a_vendor_refuses_a_model_is_asked_last_for_that_model(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     open_with_three(&world);
     fail_on(&world, NULL, 403, ONLY_THE_MODEL, NULL);
@@ -389,7 +389,7 @@ static void an_account_a_vendor_refuses_a_model_is_asked_last_for_that_model(voi
 
 /** Vendors count by model, free plans above all, so the rest of the account goes on serving. */
 static void a_limit_rests_the_account_for_the_model_that_was_asked(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     open_with_three(&world);
     fail_on(&world, NULL, 429, "{}", "3600");
@@ -398,7 +398,7 @@ static void a_limit_rests_the_account_for_the_model_that_was_asked(void) {
     expect_model_pick(&world, "open/large", "1", KEY_ONE, "the other model");
     expect_pick(&world, "2", KEY_TWO, "the limited one");
     expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 is limited for 1 h 0 min. Account 2 (work) answers next.");
-    world_set(&world, "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
+    world_set(&world, "{\"providers\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
                       "\"models\": [\"small\", \"large\"]}]}");
     expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 answers next. It is limited for small for 1 h 0 min. Account 2 (work) "
                        "is ready. Account 3 (spare) is ready. Account 2 (work) was asked last. " HOW "\"");
@@ -410,7 +410,7 @@ static void a_limit_rests_the_account_for_the_model_that_was_asked(void) {
 
 /** What another window heard later of the same limit must not send the next request into it. */
 static void a_shorter_limit_does_not_shorten_the_one_that_runs(void) {
-    provider_world world;
+    connector_world world;
     open_with_three(&world);
     fail_on(&world, NULL, 429, "{}", "60");
     limit_meanwhile(&world, "2");
@@ -420,7 +420,7 @@ static void a_shorter_limit_does_not_shorten_the_one_that_runs(void) {
 
 /** One model's limit is measured on the clock the account was last seen on, also when another model was asked since. */
 static void a_clock_set_back_keeps_what_was_left_of_each_model_s_limit(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     open_with_three(&world);
     fail_on(&world, NULL, 429, "{}", "60");
@@ -442,7 +442,7 @@ static void ask_on_the_first_meanwhile(void *data) {
 
 /** Both were sent before either limit came back, and both find the same next account. */
 static void two_windows_that_meet_one_limit_go_on_alike(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     open_with_three(&world);
@@ -457,21 +457,21 @@ static void two_windows_that_meet_one_limit_go_on_alike(void) {
 }
 
 static void lists_no_account_that_cannot_be_asked(void) {
-    provider_world world;
+    connector_world world;
     const given paused = {"open", NULL, NULL, NULL};
     open_with_three(&world);
-    CHECK(world_remove_secret(&world, "endpoint.open.key.2", NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_remove_secret(&world, "provider.open.key.2", NULL) == WEIVEL_STATUS_OK);
     expect_accounts(&world, "open/small", "1:+ 3:+");
     expect_accounts(&world, "gone/small", "");
     expect_accounts(&world, "broken/small", "");
     expect_accounts(&world, "no-slash", "");
-    expect_done(&world, "pause", paused, "\"endpoint\":\"open\"");
+    expect_done(&world, "pause", paused, "\"provider\":\"open\"");
     expect_accounts(&world, "open/small", "");
     world_close(&world);
 }
 
 static void refuses_a_call_for_the_accounts_it_cannot_read(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     const forebay_connector_definition *definition = world.definition;
     forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
@@ -486,36 +486,36 @@ static void refuses_a_call_for_the_accounts_it_cannot_read(void) {
     CHECK(refusal.detail != NULL && strstr(refusal.detail, "locked") != NULL);
     definition->release_refusal(definition->context, &refusal);
     world.refuse_secrets = NULL;
-    custom_provider_end(world.provider);
+    custom_connector_end(world.connector);
     CHECK(definition->accounts(definition->context, &argument, &answer, NULL) == SPISOR_REFUSED);
     world_close(&world);
 }
 
 /** The secret is named by numbers alone, since a name may be the user's address. */
 static void an_account_is_added_behind_the_others(void) {
-    provider_world world;
+    connector_world world;
     const given nameless = {"open", NULL, NULL, KEY_THREE};
     world_open(&world);
     add_account(&world, "me@home.example", KEY_TWO);
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.2")->value, "https://open.example " KEY_TWO) == 0);
+    CHECK(strcmp(world_secret_named(&world, "provider.open.key.2")->value, "https://open.example " KEY_TWO) == 0);
     expect_done(&world, "add", nameless, "\"account\":\"3\"");
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
     CHECK(strstr(world.log, "home") == NULL);
     world_close(&world);
 }
 
-static void the_first_account_added_to_an_endpoint_without_a_key_is_its_first(void) {
-    provider_world world;
+static void the_first_account_added_to_an_provider_without_a_key_is_its_first(void) {
+    connector_world world;
     const given added = {"open", NULL, "work", KEY_TWO};
     world_open(&world);
-    CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
+    CHECK(world_remove_secret(&world, "provider.open.key.1", NULL) == WEIVEL_STATUS_OK);
     expect_done(&world, "add", added, "\"account\":\"1\"");
     expect_accounts(&world, "open/small", "1:+");
     world_close(&world);
 }
 
 static void an_account_that_cannot_be_used_is_refused_and_not_kept(void) {
-    provider_world world;
+    connector_world world;
     open_with_three(&world);
     static const struct {
         given texts;
@@ -536,13 +536,13 @@ static void an_account_that_cannot_be_used_is_refused_and_not_kept(void) {
         expect_done(&world, "add", REFUSED[index].texts, REFUSED[index].why);
     }
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
-    CHECK(world_secret_named(&world, "endpoint.open.key.4") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.4") == NULL);
     world_close(&world);
 }
 
 /** What a user types into the field beside the key's is not told to whoever reads the screen or the log. */
 static void a_key_typed_into_another_field_is_not_repeated(void) {
-    provider_world world;
+    connector_world world;
     static const char KEY_IN_PLACE[] = "sk-proj-4f9a8b7c6d5e4f3a2b1c";
     const given as_name = {"open", NULL, KEY_IN_PLACE, "fourth"};
     const given as_account = {"open", KEY_IN_PLACE, NULL, NULL};
@@ -567,7 +567,7 @@ static void a_key_typed_into_another_field_is_not_repeated(void) {
 
 /** Another window's add, begun at the first use of the secrets of the one that is measured. */
 typedef struct second_adder {
-    provider_world *world;
+    connector_world *world;
     given texts;
     test_thread thread;
     int is_started;
@@ -593,11 +593,11 @@ static void start_second(void *data) {
 
 /** Adds `first` while another adds `second`, which is answered with `told`; the accounts then are `expected`. */
 static void expect_two_adds(int has_key, given first, given second, const char *told, const char *expected) {
-    provider_world world;
+    connector_world world;
     second_adder adder;
     world_open(&world);
     if (!has_key) {
-        CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
+        CHECK(world_remove_secret(&world, "provider.open.key.1", NULL) == WEIVEL_STATUS_OK);
     }
     memset(&adder, 0, sizeof adder);
     adder.world = &world;
@@ -637,7 +637,7 @@ typedef struct failing_store {
 static spisor_status upsert_until_it_fails(void *context, const forebay_accounts_upsert_argument *argument,
                                            forebay_accounts_upsert_answer *answer, spisor_refusal *refusal) {
     failing_store *failing = context;
-    if (strstr(argument->store, "endpoint.open.json") != NULL && failing->left-- <= 0) {
+    if (strstr(argument->store, "provider.open.json") != NULL && failing->left-- <= 0) {
         return spisor_refuse(refusal, "the disk is full", NULL);
     }
     return failing->real->upsert(failing->real->context, argument, answer, refusal);
@@ -646,20 +646,20 @@ static spisor_status upsert_until_it_fails(void *context, const forebay_accounts
 /** A key that is in use although its add failed would pay for requests no screen explains. */
 static void an_add_that_fails_leaves_no_key(void) {
     for (int written = 0; written < 3; written++) {
-        provider_world world;
+        connector_world world;
         failing_store failing;
         const given added = {"open", NULL, "work", KEY_TWO};
         world_open(&world);
-        CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
+        CHECK(world_remove_secret(&world, "provider.open.key.1", NULL) == WEIVEL_STATUS_OK);
         failing.real = world.hooks.accounts.service;
         failing.service = *failing.real;
         failing.service.context = &failing;
         failing.service.upsert = upsert_until_it_fails;
         failing.left = written;
-        world.provider->hooks.accounts.service = &failing.service;
+        world.connector->hooks.accounts.service = &failing.service;
         expect_done(&world, "add", added, "failed: the disk is full");
-        CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
-        world.provider->hooks.accounts.service = failing.real;
+        CHECK(world_secret_named(&world, "provider.open.key.1") == NULL);
+        world.connector->hooks.accounts.service = failing.real;
         expect_accounts(&world, "open/small", "");
         world_close(&world);
     }
@@ -667,29 +667,29 @@ static void an_add_that_fails_leaves_no_key(void) {
 
 /** The host's secrets cannot be listed, so nothing else would name a key whose account's record is gone. */
 static void a_lost_store_hides_no_key(void) {
-    provider_world world;
+    connector_world world;
     char store[WORLD_PATH_BYTES + 48];
     const given open = {"open", NULL, NULL, NULL};
     const given second = {"open", "2", NULL, NULL};
     open_with_three(&world);
-    snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+    snprintf(store, sizeof store, "%s/provider.open.json", world.accounts_folder);
     CHECK(remove(store) == 0);
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
     fail_on(&world, "1", 429, "{}", "60");
     expect_pick(&world, "2", KEY_TWO, "the store is new");
     expect_done(&world, "removeOne", second, "\"hasKey\":true");
-    CHECK(world_secret_named(&world, "endpoint.open.key.2") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.2") == NULL);
     expect_accounts(&world, "open/small", "1:60000 3:+");
     CHECK(remove(store) == 0);
     expect_done(&world, "remove", open, "\"hasKey\":false");
-    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
-    CHECK(world_secret_named(&world, "endpoint.open.key.3") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.1") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.3") == NULL);
     world_close(&world);
 }
 
 /** A row that says ready while every request fails leaves the user nothing to do. */
 static void a_damaged_store_is_told_and_mended_when_the_user_acts(void) {
-    provider_world world;
+    connector_world world;
     char store[WORLD_PATH_BYTES + 48];
     char kept[WORLD_PATH_BYTES + 64];
     const given open = {"open", NULL, NULL, NULL};
@@ -697,27 +697,27 @@ static void a_damaged_store_is_told_and_mended_when_the_user_acts(void) {
     static const char *const METHODS[] = {"tryAgain", "remove"};
     for (size_t index = 0; index < 2; index++) {
         open_with_three(&world);
-        snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+        snprintf(store, sizeof store, "%s/provider.open.json", world.accounts_folder);
         snprintf(kept, sizeof kept, "%s.damaged", store);
         world_write(store, DAMAGED[index]);
         expect_row(&world, "\"state\":\"problem\",\"said\":\"the list of its accounts is damaged, so no request is sent to it\",\"fix\":"
                            "\"try again, which keeps every key and forgets the accounts' names, order and limits\"");
-        expect_done(&world, METHODS[index], open, "\"endpoint\":\"open\"");
+        expect_done(&world, METHODS[index], open, "\"provider\":\"open\"");
         expect_accounts(&world, "open/small", index == 0 ? "1:+ 2:+ 3:+" : "");
         CHECK(remove(kept) == 0);
-        CHECK((world_secret_named(&world, "endpoint.open.key.3") == NULL) == (index == 1));
+        CHECK((world_secret_named(&world, "provider.open.key.3") == NULL) == (index == 1));
         world_close(&world);
     }
 }
 
 /** Another program may hold the file for a moment, and what cannot be read must not be replaced. */
 static void a_store_that_cannot_be_read_is_not_called_damaged_and_not_replaced(void) {
-    provider_world world;
+    connector_world world;
     char store[WORLD_PATH_BYTES + 48];
     char inside[WORLD_PATH_BYTES + 64];
     const given open = {"open", NULL, NULL, NULL};
     open_with_three(&world);
-    snprintf(store, sizeof store, "%s/endpoint.open.json", world.accounts_folder);
+    snprintf(store, sizeof store, "%s/provider.open.json", world.accounts_folder);
     snprintf(inside, sizeof inside, "%s/held", store);
     CHECK(remove(store) == 0 && spisor_make_directories(store) == SPISOR_OK);
     world_write(inside, "what stands in its place");
@@ -728,12 +728,12 @@ static void a_store_that_cannot_be_read_is_not_called_damaged_and_not_replaced(v
 }
 
 static void trying_again_brings_no_removed_account_back(void) {
-    provider_world world;
+    connector_world world;
     const given open = {"open", NULL, NULL, NULL};
     const given first = {"open", "1", NULL, NULL};
     open_with_three(&world);
     expect_done(&world, "removeOne", first, "\"hasKey\":true");
-    expect_done(&world, "tryAgain", open, "\"endpoint\":\"open\"");
+    expect_done(&world, "tryAgain", open, "\"provider\":\"open\"");
     expect_row(&world, "\"said\":\"Account 2 (work) answers next.");
     world_close(&world);
 }
@@ -751,7 +751,7 @@ static int never_over(const void *data) {
 
 static void an_action_says_what_it_waits_for(void) {
     static const lock_waiter PATIENT = {never_over, NULL};
-    provider_world world;
+    connector_world world;
     second_adder waiting;
     double began = world_clock;
     patient_lock *held = NULL;
@@ -759,8 +759,8 @@ static void an_action_says_what_it_waits_for(void) {
     world_open(&world);
     memset(&waiting, 0, sizeof waiting);
     waiting.world = &world;
-    waiting.texts.endpoint = "open";
-    CHECK(endpoint_actions_lock(&world.hooks.accounts, "open", &PATIENT, &held, &refusal) == SPISOR_OK);
+    waiting.texts.provider = "open";
+    CHECK(provider_actions_lock(&world.hooks.accounts, "open", &PATIENT, &held, &refusal) == SPISOR_OK);
     CHECK(start_test_thread(&waiting.thread, try_again_on_thread, &waiting));
     for (int waited = 0; waited < 50; waited++) {
         pause_briefly();
@@ -777,7 +777,7 @@ static void an_action_says_what_it_waits_for(void) {
 }
 
 static void a_key_is_set_for_the_account_the_user_names(void) {
-    provider_world world;
+    connector_world world;
     const given which = {"open", NULL, NULL, "fresh-one"};
     const given by_name = {"open", "WORK", NULL, "fresh-one"};
     const given taken = {"open", "3", NULL, "fresh-one"};
@@ -789,7 +789,7 @@ static void a_key_is_set_for_the_account_the_user_names(void) {
                 "{\"ask\":{\"input\":\"account\",\"say\":\"Which account? Type its number: 1, 2 (work), 3 (spare)\"}}");
     expect_accounts(&world, "open/small", "1:+ 2:60000 3:+");
     expect_done(&world, "set", by_name, "\"hasKey\":true");
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.2")->value, "https://open.example fresh-one") == 0);
+    CHECK(strcmp(world_secret_named(&world, "provider.open.key.2")->value, "https://open.example fresh-one") == 0);
     expect_accounts(&world, "open/small", "1:+ 2:+ 3:+");
     expect_done(&world, "set", taken, "this is the key account 2 (work) already has");
     expect_done(&world, "set", own, "\"hasKey\":true");
@@ -798,15 +798,15 @@ static void a_key_is_set_for_the_account_the_user_names(void) {
 }
 
 static void the_user_says_which_account_is_asked_first(void) {
-    provider_world world;
+    connector_world world;
     const given spare = {"open", "spare", NULL, NULL};
     const given work = {"open", "2", NULL, NULL};
     const given which = {"open", NULL, NULL, NULL};
     open_with_three(&world);
     expect_done(&world, "putFirst", which, "\"input\":\"account\"");
-    expect_done(&world, "putFirst", spare, "\"endpoint\":\"open\"");
+    expect_done(&world, "putFirst", spare, "\"provider\":\"open\"");
     expect_accounts(&world, "open/small", "3:+ 1:+ 2:+");
-    expect_done(&world, "putFirst", work, "\"endpoint\":\"open\"");
+    expect_done(&world, "putFirst", work, "\"provider\":\"open\"");
     expect_accounts(&world, "open/small", "2:+ 3:+ 1:+");
     expect_pick(&world, "2", KEY_TWO, "the one put first");
     fail_on(&world, "2", 429, "{}", "60");
@@ -815,20 +815,20 @@ static void the_user_says_which_account_is_asked_first(void) {
 }
 
 static void a_removed_account_takes_its_key_with_it(void) {
-    provider_world world;
+    connector_world world;
     const given first = {"open", "1", NULL, NULL};
     const given work = {"open", "work", NULL, NULL};
     const given last = {"open", NULL, NULL, NULL};
     open_with_three(&world);
     expect_done(&world, "removeOne", last, "\"input\":\"account\"");
     expect_done(&world, "removeOne", first, "\"hasKey\":true");
-    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.1") == NULL);
     expect_accounts(&world, "open/small", "2:+ 3:+");
     expect_pick(&world, "2", KEY_TWO, "the first is gone");
     expect_done(&world, "removeOne", work, "\"hasKey\":true");
     expect_done(&world, "removeOne", last, "\"hasKey\":false");
-    CHECK(world_secret_named(&world, "endpoint.open.key.2") == NULL);
-    CHECK(world_secret_named(&world, "endpoint.open.key.3") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.2") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.3") == NULL);
     expect_accounts(&world, "open/small", "");
     add_account(&world, "work", KEY_TWO);
     expect_accounts(&world, "open/small", "1:+");
@@ -842,7 +842,7 @@ static void remove_the_first(void *data) {
 }
 
 static void a_limit_of_an_account_removed_meanwhile_brings_it_not_back(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     open_with_three(&world);
@@ -855,25 +855,25 @@ static void a_limit_of_an_account_removed_meanwhile_brings_it_not_back(void) {
     world_close(&world);
 }
 
-/** The keys outlive their endpoint, are listed as one and go together. */
-static void the_keys_of_a_removed_endpoint_are_removed_together(void) {
-    provider_world world;
+/** The keys outlive their provider, are listed as one and go together. */
+static void the_keys_of_a_removed_provider_are_removed_together(void) {
+    connector_world world;
     const given listed = {NULL, NULL, NULL, NULL};
     const given gone = {"open", NULL, NULL, NULL};
     open_with_three(&world);
-    world_set(&world, "{\"endpoints\": []}");
-    expect_done(&world, "forget", gone, "\"endpoint\":\"open\"");
+    world_set(&world, "{\"providers\": []}");
+    expect_done(&world, "forget", gone, "\"provider\":\"open\"");
     expect_done(&world, "list", listed, "{\"id\":\"open\",\"label\":\"open\",\"state\":\"unused\"");
     expect_done(&world, "remove", gone, "\"hasKey\":false");
-    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
-    CHECK(world_secret_named(&world, "endpoint.open.key.2") == NULL);
-    CHECK(world_secret_named(&world, "endpoint.open.key.3") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.1") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.2") == NULL);
+    CHECK(world_secret_named(&world, "provider.open.key.3") == NULL);
     expect_done(&world, "list", listed, "\"items\":[]");
     world_close(&world);
 }
 
-static void the_endpoint_says_how_each_account_stands_and_which_is_next(void) {
-    provider_world world;
+static void the_provider_says_how_each_account_stands_and_which_is_next(void) {
+    connector_world world;
     double began = world_clock;
     open_with_three(&world);
     expect_row(&world, "\"state\":\"ready\",\"said\":\"Account 1 answers next. Account 2 (work) is ready. Account 3 (spare) is "
@@ -892,8 +892,8 @@ static void the_endpoint_says_how_each_account_stands_and_which_is_next(void) {
     world_close(&world);
 }
 
-static void an_endpoint_whose_accounts_all_need_the_user_says_so(void) {
-    provider_world world;
+static void a_provider_whose_accounts_all_need_the_user_says_so(void) {
+    connector_world world;
     world_open(&world);
     add_account(&world, "work", KEY_TWO);
     fail_on(&world, "1", 402, "{}", NULL);
@@ -905,18 +905,18 @@ static void an_endpoint_whose_accounts_all_need_the_user_says_so(void) {
 }
 
 static void one_account_limited_for_one_of_its_models_says_so(void) {
-    provider_world world;
+    connector_world world;
     world_open(&world);
     fail_on(&world, NULL, 429, "{}", "60");
     expect_row(&world, "\"state\":\"limited\"");
-    world_set(&world, "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
+    world_set(&world, "{\"providers\": [{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
                       "\"models\": [\"small\", \"large\"]}]}");
     expect_row(&world, "\"state\":\"ready\",\"said\":\"key saved, limited for small for 1 min\"");
     world_close(&world);
 }
 
 static void one_account_without_credit_says_so(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     world_open(&world);
     fail_on(&world, NULL, 402, "{}", NULL);
@@ -944,7 +944,7 @@ int main(void) {
     lists_no_account_that_cannot_be_asked();
     refuses_a_call_for_the_accounts_it_cannot_read();
     an_account_is_added_behind_the_others();
-    the_first_account_added_to_an_endpoint_without_a_key_is_its_first();
+    the_first_account_added_to_an_provider_without_a_key_is_its_first();
     an_account_that_cannot_be_used_is_refused_and_not_kept();
     a_key_typed_into_another_field_is_not_repeated();
     two_that_add_at_once_are_told_what_is_there_by_then();
@@ -958,9 +958,9 @@ int main(void) {
     the_user_says_which_account_is_asked_first();
     a_removed_account_takes_its_key_with_it();
     a_limit_of_an_account_removed_meanwhile_brings_it_not_back();
-    the_keys_of_a_removed_endpoint_are_removed_together();
-    the_endpoint_says_how_each_account_stands_and_which_is_next();
-    an_endpoint_whose_accounts_all_need_the_user_says_so();
+    the_keys_of_a_removed_provider_are_removed_together();
+    the_provider_says_how_each_account_stands_and_which_is_next();
+    a_provider_whose_accounts_all_need_the_user_says_so();
     one_account_limited_for_one_of_its_models_says_so();
     one_account_without_credit_says_so();
     return check_summary("accounts_test");

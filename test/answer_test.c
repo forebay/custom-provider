@@ -16,7 +16,7 @@ typedef struct body_case {
     "{\"id\":\"r\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}"
 
 /** Answers a request for `model` with 200, `type` as the content type, NULL for none, and `body`. */
-static void answer_with(provider_world *world, const char *model, uint32_t stream, const char *type, const char *body,
+static void answer_with(connector_world *world, const char *model, uint32_t stream, const char *type, const char *body,
                         forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     chunks[0] = body;
@@ -34,7 +34,7 @@ static void a_body_that_is_not_the_format_s_answer_is_a_502(void) {
                                          "",     "{\"choices\":[]}", "{\"choices\":[1]}", "{\"candidates\":[]}",
                                          LONE_CHUNK,
                                          "{\"content\":\"text\"}", "{\"error\":null}"};
-    provider_world world;
+    connector_world world;
     world_open(&world);
     for (size_t index = 0; index < 3 * sizeof BODIES / sizeof BODIES[0]; index++) {
         forebay_connector_handle_answer answer;
@@ -57,7 +57,7 @@ static void an_answer_that_is_whole_is_served_whatever_stands_beside_it(void) {
         {"open/small", "{\"error\":{\"message\":null,\"code\":\"\"},\"choices\":[{\"message\":{\"content\":\"a\"}}]}"},
         {"open/small", "{\"choices\":[],\"model\":\"m\",\"choices\":[{\"message\":{\"content\":\"a\"}}]}"},
     };
-    provider_world world;
+    connector_world world;
     world_open(&world);
     for (size_t index = 0; index < sizeof CASES / sizeof CASES[0]; index++) {
         expect_served(&world, CASES[index].model, CASES[index].body);
@@ -91,7 +91,7 @@ static const error_case ERRORS[] = {
 static void an_error_inside_a_200_is_handed_on_as_the_failure_it_is(uint32_t stream) {
     for (size_t index = 0; index < sizeof ERRORS / sizeof ERRORS[0]; index++) {
         const error_case *error = &ERRORS[index];
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         world_open(&world);
         answer_with(&world, error->model, stream, "application/json; charset=utf-8", error->body, &answer);
@@ -112,7 +112,7 @@ static void an_error_inside_a_200_is_handed_on_as_the_failure_it_is(uint32_t str
 }
 
 static void a_stream_answered_with_something_else_is_judged_whole(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     world_open(&world);
     answer_with(&world, "ant/opus", 1, "text/html", "<html>login</html>", &answer);
@@ -129,7 +129,7 @@ static void a_stream_answered_with_something_else_is_judged_whole(void) {
 static void a_stream_is_known_by_its_first_character(void) {
     static const char *const TYPES[] = {"application/json", "text/html", "text/event-stream; charset=utf-8", NULL};
     for (size_t index = 0; index < sizeof TYPES / sizeof TYPES[0]; index++) {
-        provider_world world;
+        connector_world world;
         read_reply reply;
         const char *chunks[] = {"", "\r\n ", OPENAI_STREAM_START, OPENAI_STREAM_REST, OPENAI_STREAM_END};
         world_open(&world);
@@ -155,7 +155,7 @@ static const char *const PREAMBLES[][3] = {
 #define PREAMBLE_COUNT (sizeof PREAMBLES / sizeof PREAMBLES[0])
 
 /** Answers a request with the preamble, then `first` right behind its last piece, then `rest`. */
-static void answer_after(provider_world *world, const char *const *preamble, uint32_t stream, const char *first,
+static void answer_after(connector_world *world, const char *const *preamble, uint32_t stream, const char *first,
                          const char *rest, forebay_connector_handle_answer *answer) {
     static char joined[1024];
     static const char *chunks[4];
@@ -170,7 +170,7 @@ static void answer_after(provider_world *world, const char *const *preamble, uin
 
 static void what_comes_before_a_stream_costs_no_event(void) {
     for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         read_reply reply;
         world_open(&world);
@@ -191,7 +191,7 @@ static void what_comes_before_a_stream_costs_no_event(void) {
 static void what_comes_before_a_body_leaves_it_read(uint32_t stream) {
     const uint32_t served = stream ? FOREBAY_CONNECTOR_HANDLE_STREAM : FOREBAY_CONNECTOR_HANDLE_RESPONSE;
     for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         world_open(&world);
         answer_after(&world, PREAMBLES[index], stream, OPENAI_WHOLE, "", &answer);
@@ -273,7 +273,7 @@ static const replayed_case REPLAYED[] = {
 /** A proxy writes a response as plain JSON, which a client that asked for a stream cannot read. */
 static void a_whole_answer_to_a_request_for_a_stream_is_handed_on_as_events(void) {
     for (size_t index = 0; index < sizeof REPLAYED / sizeof REPLAYED[0]; index++) {
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
         char told[512] = "";

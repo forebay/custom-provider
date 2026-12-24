@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_NAMED_WAIT_H
-#define CUSTOM_PROVIDER_NAMED_WAIT_H
+#ifndef CUSTOM_CONNECTOR_NAMED_WAIT_H
+#define CUSTOM_CONNECTOR_NAMED_WAIT_H
 
 #include "forebay/pair.h"
 #include "wire_format.h"

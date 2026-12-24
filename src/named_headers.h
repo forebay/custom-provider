@@ -1,9 +1,9 @@
-#ifndef CUSTOM_PROVIDER_NAMED_HEADERS_H
-#define CUSTOM_PROVIDER_NAMED_HEADERS_H
+#ifndef CUSTOM_CONNECTOR_NAMED_HEADERS_H
+#define CUSTOM_CONNECTOR_NAMED_HEADERS_H
 
 /**
  * @file
- * The `headers` of an endpoint, which its service asks for: each a fixed value, or the application's own header under
+ * The `headers` of a provider, which its service asks for: each a fixed value, or the application's own header under
  * another name, such as the one that tells its conversations apart.
  */
 

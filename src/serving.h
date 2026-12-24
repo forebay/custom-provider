@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_SERVING_H
-#define CUSTOM_PROVIDER_SERVING_H
+#ifndef CUSTOM_CONNECTOR_SERVING_H
+#define CUSTOM_CONNECTOR_SERVING_H
 
 /**
  * @file
@@ -7,20 +7,20 @@
  * brings the upstream's answer back, and both answer through the functions here, each OK or OUT_OF_MEMORY.
  */
 
-#include "endpoint_rules.h"
+#include "provider_rules.h"
 #include "failure.h"
-#include "provider.h"
+#include "connector.h"
 #include "upstream_call.h"
 
 /** What a request reads, and what it holds until its answer is given. */
 typedef struct serving {
-    const custom_provider *provider;
+    const custom_connector *connector;
     const forebay_connector_handle_argument *argument;
     forebay_connector_handle_answer *answer;
-    provider_settings settings;
-    endpoint_resolution resolution;
+    connector_settings settings;
+    provider_resolution resolution;
     double now;
-    endpoint_account_list accounts;
+    provider_account_list accounts;
     /** The account the request is served on, one of `accounts`, NULL until one was claimed. */
     const char *account;
     /** The one it is to wait for, as its limit is all but over, NULL for none. */
@@ -29,11 +29,11 @@ typedef struct serving {
     /** When the claimed key was set, as its claim says. */
     double key_set_at;
     /**
-     * Who answers, as wire_format has it: the endpoint, the account's number, the model and the address,
+     * Who answers, as wire_format has it: the provider, the account's number, the model and the address,
      * never the key.
      */
     char *origin;
-    /** Set in place of an answer when the endpoint could not read the thinking the request gave back to it. */
+    /** Set in place of an answer when the provider could not read the thinking the request gave back to it. */
     int is_thinking_refused;
     /** The mark of the thinking the first try was refused for, 0 before a second one, whose refusal is the answer. */
     uint64_t blamed;
@@ -61,17 +61,17 @@ spisor_status serving_answer_thrown(serving *request, const char *why);
 /** THROWN as cancelled when the call's token was cancelled, else saying why it could not be served. */
 spisor_status serving_answer_unreached(serving *request, const spisor_refusal *refusal);
 
-/** A failure of the provider's own. */
+/** A failure of the connector's own. */
 spisor_status serving_answer_failure(serving *request, const own_failure *failure);
 
-/** A failure of the provider's own saying `before`, the endpoint's id and `after`, its `message` not read. */
-spisor_status serving_answer_about_endpoint(serving *request, own_failure failure, const char *before,
+/** A failure of the connector's own saying `before`, the provider's id and `after`, its `message` not read. */
+spisor_status serving_answer_about_provider(serving *request, own_failure failure, const char *before,
                                             const char *after);
 
 /**
- * Records how the request went on the endpoint's key, unless another was set since; a record that fails is logged, and
+ * Records how the request went on the provider's key, unless another was set since; a record that fails is logged, and
  * the answer still given.
  */
-void serving_report(const serving *request, const endpoint_report *went);
+void serving_report(const serving *request, const provider_report *went);
 
 #endif

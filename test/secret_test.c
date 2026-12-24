@@ -1,6 +1,6 @@
 /**
  * @file
- * A key an endpoint repeats: hidden in a failure's headers and body, as it is or with JSON's escapes or cut off at the
+ * A key a provider repeats: hidden in a failure's headers and body, as it is or with JSON's escapes or cut off at the
  * body's end, and in a stream's errors, left in what a model says, and a key too short to be one.
  */
 
@@ -11,7 +11,7 @@
 #define ESCAPED_KEY "ab/cd\"ef-1234567"
 
 /** Asks open/small with `key` set, answered `status`, the header `x-request-id` when `header` is given, and `body`. */
-static void ask_with_key(provider_world *world, const char *key, int64_t status, const char *header, const char *body,
+static void ask_with_key(connector_world *world, const char *key, int64_t status, const char *header, const char *body,
                          forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     chunks[0] = body;
@@ -25,7 +25,7 @@ static void ask_with_key(provider_world *world, const char *key, int64_t status,
 }
 
 static void expect_body(const char *key, int64_t status, const char *body, const char *expected) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     world_open(&world);
     ask_with_key(&world, key, status, NULL, body, &answer);
@@ -37,7 +37,7 @@ static void expect_body(const char *key, int64_t status, const char *body, const
 }
 
 static void a_key_in_a_header_is_hidden(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     world_open(&world);
     ask_with_key(&world, WORLD_KEY, 400, "for " WORLD_KEY "!", "{}", &answer);
@@ -56,7 +56,7 @@ static void a_key_in_a_body_is_hidden_however_json_writes_it(void) {
 }
 
 static void the_part_of_a_key_a_body_is_cut_at_is_hidden(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer answer;
     world_open(&world);
     world_set(&world, "{\"body_limit_bytes\": 14}");
@@ -76,7 +76,7 @@ static void a_short_key_is_hidden_where_it_stands_alone(void) {
 static void a_good_answer_is_left_as_it_is(void) {
     static const char *const KEYS[] = {WORLD_KEY, "ollama", "not-needed"};
     for (size_t index = 0; index < 3; index++) {
-        provider_world world;
+        connector_world world;
         forebay_connector_handle_answer answer;
         char body[256];
         char said[64];
@@ -92,7 +92,7 @@ static void a_good_answer_is_left_as_it_is(void) {
 
 static void expect_streamed(const char *model, const char *key, const char *const *chunks, size_t count,
                             const char *said) {
-    provider_world world;
+    connector_world world;
     read_reply reply;
     char id[8];
     snprintf(id, sizeof id, "%.*s", (int)strcspn(model, "/"), model);
@@ -131,7 +131,7 @@ static void a_stream_s_text_is_left_as_it_is(void) {
 
 /** An error's further members, such as its `param`, go on unless one of them holds the key. */
 static void expect_members(const char *key, const char *param, int kept) {
-    provider_world world;
+    connector_world world;
     char body[256];
     const char *chunks[] = {body};
     snprintf(body, sizeof body,

@@ -1,9 +1,9 @@
-#ifndef CUSTOM_PROVIDER_SECRET_TEXT_H
-#define CUSTOM_PROVIDER_SECRET_TEXT_H
+#ifndef CUSTOM_CONNECTOR_SECRET_TEXT_H
+#define CUSTOM_CONNECTOR_SECRET_TEXT_H
 
 /**
  * @file
- * Finds and hides an endpoint's key in a failure the endpoint sends back: as it is, or with characters written as JSON
+ * Finds and hides a provider's key in a failure the provider sends back: as it is, or with characters written as JSON
  * escapes, `\/`, `\"`, `\\` and `\u0061`, also where JSON is written inside a JSON text, and at the text's end the
  * first part of a key that was cut there, from 4 characters on. A key under 8 characters is found only where no letter
  * or digit stands beside it, since it may be the made-up key of a server that checks none, and a word.

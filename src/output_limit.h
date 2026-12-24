@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_OUTPUT_LIMIT_H
-#define CUSTOM_PROVIDER_OUTPUT_LIMIT_H
+#ifndef CUSTOM_CONNECTOR_OUTPUT_LIMIT_H
+#define CUSTOM_CONNECTOR_OUTPUT_LIMIT_H
 
 #include "forebay/ir.h"
 #include "wire_format.h"

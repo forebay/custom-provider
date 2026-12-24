@@ -10,7 +10,7 @@
 #define MILLISECONDS_PER_MINUTE 60000.0
 #define MINUTES_PER_HOUR 60
 
-double account_limited_until(const endpoint_account *account, const endpoint *item) {
+double account_limited_until(const provider_account *account, const provider *item) {
     double first = 0;
     if (account->is_limited) {
         return account->resting_until;
@@ -57,7 +57,7 @@ static char *models_counted(size_t count) {
     return spisor_memory_duplicate_text(told);
 }
 
-char *account_model_limits_told(const endpoint_account *account, double now) {
+char *account_model_limits_told(const provider_account *account, double now) {
     const model_rest *first = NULL;
     size_t count = first_to_end(&account->models, 0, &first);
     if (count == 0) {
@@ -73,7 +73,7 @@ char *account_model_limits_told(const endpoint_account *account, double now) {
     return told;
 }
 
-char *account_refused_models_told(const endpoint_account *account) {
+char *account_refused_models_told(const provider_account *account) {
     const model_rest *first = NULL;
     size_t count = first_to_end(&account->models, 1, &first);
     return count > 1 ? models_counted(count) : spisor_memory_duplicate_text(count == 0 ? "" : first->model);

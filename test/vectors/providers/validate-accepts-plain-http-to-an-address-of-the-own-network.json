@@ -1,0 +1,20 @@
+{
+  "source": "new, spisor rev 385",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      {
+        "id": "a",
+        "label": "Groq",
+        "baseUrl": "http://192.168.0.2:8080/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    null
+  ]
+}

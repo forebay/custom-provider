@@ -1,0 +1,65 @@
+{
+  "source": "custom-connector's own rule",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      {
+        "id": "yes",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          "m"
+        ],
+        "sampling": true
+      },
+      {
+        "id": "model",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          {
+            "id": "n",
+            "sampling": false
+          }
+        ]
+      },
+      {
+        "id": "word",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          "m"
+        ],
+        "sampling": "yes"
+      },
+      {
+        "id": "number",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "sampling": 1
+          }
+        ]
+      },
+      {
+        "id": "null",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai-responses",
+        "models": [
+          "m"
+        ],
+        "sampling": null
+      }
+    ]
+  },
+  "result": [
+    null,
+    null,
+    "sampling must be true or false: whether the model takes temperature and top_p though it may think",
+    "models[1].sampling must be true or false: whether the model takes temperature and top_p though it may think",
+    "sampling must be true or false: whether the model takes temperature and top_p though it may think"
+  ]
+}

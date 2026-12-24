@@ -1,0 +1,24 @@
+{
+  "source": "new",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      "text",
+      7,
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    "provider id is required",
+    "provider id is required",
+    null
+  ]
+}

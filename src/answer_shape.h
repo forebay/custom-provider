@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_ANSWER_SHAPE_H
-#define CUSTOM_PROVIDER_ANSWER_SHAPE_H
+#ifndef CUSTOM_CONNECTOR_ANSWER_SHAPE_H
+#define CUSTOM_CONNECTOR_ANSWER_SHAPE_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,11 +1,11 @@
-#ifndef CUSTOM_PROVIDER_REPLY_STREAM_H
-#define CUSTOM_PROVIDER_REPLY_STREAM_H
+#ifndef CUSTOM_CONNECTOR_REPLY_STREAM_H
+#define CUSTOM_CONNECTOR_REPLY_STREAM_H
 
 #include "forebay/connector.h"
 #include "upstream_call.h"
 
 /** The message a call or a stream ended by its token's cancellation answers with. */
-#define REPLY_CANCELLED_MESSAGE "custom-provider: the request was cancelled"
+#define REPLY_CANCELLED_MESSAGE "custom-connector: the request was cancelled"
 
 /**
  * What a stream is read from. `call`, `*key` and `*origin`, who answers as wire_format has it, are moved into the stream
@@ -20,7 +20,7 @@ typedef struct reply_source {
 } reply_source;
 
 /**
- * A streamed answer read through its endpoint's decoder, the key hidden in its errors, holding the open call until its
+ * A streamed answer read through its provider's decoder, the key hidden in its errors, holding the open call until its
  * release.
  *
  * @return OK; MALFORMED or REFUSED when the format's service opens no decoder; OUT_OF_MEMORY.

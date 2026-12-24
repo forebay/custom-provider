@@ -1,0 +1,35 @@
+{
+  "source": "EndpointRulesTest.displayNamesFallBackToTheIdWhenAnEndpointCarriesNoLabel",
+  "function": "catalog",
+  "argument": {
+    "providers": [
+      {
+        "id": "bare",
+        "label": "",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "none",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ]
+      }
+    ]
+  },
+  "result": [
+    {
+      "id": "bare/m",
+      "name": "bare / m"
+    },
+    {
+      "id": "none/m",
+      "name": "none / m"
+    }
+  ]
+}

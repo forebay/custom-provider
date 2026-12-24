@@ -2,7 +2,7 @@
  * @file
  * The plugin's entry on weivel/c's layer. Activation finds the host's http, secrets, config and folder and
  * forebay-library's accounts and wire formats, provides `forebay.connector`, and registers the methods
- * `custom-provider:keys`; deactivation ends the provider and waits for the calls inside it.
+ * `custom-connector:keys`; deactivation ends the connector and waits for the calls inside it.
  */
 
 #include <string.h>
@@ -15,34 +15,34 @@
 #include "plugin_config.h"
 #include "plugin_keys.h"
 #include "services_text.h"
-#include "provider.h"
+#include "connector.h"
 #include "spisor/allocation.h"
 #include "spisor/mutex.h"
 #include "spisor/path.h"
 #include "text.h"
 
 #if defined(_WIN32)
-#define CUSTOM_PROVIDER_EXPORT __declspec(dllexport)
+#define CUSTOM_CONNECTOR_EXPORT __declspec(dllexport)
 #define ON_WINDOWS 1
 #else
-#define CUSTOM_PROVIDER_EXPORT __attribute__((visibility("default")))
+#define CUSTOM_CONNECTOR_EXPORT __attribute__((visibility("default")))
 #define ON_WINDOWS 0
 #endif
 
-#define PROVIDER_CAPABILITY "forebay.connector"
+#define CONNECTOR_CAPABILITY "forebay.connector"
 #define ACCOUNTS_SERVICE "forebay.accounts"
-#define KEYS_SERVICE "custom-provider:keys"
+#define KEYS_SERVICE "custom-connector:keys"
 #define ACCOUNTS_FOLDER "accounts"
 #define LONGEST_LINE 2000
 
 /**
- * One activation: its context, NULL once it ended, the folder it keeps the endpoints' accounts in, the provider and the
+ * One activation: its context, NULL once it ended, the folder it keeps the providers' accounts in, the connector and the
  * actions.
  */
 typedef struct activation {
     weivel_c_context *context;
     char *accounts_folder;
-    custom_provider *provider;
+    custom_connector *connector;
     plugin_keys keys;
     struct activation *earlier;
 } activation;
@@ -50,7 +50,7 @@ typedef struct activation {
 /**
  * Every activation this process made, under `activations_lock`, since scopes start on any thread.
  *
- * @implNote An ended one stays, its provider too: a host releases answers and streams through the provider's own
+ * @implNote An ended one stays, its connector too: a host releases answers and streams through the connector's own
  * definition after the plugin was deactivated, and nothing tells when the last of them is gone. What stays, until the
  * library is unloaded, is a few hundred bytes for each time the plugin was activated.
  */
@@ -84,9 +84,9 @@ static const void *service(void *context, const char *id) {
 }
 
 /** @implNote The context's own log ends in the host's standard error, which no file keeps and nobody is shown. */
-static void log_line(void *data, provider_log_level level, const char *line) {
+static void log_line(void *data, connector_log_level level, const char *line) {
     const weivel_standard_log *log = data;
-    uint32_t standard_level = level == PROVIDER_LOG_WARNING ? WEIVEL_STANDARD_LOG_WARN : WEIVEL_STANDARD_LOG_INFO;
+    uint32_t standard_level = level == CONNECTOR_LOG_WARNING ? WEIVEL_STANDARD_LOG_WARN : WEIVEL_STANDARD_LOG_INFO;
     char *plain = log == NULL ? NULL : text_plain(line, LONGEST_LINE);
     if (plain != NULL) {
         log->write(log->context, standard_level, plain, NULL, NULL);
@@ -108,7 +108,7 @@ static int find_accounts_folder(activation *self, const char **why) {
 }
 
 /** The services every request needs, which the host answers for: the manifest needs each. 0 with `*why` set. */
-static int find_services(const activation *self, provider_hooks *hooks, const char **why) {
+static int find_services(const activation *self, connector_hooks *hooks, const char **why) {
     const weivel_standard_config *config = service(self->context, WEIVEL_STANDARD_SERVICE_CONFIG);
     hooks->http = service(self->context, RUNTIME_HTTP_SERVICE);
     hooks->secrets = service(self->context, WEIVEL_STANDARD_SERVICE_SECRETS);
@@ -128,8 +128,8 @@ static int find_services(const activation *self, provider_hooks *hooks, const ch
     return 0;
 }
 
-static int open_provider(activation *self, const char **why) {
-    provider_hooks hooks;
+static int open_connector(activation *self, const char **why) {
+    connector_hooks hooks;
     memset(&hooks, 0, sizeof hooks);
     if (!find_services(self, &hooks, why)) {
         return 0;
@@ -137,18 +137,18 @@ static int open_provider(activation *self, const char **why) {
     hooks.accounts.folder = self->accounts_folder;
     hooks.services = SERVICES_TEXT;
     hooks.now = clock_now;
-    self->provider = custom_provider_open(&hooks);
+    self->connector = custom_connector_open(&hooks);
     *why = "out of memory";
-    return self->provider != NULL;
+    return self->connector != NULL;
 }
 
 static int offer(activation *self, const char **why) {
-    if (weivel_c_context_provide_capability(self->context, PROVIDER_CAPABILITY, &self->provider->definition, NULL,
+    if (weivel_c_context_provide_capability(self->context, CONNECTOR_CAPABILITY, &self->connector->definition, NULL,
                                             NULL) != WEIVEL_C_STATUS_OK) {
         *why = "forebay.connector could not be provided";
         return 0;
     }
-    plugin_keys_describe(&self->keys, self->provider);
+    plugin_keys_describe(&self->keys, self->connector);
     if (weivel_c_context_register_methods(self->context, KEYS_SERVICE, &self->keys.methods, NULL, NULL, NULL) !=
         WEIVEL_C_STATUS_OK) {
         *why = "the key actions could not be registered";
@@ -157,10 +157,10 @@ static int offer(activation *self, const char **why) {
     return 1;
 }
 
-/** Ends the activation's provider, after which nothing reads the accounts folder. */
+/** Ends the activation's connector, after which nothing reads the accounts folder. */
 static void end_activation(activation *self) {
-    if (self->provider != NULL) {
-        custom_provider_end(self->provider);
+    if (self->connector != NULL) {
+        custom_connector_end(self->connector);
     }
     spisor_memory_release(self->accounts_folder);
     self->accounts_folder = NULL;
@@ -176,7 +176,7 @@ void plugin_release_ended_activations(void) {
             continue;
         }
         *link = self->earlier;
-        custom_provider_close(self->provider);
+        custom_connector_close(self->connector);
         spisor_memory_release(self);
     }
 }
@@ -191,7 +191,7 @@ static uint32_t activate(void *data, weivel_c_context *context, weivel_c_complet
     }
     self->context = context;
     keep_activation(self);
-    if (!find_accounts_folder(self, reason) || !open_provider(self, reason) || !offer(self, reason)) {
+    if (!find_accounts_folder(self, reason) || !open_connector(self, reason) || !offer(self, reason)) {
         end_activation(take_activation(context));
         return WEIVEL_C_ENTRY_FAILED;
     }
@@ -210,7 +210,7 @@ static uint32_t deactivate(void *data, weivel_c_context *context, weivel_c_compl
     return WEIVEL_C_ENTRY_DONE;
 }
 
-CUSTOM_PROVIDER_EXPORT weivel_c_status weivel_c_plugin_entry(weivel_c_entry *entry) {
+CUSTOM_CONNECTOR_EXPORT weivel_c_status weivel_c_plugin_entry(weivel_c_entry *entry) {
     entry->activate = activate;
     entry->deactivate = deactivate;
     entry->data = NULL;

@@ -8,7 +8,7 @@
 #include "text.h"
 
 /** The notes, none when there is no store or it cannot be read; OK or OUT_OF_MEMORY. */
-static spisor_status read_notes(const provider_hooks *hooks, forebay_accounts_list_answer *notes) {
+static spisor_status read_notes(const connector_hooks *hooks, forebay_accounts_list_answer *notes) {
     const forebay_accounts_definition *service = hooks->accounts.service;
     forebay_accounts_list_argument argument = SPISOR_INIT(forebay_accounts_list_argument);
     char *store = account_notes_path(&hooks->accounts);
@@ -21,9 +21,9 @@ static spisor_status read_notes(const provider_hooks *hooks, forebay_accounts_li
     return status == SPISOR_OUT_OF_MEMORY ? status : SPISOR_OK;
 }
 
-static int names_an_endpoint(const endpoint_list *endpoints, const char *id) {
-    for (size_t index = 0; index < endpoints->count; index++) {
-        const char *listed = endpoints->items[index].id;
+static int names_an_provider(const provider_list *providers, const char *id) {
+    for (size_t index = 0; index < providers->count; index++) {
+        const char *listed = providers->items[index].id;
         if (listed != NULL && text_equals_ignoring_case(listed, id)) {
             return 1;
         }
@@ -31,7 +31,7 @@ static int names_an_endpoint(const endpoint_list *endpoints, const char *id) {
     return 0;
 }
 
-static spisor_status list_key(const provider_hooks *hooks, const char *id, noted_key_listed listed, void *data,
+static spisor_status list_key(const connector_hooks *hooks, const char *id, noted_key_listed listed, void *data,
                               spisor_refusal *refusal) {
     keyed_accounts accounts;
     spisor_status status = keyed_accounts_kept(hooks, id, &accounts, refusal);
@@ -42,13 +42,13 @@ static spisor_status list_key(const provider_hooks *hooks, const char *id, noted
     return status;
 }
 
-spisor_status noted_keys_list(const provider_hooks *hooks, const endpoint_list *endpoints,
+spisor_status noted_keys_list(const connector_hooks *hooks, const provider_list *providers,
                               noted_key_listed listed, void *data, spisor_refusal *refusal) {
     forebay_accounts_list_answer notes = SPISOR_INIT(forebay_accounts_list_answer);
     spisor_status status = read_notes(hooks, &notes);
     for (size_t index = 0; status == SPISOR_OK && index < notes.count; index++) {
         const spisor_value *id = spisor_value_member(&notes.accounts[index], "id", 2);
-        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_an_endpoint(endpoints, id->text)) {
+        if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_an_provider(providers, id->text)) {
             status = list_key(hooks, id->text, listed, data, refusal);
         }
     }

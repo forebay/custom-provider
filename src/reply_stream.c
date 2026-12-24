@@ -2,13 +2,13 @@
 
 #include <string.h>
 
-#include "endpoint_keys.h"
+#include "provider_keys.h"
 #include "response_events.h"
 #include "secret_text.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
-#define BROKEN_STREAM "custom-provider: the provider's stream broke: "
+#define BROKEN_STREAM "custom-connector: the provider's stream broke: "
 
 struct forebay_connector_stream {
     upstream_call call;
@@ -227,7 +227,7 @@ void reply_stream_release(forebay_connector_stream *stream) {
     stream->codec.format->release_response(stream->codec.service, &stream->answer);
     response_events_release(&stream->made);
     upstream_call_close(&stream->call);
-    endpoint_key_release(stream->key);
+    provider_key_release(stream->key);
     spisor_memory_release(stream->origin);
     release_shown_error(stream);
     spisor_memory_release(stream->failure);

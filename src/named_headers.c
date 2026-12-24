@@ -13,7 +13,7 @@
     "a header may not be one that carries a key or that the request itself needs, such as authorization, cookie, "  \
     "host or content-type"
 
-/** Those no endpoint may name, as what it sends or as what it takes: an application's login is for its own server. */
+/** Those no provider may name, as what it sends or as what it takes: an application's login is for its own server. */
 static const char *const RESERVED[] = {"authorization",      "proxy-authorization", "x-api-key",
                                        "x-goog-api-key",     "cookie",              "host",
                                        "connection",         "content-type",        "content-length",

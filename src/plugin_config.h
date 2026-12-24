@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_PLUGIN_CONFIG_H
-#define CUSTOM_PROVIDER_PLUGIN_CONFIG_H
+#ifndef CUSTOM_CONNECTOR_PLUGIN_CONFIG_H
+#define CUSTOM_CONNECTOR_PLUGIN_CONFIG_H
 
 #include "spisor/value.h"
 #include "weivel/services.h"

@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_UPSTREAM_CALL_H
-#define CUSTOM_PROVIDER_UPSTREAM_CALL_H
+#ifndef CUSTOM_CONNECTOR_UPSTREAM_CALL_H
+#define CUSTOM_CONNECTOR_UPSTREAM_CALL_H
 
 #include "runtime/http.h"
 #include "token_table.h"
@@ -24,7 +24,7 @@ typedef struct upstream_sending {
     const wire_body *body;
     uint32_t idle_milliseconds;
     uint32_t deadline_milliseconds;
-    /** The endpoint's id, which a route plugin keeps its choice under. */
+    /** The provider's id, which a route plugin keeps its choice under. */
     const char *route_key;
 } upstream_sending;
 

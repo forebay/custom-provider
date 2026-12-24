@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#include "endpoint_rules.h"
+#include "provider_rules.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
@@ -45,7 +45,7 @@ static const spisor_value *at_path(const spisor_value *record, const char *path)
     return record;
 }
 
-static list_shape shape_of(const endpoint *item, const spisor_value *listed_at) {
+static list_shape shape_of(const provider *item, const spisor_value *listed_at) {
     if (listed_at == NULL) {
         return item->format == wire_format_named("gemini") ? AS_GEMINI : AS_OPENAI;
     }
@@ -113,8 +113,8 @@ static int add_efforts(cJSON *record, const spisor_value *efforts) {
 static cJSON *model_record(const list_shape *shape, const spisor_value *model, const char *id) {
     cJSON *record = cJSON_CreateObject();
     int whole = record != NULL && cJSON_AddStringToObject(record, "id", id) != NULL &&
-                (shape->context == NULL || add_size(record, "context", endpoint_size_of(at_path(model, shape->context)))) &&
-                (shape->output == NULL || add_size(record, "output", endpoint_size_of(at_path(model, shape->output)))) &&
+                (shape->context == NULL || add_size(record, "context", provider_size_of(at_path(model, shape->context)))) &&
+                (shape->output == NULL || add_size(record, "output", provider_size_of(at_path(model, shape->output)))) &&
                 (shape->efforts == NULL || add_efforts(record, at_path(model, shape->efforts)));
     if (whole && cJSON_GetArraySize(record) > 1) {
         return record;
@@ -137,11 +137,11 @@ static int add_named(model_choices *choices, cJSON *value, const char *id, const
 }
 
 /** Whether a request can name the model and its user can pick it. */
-static int is_usable(const endpoint *item, const char *id) {
-    return id != NULL && strlen(id) <= MODEL_ID_MOST && text_is_visible(id) && endpoint_model_problem(item, id) == NULL;
+static int is_usable(const provider *item, const char *id) {
+    return id != NULL && strlen(id) <= MODEL_ID_MOST && text_is_visible(id) && provider_model_problem(item, id) == NULL;
 }
 
-int listed_models_add(const endpoint *item, const spisor_value *service, const spisor_value *listed_at,
+int listed_models_add(const provider *item, const spisor_value *service, const spisor_value *listed_at,
                       const spisor_value *answer, const reading_time *time, model_choices *choices, size_t *added) {
     const list_shape shape = shape_of(item, listed_at);
     const spisor_value *models = at_path(answer, shape.list);

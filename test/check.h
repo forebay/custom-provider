@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_TEST_CHECK_H
-#define CUSTOM_PROVIDER_TEST_CHECK_H
+#ifndef CUSTOM_CONNECTOR_TEST_CHECK_H
+#define CUSTOM_CONNECTOR_TEST_CHECK_H
 
 #include <math.h>
 #include <stdarg.h>

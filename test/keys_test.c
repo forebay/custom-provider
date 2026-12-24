@@ -1,6 +1,6 @@
 /**
  * @file
- * The methods of `custom-provider:keys`, which the manifest's actions call, and what they change for the next request.
+ * The methods of `custom-connector:keys`, which the manifest's actions call, and what they change for the next request.
  */
 
 #include "answers.h"
@@ -19,14 +19,14 @@ static int is_true(const void *data) {
     "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no provider uses\", " \
     "\"fix\": \"add the provider again, or remove the key\"}"
 
-/** Calls the method `name` with the texts `endpoint` and `key`, either NULL to leave it out. */
-static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *endpoint, const char *base_url,
+/** Calls the method `name` with the texts `provider` and `key`, either NULL to leave it out. */
+static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *provider, const char *base_url,
                                    const char *key, weivel_c_operation_answer *answer) {
     weivel_standard_entry entries[3];
     weivel_standard_value arguments;
     weivel_c_operation_answer empty = WEIVEL_INIT(weivel_c_operation_answer);
-    const char *names[] = {"endpoint", "baseUrl", "key"};
-    const char *texts[] = {endpoint, base_url, key};
+    const char *names[] = {"provider", "baseUrl", "key"};
+    const char *texts[] = {provider, base_url, key};
     memset(entries, 0, sizeof entries);
     memset(&arguments, 0, sizeof arguments);
     arguments.kind = WEIVEL_STANDARD_VALUE_RECORD;
@@ -74,9 +74,9 @@ static void expect_answered(weivel_c_status status, weivel_c_operation_answer *a
     finished(answer);
 }
 
-static weivel_c_status called(plugin_keys *keys, const char *name, const char *endpoint, const char *key,
+static weivel_c_status called(plugin_keys *keys, const char *name, const char *provider, const char *key,
                               weivel_c_operation_answer *answer) {
-    return called_with(keys, name, endpoint, NULL, key, answer);
+    return called_with(keys, name, provider, NULL, key, answer);
 }
 
 static void expect_failed(weivel_c_status status, weivel_c_operation_answer *answer, const char *part) {
@@ -88,41 +88,41 @@ static void expect_failed(weivel_c_status status, weivel_c_operation_answer *ans
 }
 
 static void a_key_is_set_used_and_removed(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     expect_answered(called(&keys, "set", "open", "fresh-key-1", &answer), &answer,
-                    "{\"endpoint\": \"open\", \"hasKey\": true}");
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.1")->value, "https://open.example fresh-key-1") == 0);
+                    "{\"provider\": \"open\", \"hasKey\": true}");
+    CHECK(strcmp(world_secret_named(&world, "provider.open.key.1")->value, "https://open.example fresh-key-1") == 0);
     expect_served(&world, "open/small", OPENAI_WHOLE);
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer fresh-key-1") == 0);
     expect_answered(called(&keys, "remove", "open", NULL, &answer), &answer,
-                    "{\"endpoint\": \"open\", \"hasKey\": false}");
-    CHECK(world_secret_named(&world, "endpoint.open.key.1") == NULL);
-    expect_answered(called(&keys, "remove", "deleted-endpoint", NULL, &answer), &answer,
-                    "{\"endpoint\": \"deleted-endpoint\", \"hasKey\": false}");
+                    "{\"provider\": \"open\", \"hasKey\": false}");
+    CHECK(world_secret_named(&world, "provider.open.key.1") == NULL);
+    expect_answered(called(&keys, "remove", "deleted-provider", NULL, &answer), &answer,
+                    "{\"provider\": \"deleted-provider\", \"hasKey\": false}");
     world_close(&world);
 }
 
-/** Lays one endpoint, `open` at `base_url`, over the endpoints setting. */
-static void move_open_to(provider_world *world, const char *base_url) {
+/** Lays one provider, `open` at `base_url`, over the providers setting. */
+static void move_open_to(connector_world *world, const char *base_url) {
     char settings[512];
     snprintf(settings, sizeof settings,
-             "{\"endpoints\": [{\"id\": \"open\", \"baseUrl\": \"%s\", \"format\": \"openai\", "
+             "{\"providers\": [{\"id\": \"open\", \"baseUrl\": \"%s\", \"format\": \"openai\", "
              "\"models\": [\"small\"]}]}",
              base_url);
     world_set(world, settings);
 }
 
 static void a_key_is_for_the_origin_it_was_set_for(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     forebay_connector_handle_answer refused;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     CHECK(called(&keys, "set", "open", "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
     move_open_to(&world, "https://OPEN.example:443/other/path");
@@ -139,7 +139,7 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
     }
     weivel_c_status listed = called(&keys, "list", NULL, NULL, &answer);
     expect_answered(listed, &answer,
-                    "{\"provider\": \"custom-provider\", \"items\": [{\"id\": \"open\", \"label\": \"open\", " NO_KEY ", "
+                    "{\"provider\": \"custom-connector\", \"items\": [{\"id\": \"open\", \"label\": \"open\", " NO_KEY ", "
                     "\"baseUrl\": \"http://localhost/v1\", \"format\": \"openai\", \"models\": [\"small\"]}], "
                     "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]}");
     CHECK(called(&keys, "set", "open", "fresh-key-2", &answer) == WEIVEL_C_STATUS_OK);
@@ -149,7 +149,7 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
     world_close(&world);
 }
 
-static void ask_for_the_models(provider_world *world) {
+static void ask_for_the_models(connector_world *world) {
     forebay_connector_models_answer catalog = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world->definition->models(world->definition->context, &catalog, NULL) == SPISOR_OK);
     world->definition->release_models_answer(world->definition->context, &catalog);
@@ -161,53 +161,53 @@ static void ask_for_the_models(provider_world *world) {
     "{\"id\": \"open\", \"label\": \"open\", " KEY_SAVED ", \"baseUrl\": \"https://open.example\", "              \
     "\"format\": \"openai\", \"models\": [\"small\"]}"
 #define OPEN_ALONE_MODELS "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]}"
-#define LISTED "{\"provider\": \"custom-provider\", \"items\": ["
+#define LISTED "{\"provider\": \"custom-connector\", \"items\": ["
 
-static void set_a_key(plugin_keys *keys, const char *endpoint) {
+static void set_a_key(plugin_keys *keys, const char *provider) {
     weivel_c_operation_answer answer;
-    CHECK(called(keys, "set", endpoint, "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
+    CHECK(called(keys, "set", provider, "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
 }
 
-/** The endpoints may be gone from one application's settings alone, or from a file that is damaged for a while. */
-static void a_key_without_an_endpoint_stays_until_it_is_removed(void) {
-    provider_world world;
+/** The providers may be gone from one application's settings alone, or from a file that is damaged for a while. */
+static void a_key_without_an_provider_stays_until_it_is_removed(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     set_a_key(&keys, "open");
     set_a_key(&keys, "ant");
-    world_set(&world, "{\"endpoints\": []}");
+    world_set(&world, "{\"providers\": []}");
     ask_for_the_models(&world);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED UNUSED_KEY("open") ", " UNUSED_KEY("ant") "], \"models\": []}");
-    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    world_set(&world, "{\"providers\": [" OPEN_ALONE "]}");
     ask_for_the_models(&world);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED OPEN_ALONE_LISTED ", " UNUSED_KEY("ant") "], " OPEN_ALONE_MODELS);
     CHECK(world.log[0] == '\0');
-    world_set(&world, WORLD_ENDPOINTS);
+    world_set(&world, WORLD_PROVIDERS);
     expect_served(&world, "ant/opus", ANTHROPIC_WHOLE);
     CHECK(strcmp(world.http.secret_line, "x-api-key: fresh-key-1") == 0);
-    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    world_set(&world, "{\"providers\": [" OPEN_ALONE "]}");
     expect_answered(called(&keys, "remove", "ant", NULL, &answer), &answer,
-                    "{\"endpoint\": \"ant\", \"hasKey\": false}");
-    CHECK(world_secret_named(&world, "endpoint.ant.key.1") == NULL);
+                    "{\"provider\": \"ant\", \"hasKey\": false}");
+    CHECK(world_secret_named(&world, "provider.ant.key.1") == NULL);
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED OPEN_ALONE_LISTED "], " OPEN_ALONE_MODELS);
     world_close(&world);
 }
 
-/** Windows reads one secret for both spellings, so the removal of the listed one would take the endpoint's own key. */
-static void a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case(void) {
-    provider_world world;
+/** Windows reads one secret for both spellings, so the removal of the listed one would take the provider's own key. */
+static void a_key_is_not_listed_for_an_id_an_provider_spells_in_another_case(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     set_a_key(&keys, "ant");
-    world_set(&world, "{\"endpoints\": [{\"id\": \"ANT\", \"baseUrl\": \"https://ant.example\", \"format\": \"openai\", "
+    world_set(&world, "{\"providers\": [{\"id\": \"ANT\", \"baseUrl\": \"https://ant.example\", \"format\": \"openai\", "
                       "\"models\": [\"small\"]}]}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED "{\"id\": \"ANT\", \"label\": \"ANT\", " NO_KEY ", \"baseUrl\": "
@@ -217,25 +217,25 @@ static void a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case(voi
 }
 
 static void a_noted_key_that_is_not_there_is_not_listed(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     set_a_key(&keys, "ant");
-    CHECK(world_remove_secret(&world, "endpoint.ant.key.1", NULL) == WEIVEL_STATUS_OK);
-    world_set(&world, "{\"endpoints\": []}");
+    CHECK(world_remove_secret(&world, "provider.ant.key.1", NULL) == WEIVEL_STATUS_OK);
+    world_set(&world, "{\"providers\": []}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer, LISTED "], \"models\": []}");
     world_close(&world);
 }
 
 static void a_fresh_key_starts_without_the_old_one_s_cooldown(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     forebay_connector_handle_answer limited;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     world_script(&world, 429, NULL, 0);
     CHECK(world_handle(&world, "open/small", 0, 1, &limited) == SPISOR_OK);
     world_release(&world, &limited);
@@ -252,7 +252,7 @@ static void a_fresh_key_starts_without_the_old_one_s_cooldown(void) {
 
 /** Another process that sets a new key right after a request read the cooldown of the old one. */
 typedef struct key_setter {
-    provider_world *world;
+    connector_world *world;
     plugin_keys keys;
     test_thread thread;
     spisor_mutex lock;
@@ -286,7 +286,7 @@ static spisor_status list_then_set(void *context, const forebay_accounts_list_ar
     key_setter *setter = context;
     const forebay_accounts_definition *real = forebay_accounts_definition_of();
     spisor_status status = real->list(real->context, argument, answer, refusal);
-    setter->reads += strstr(argument->store, "endpoint.open.json") != NULL ? 1 : 0;
+    setter->reads += strstr(argument->store, "provider.open.json") != NULL ? 1 : 0;
     if (setter->reads == 2 && !setter->started) {
         setter->started = 1;
         CHECK(start_test_thread(&setter->thread, set_on_thread, setter));
@@ -297,7 +297,7 @@ static spisor_status list_then_set(void *context, const forebay_accounts_list_ar
     return status;
 }
 
-static void limit_open(provider_world *world, const char *retry_after) {
+static void limit_open(connector_world *world, const char *retry_after) {
     forebay_connector_handle_answer limited;
     world_script(world, 429, NULL, 0);
     world->http.script.header_names[0] = "retry-after";
@@ -307,18 +307,18 @@ static void limit_open(provider_world *world, const char *retry_after) {
 }
 
 static void expect_the_new_key_serves(void *data) {
-    provider_world *world = data;
-    if (strstr(world_secret_named(world, "endpoint.open.key.1")->value, "fresh-key-1") != NULL) {
+    connector_world *world = data;
+    if (strstr(world_secret_named(world, "provider.open.key.1")->value, "fresh-key-1") != NULL) {
         expect_served(world, "open/small", OPENAI_WHOLE);
     }
 }
 
 /** What stands at the moment the new key is stored is what a set-key killed right then leaves. */
 static void a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     limit_open(&world, "600");
     world.during_secrets = expect_the_new_key_serves;
     world.during_secrets_data = &world;
@@ -329,7 +329,7 @@ static void a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown(void)
 }
 
 static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_without_it(void) {
-    provider_world world;
+    connector_world world;
     static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
     key_setter setter;
     forebay_connector_handle_answer cooling;
@@ -338,11 +338,11 @@ static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_
     memset(&setter, 0, sizeof setter);
     setter.world = &world;
     setter.lock = UNHELD;
-    plugin_keys_describe(&setter.keys, world.provider);
+    plugin_keys_describe(&setter.keys, world.connector);
     setter.accounts = *world.hooks.accounts.service;
     setter.accounts.context = &setter;
     setter.accounts.list = list_then_set;
-    world.provider->hooks.accounts.service = &setter.accounts;
+    world.connector->hooks.accounts.service = &setter.accounts;
     CHECK(world_handle(&world, "open/small", 0, 1, &cooling) == SPISOR_OK);
     expect_own_failure(&cooling, 429, "FOREBAY_REPLY_RATE_LIMITED", "cooling down");
     world_release(&world, &cooling);
@@ -353,16 +353,16 @@ static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_
 }
 
 static void set_and_use_a_key(void *data) {
-    provider_world *world = data;
+    connector_world *world = data;
     plugin_keys keys;
-    plugin_keys_describe(&keys, world->provider);
+    plugin_keys_describe(&keys, world->connector);
     set_a_key(&keys, "open");
     expect_served(world, "open/small", OPENAI_WHOLE);
 }
 
 /** The limit is the old key's, whose request was already sent when the new one was set and used. */
 static void a_fresh_key_does_not_cool_for_a_limit_of_the_old_one(void) {
-    provider_world world;
+    connector_world world;
     forebay_connector_handle_answer limited;
     world_open(&world);
     world_script(&world, 429, NULL, 0);
@@ -378,11 +378,11 @@ static void a_fresh_key_does_not_cool_for_a_limit_of_the_old_one(void) {
 }
 
 /** Takes the lock of `open` as another process would, or answers NULL while one holds it. */
-static patient_lock *take_lock_of_open(const provider_world *world) {
+static patient_lock *take_lock_of_open(const connector_world *world) {
     static const lock_waiter AT_ONCE = {is_true, NULL};
     patient_lock *lock = NULL;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    endpoint_accounts_lock(&world->hooks.accounts, "open", &AT_ONCE, &lock, &refusal);
+    provider_accounts_lock(&world->hooks.accounts, "open", &AT_ONCE, &lock, &refusal);
     spisor_refusal_release(&refusal);
     return lock;
 }
@@ -393,13 +393,13 @@ static void expect_a_free_lock(void *data) {
     patient_lock_release(lock);
 }
 
-/** The host may ask the user for a secret, and nobody else's request on the endpoint is to wait for the answer. */
+/** The host may ask the user for a secret, and nobody else's request on the provider is to wait for the answer. */
 static void the_secrets_are_never_used_under_the_lock(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     world.during_secrets = expect_a_free_lock;
     world.during_secrets_data = &world;
     set_a_key(&keys, "open");
@@ -411,7 +411,7 @@ static void the_secrets_are_never_used_under_the_lock(void) {
 
 /** Replaces the key at the use of the secrets that `left` counts down to. */
 typedef struct late_setter {
-    provider_world *world;
+    connector_world *world;
     int left;
 } late_setter;
 
@@ -419,14 +419,14 @@ static void set_when_due(void *data) {
     late_setter *setter = data;
     if (setter->left-- == 0) {
         plugin_keys keys;
-        plugin_keys_describe(&keys, setter->world->provider);
+        plugin_keys_describe(&keys, setter->world->connector);
         set_a_key(&keys, "open");
     }
 }
 
 /** At its first read of the key, before its claim, and at its second, after which its limit is recorded. */
 static void a_key_replaced_right_after_a_request_read_the_old_one_does_not_cool_for_it(int read) {
-    provider_world world;
+    connector_world world;
     late_setter setter = {&world, read};
     world_open(&world);
     world.during_secrets = set_when_due;
@@ -441,7 +441,7 @@ static void a_key_replaced_right_after_a_request_read_the_old_one_does_not_cool_
 
 /** A call on a thread of its own, and whether it returned. */
 typedef struct held_call {
-    provider_world *world;
+    connector_world *world;
     void (*run)(struct held_call *call);
     test_thread thread;
     spisor_mutex lock;
@@ -476,22 +476,22 @@ static void ask_until_cancelled(held_call *call) {
 static void set_until_stopped(held_call *call) {
     plugin_keys keys;
     weivel_c_operation_answer answer;
-    plugin_keys_describe(&keys, call->world->provider);
+    plugin_keys_describe(&keys, call->world->connector);
     expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the call ended while another held");
 }
 
-static void cancel_the_request(provider_world *world) {
+static void cancel_the_request(connector_world *world) {
     world_cancel(world, 7);
 }
 
-static void deactivate(provider_world *world) {
-    custom_provider_end(world->provider);
+static void deactivate(connector_world *world) {
+    custom_connector_end(world->connector);
 }
 
 /** Has `run` wait for a lock another holds for good, and expects `end` to end it. */
-static void expect_a_wait_ended_by(void (*run)(held_call *call), void (*end)(provider_world *world), const char *label) {
+static void expect_a_wait_ended_by(void (*run)(held_call *call), void (*end)(connector_world *world), const char *label) {
     static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
-    provider_world world;
+    connector_world world;
     held_call call;
     memset(&call, 0, sizeof call);
     world_open(&world);
@@ -518,14 +518,14 @@ static void expect_a_wait_ended_by(void (*run)(held_call *call), void (*end)(pro
 }
 
 static void refuses_a_key_it_cannot_use_without_naming_it(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no provider called ghost");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "at least one model id");
-    expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the endpoints setting");
+    expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the providers setting");
     expect_failed(called_with(&keys, "set", "ghost", "https://open.example", "typed-key", &answer), &answer,
                   "correct it and send it again, since nothing was saved");
     expect_failed(called(&keys, "set", "open", "typed key", &answer), &answer, "other than visible ASCII");
@@ -538,19 +538,19 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the secrets file is locked");
     expect_failed(called(&keys, "list", NULL, NULL, &answer), &answer, "the secrets file is locked");
     world.refuse_secrets = NULL;
-    CHECK(strcmp(world_secret_named(&world, "endpoint.open.key.1")->value, "https://open.example " WORLD_KEY) == 0);
+    CHECK(strcmp(world_secret_named(&world, "provider.open.key.1")->value, "https://open.example " WORLD_KEY) == 0);
     world_close(&world);
 }
 
-#define REPAIR "\"fix\": \"repair it in the endpoints setting, or remove it and add it again\""
+#define REPAIR "\"fix\": \"repair it in the providers setting, or remove it and add it again\""
 
-static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
-    provider_world world;
+static void lists_each_provider_its_key_and_why_one_is_skipped(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
-    world_set(&world, "{\"endpoints\": ["
+    plugin_keys_describe(&keys, world.connector);
+    world_set(&world, "{\"providers\": ["
                       "{\"id\": \"open\", \"label\": \"Open\", \"baseUrl\": \"https://open.example/v1\", "
                       "\"format\": \"openai\", \"models\": [\"small\"]}, "
                       "{\"id\": \"new\", \"baseUrl\": \"http://localhost:1/v1\", \"format\": \"gemini\", "
@@ -576,17 +576,17 @@ static void lists_each_endpoint_its_key_and_why_one_is_skipped(void) {
 
 #define IN_CLEAR_WARNING "\"warning\": \"" FAKE_CLEAR_NOTE "\""
 
-static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed(void) {
-    provider_world world;
+static void warns_of_an_provider_the_network_can_read_where_it_is_given_a_key_and_listed(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     world_set(&world, WORLD_IN_CLEAR);
     expect_answered(called(&keys, "set", "open", "fresh-key-1", &answer), &answer,
-                    "{\"endpoint\": \"open\", \"hasKey\": true, " IN_CLEAR_WARNING "}");
+                    "{\"provider\": \"open\", \"hasKey\": true, " IN_CLEAR_WARNING "}");
     expect_answered(called(&keys, "set", "ant", "fresh-key-2", &answer), &answer,
-                    "{\"endpoint\": \"ant\", \"hasKey\": true}");
+                    "{\"provider\": \"ant\", \"hasKey\": true}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED "{\"id\": \"open\", \"label\": \"open\", \"state\": \"ready\", \"said\": \"key saved. " FAKE_CLEAR_NOTE
                     "\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
@@ -600,19 +600,19 @@ static void warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_an
 }
 
 static void lists_the_numbers_a_default_stands_in_for(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
-    world_set(&world, "{\"endpoints\": [], \"idle_seconds\": -1}");
+    plugin_keys_describe(&keys, world.connector);
+    world_set(&world, "{\"providers\": [], \"idle_seconds\": -1}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
-                    LISTED "], \"models\": [], \"problems\": [\"the idle_seconds setting of custom-provider must be a number "
+                    LISTED "], \"models\": [], \"problems\": [\"the idle_seconds setting of custom-connector must be a number "
                     "from 1 to 86400, so its default 600 stands in\"]}");
     world_close(&world);
 }
 
-/** The one endpoint's item as `list` answers it, freed by the caller. */
+/** The one provider's item as `list` answers it, freed by the caller. */
 static cJSON *listed_item(plugin_keys *keys, const char *id) {
     weivel_c_operation_answer answer;
     cJSON *result = NULL;
@@ -642,11 +642,11 @@ static void expect_state(plugin_keys *keys, const char *state, const char *said)
     cJSON_Delete(item);
 }
 
-static void a_limited_endpoint_is_listed_with_when_it_frees(void) {
-    provider_world world;
+static void a_limited_provider_is_listed_with_when_it_frees(void) {
+    connector_world world;
     plugin_keys keys;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     expect_state(&keys, "ready", "key saved");
     limit_open(&world, "600");
     expect_state(&keys, "limited", NULL);
@@ -659,13 +659,13 @@ static void a_limited_endpoint_is_listed_with_when_it_frees(void) {
     world_close(&world);
 }
 
-/** The refusal outlasts the moment its key cools, until a request the endpoint did not refuse. */
+/** The refusal outlasts the moment its key cools, until a request the provider did not refuse. */
 static void a_refused_key_is_listed_as_refused_until_a_request_goes_through(void) {
-    provider_world world;
+    connector_world world;
     plugin_keys keys;
     forebay_connector_handle_answer refused;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     world_script(&world, 401, NULL, 0);
     CHECK(world_handle(&world, "open/small", 0, 1, &refused) == SPISOR_OK);
     world_release(&world, &refused);
@@ -677,14 +677,14 @@ static void a_refused_key_is_listed_as_refused_until_a_request_goes_through(void
     world_close(&world);
 }
 
-static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
-    provider_world world;
+static void a_paused_provider_sends_nothing_until_it_is_resumed(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     forebay_connector_handle_answer paused;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
-    expect_answered(called(&keys, "pause", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
+    plugin_keys_describe(&keys, world.connector);
+    expect_answered(called(&keys, "pause", "open", NULL, &answer), &answer, "{\"provider\": \"open\"}");
     expect_state(&keys, "paused", "paused");
     set_a_key(&keys, "open");
     expect_state(&keys, "paused", "paused");
@@ -693,19 +693,19 @@ static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
     expect_own_failure(&paused, 503, "FOREBAY_REPLY_PROVIDER_FAILURE", "is paused");
     world_release(&world, &paused);
     CHECK(world.http.opened == opened);
-    expect_answered(called(&keys, "resume", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
+    expect_answered(called(&keys, "resume", "open", NULL, &answer), &answer, "{\"provider\": \"open\"}");
     expect_state(&keys, "ready", "key saved");
     expect_served(&world, "open/small", OPENAI_WHOLE);
     expect_failed(called(&keys, "pause", "ghost", NULL, &answer), &answer, "holds no provider called ghost");
     world_close(&world);
 }
 
-static void a_resumed_endpoint_keeps_the_limit_it_was_paused_with(void) {
-    provider_world world;
+static void a_resumed_provider_keeps_the_limit_it_was_paused_with(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     limit_open(&world, "600");
     CHECK(called(&keys, "pause", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
@@ -715,21 +715,21 @@ static void a_resumed_endpoint_keeps_the_limit_it_was_paused_with(void) {
     world_close(&world);
 }
 
-/** The settings no longer hold the endpoint once `remove` calls it, and one added under its name later starts anew. */
-static void a_removed_endpoint_leaves_its_key_and_no_pause(void) {
-    provider_world world;
+/** The settings no longer hold the provider once `remove` calls it, and one added under its name later starts anew. */
+static void a_removed_provider_leaves_its_key_and_no_pause(void) {
+    connector_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
     world_open(&world);
-    plugin_keys_describe(&keys, world.provider);
+    plugin_keys_describe(&keys, world.connector);
     set_a_key(&keys, "open");
     CHECK(called(&keys, "pause", "open", NULL, &answer) == WEIVEL_C_STATUS_OK);
     finished(&answer);
-    world_set(&world, "{\"endpoints\": []}");
-    expect_answered(called(&keys, "forget", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");
-    CHECK(world_secret_named(&world, "endpoint.open.key.1") != NULL);
+    world_set(&world, "{\"providers\": []}");
+    expect_answered(called(&keys, "forget", "open", NULL, &answer), &answer, "{\"provider\": \"open\"}");
+    CHECK(world_secret_named(&world, "provider.open.key.1") != NULL);
     expect_state(&keys, "unused", NULL);
-    world_set(&world, "{\"endpoints\": [" OPEN_ALONE "]}");
+    world_set(&world, "{\"providers\": [" OPEN_ALONE "]}");
     expect_state(&keys, "ready", "key saved");
     world_close(&world);
 }
@@ -738,8 +738,8 @@ int main(void) {
     spisor_json_use_library_allocator();
     a_key_is_set_used_and_removed();
     a_key_is_for_the_origin_it_was_set_for();
-    a_key_without_an_endpoint_stays_until_it_is_removed();
-    a_key_is_not_listed_for_an_id_an_endpoint_spells_in_another_case();
+    a_key_without_an_provider_stays_until_it_is_removed();
+    a_key_is_not_listed_for_an_id_an_provider_spells_in_another_case();
     a_noted_key_that_is_not_there_is_not_listed();
     a_fresh_key_starts_without_the_old_one_s_cooldown();
     a_set_key_killed_once_the_key_is_stored_leaves_no_old_cooldown();
@@ -752,13 +752,13 @@ int main(void) {
     expect_a_wait_ended_by(ask_until_cancelled, deactivate, "a deactivation");
     expect_a_wait_ended_by(set_until_stopped, deactivate, "a deactivation during set-key");
     refuses_a_key_it_cannot_use_without_naming_it();
-    lists_each_endpoint_its_key_and_why_one_is_skipped();
-    warns_of_an_endpoint_the_network_can_read_where_it_is_given_a_key_and_listed();
+    lists_each_provider_its_key_and_why_one_is_skipped();
+    warns_of_an_provider_the_network_can_read_where_it_is_given_a_key_and_listed();
     lists_the_numbers_a_default_stands_in_for();
-    a_limited_endpoint_is_listed_with_when_it_frees();
+    a_limited_provider_is_listed_with_when_it_frees();
     a_refused_key_is_listed_as_refused_until_a_request_goes_through();
-    a_paused_endpoint_sends_nothing_until_it_is_resumed();
-    a_resumed_endpoint_keeps_the_limit_it_was_paused_with();
-    a_removed_endpoint_leaves_its_key_and_no_pause();
+    a_paused_provider_sends_nothing_until_it_is_resumed();
+    a_resumed_provider_keeps_the_limit_it_was_paused_with();
+    a_removed_provider_leaves_its_key_and_no_pause();
     return check_summary("keys_test");
 }

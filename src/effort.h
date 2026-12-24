@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_EFFORT_H
-#define CUSTOM_PROVIDER_EFFORT_H
+#ifndef CUSTOM_CONNECTOR_EFFORT_H
+#define CUSTOM_CONNECTOR_EFFORT_H
 
 #include "forebay/ir.h"
 #include "spisor/value.h"

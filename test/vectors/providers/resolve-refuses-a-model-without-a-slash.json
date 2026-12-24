@@ -1,0 +1,31 @@
+{
+  "source": "CustomEndpointResolverTest.throwsOnModelWithNoSlashAndNoMatchingProvider",
+  "function": "resolve",
+  "argument": {
+    "providers": [
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "together",
+        "label": "Together",
+        "baseUrl": "https://api.together.xyz/v1",
+        "format": "openai",
+        "models": [
+          "mixtral-8x7b",
+          "qwen"
+        ]
+      }
+    ],
+    "model": "llama-3.1-70b"
+  },
+  "result": {
+    "problem": "custom-connector: model must be <provider>/<model>, got: llama-3.1-70b"
+  }
+}
