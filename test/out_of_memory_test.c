@@ -59,8 +59,8 @@ static const memory_case CASES[] = {
     {"an upstream's 429", "open/small", 0, 429, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an upstream's 500", "ant/opus", 1, 500, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
     {"an unreadable reply", "open/small", 0, 200, HTML_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a model without an endpoint", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a skipped endpoint", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"a model without a provider", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"a skipped provider", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
 };
 
 /** The key is `k3y`, hidden in the error's own copy. */
@@ -489,7 +489,7 @@ int main(void) {
                       "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "
                       "\"models\": [\"small\"]}]}");
     world_give_key(&world, "old", WORLD_KEY);
-    with_every_failure(&world, older_failing, "an older endpoint");
+    with_every_failure(&world, older_failing, "an older provider");
     with_every_failure(&world, open_failing, "opening the provider");
     with_every_failure(&world, set_failing, "set-key");
     world_set(&world, WORLD_IN_CLEAR);
@@ -513,7 +513,7 @@ int main(void) {
     leave_a_key_without_an_endpoint(&world);
     with_every_failure(&world, list_failing, "endpoints");
     with_every_failure(&world, pause_failing, "pause");
-    with_every_failure(&world, list_failing, "a paused endpoint");
+    with_every_failure(&world, list_failing, "a paused provider");
     with_every_failure(&world, forget_failing, "remove");
     with_every_failure(&world, remove_failing, "remove-key");
     world_close(&world);

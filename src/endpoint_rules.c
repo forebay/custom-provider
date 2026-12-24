@@ -19,7 +19,7 @@
     "sampling must be true or false: whether the model takes temperature and top_p though it may think"
 #define UNKNOWN_MODEL_MEMBER " is no member of a model, which has id, context, output, efforts and sampling"
 #define UNKNOWN_ENDPOINT_MEMBER                                                                                     \
-    " is no member of an endpoint, which has id, label, baseUrl, format, dialect, service, headers, context, "    \
+    " is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, "    \
     "output, efforts, sampling and models"
 
 static int is_blank(const char *text) {
@@ -28,12 +28,12 @@ static int is_blank(const char *text) {
 
 static const char *id_problem(const char *id) {
     if (is_blank(id)) {
-        return "endpoint id is required";
+        return "provider id is required";
     }
     if (!text_is_name(id)) {
-        return "endpoint id may only use letters, numbers, dot, dash and underscore";
+        return "provider id may only use letters, numbers, dot, dash and underscore";
     }
-    return strlen(id) > LONGEST_ID ? "endpoint id may have at most 128 characters" : NULL;
+    return strlen(id) > LONGEST_ID ? "provider id may have at most 128 characters" : NULL;
 }
 
 /** The text after `scheme` and `://`, the scheme compared ignoring case; NULL for a url of another scheme. */
@@ -226,7 +226,7 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     const char *fixed = id_problem(item->id);
     const endpoint *earlier = fixed == NULL ? earlier_with_id_of(list, index) : NULL;
     if (earlier != NULL) {
-        *problem = text_joined("there is already an endpoint called ", earlier->id, NULL);
+        *problem = text_joined("there is already a provider called ", earlier->id, NULL);
         return *problem != NULL;
     }
     if (fixed == NULL && item->format == NULL) {
@@ -265,9 +265,9 @@ static int resolve_id(const endpoint_list *list, const char *id, endpoint_resolu
     const endpoint *found = endpoint_named(list, id);
     resolution->is_gone = found == NULL || found->problem != NULL;
     if (found == NULL) {
-        resolution->problem = text_joined("custom-provider: unknown endpoint ", id, NULL);
+        resolution->problem = text_joined("custom-provider: unknown provider ", id, NULL);
     } else if (found->problem != NULL) {
-        resolution->problem = text_joined("custom-provider: endpoint ", id, " cannot be used: ", found->problem, NULL);
+        resolution->problem = text_joined("custom-provider: provider ", id, " cannot be used: ", found->problem, NULL);
     } else {
         const char *problem = endpoint_model_problem(found, resolution->model);
         if (problem == NULL) {
@@ -283,7 +283,7 @@ int endpoint_resolve(const endpoint_list *list, const char *model, endpoint_reso
     memset(resolution, 0, sizeof *resolution);
     const char *slash = strchr(model, '/');
     if (slash == NULL) {
-        resolution->problem = text_joined("custom-provider: model must be <endpointId>/<model>, got: ", model, NULL);
+        resolution->problem = text_joined("custom-provider: model must be <provider>/<model>, got: ", model, NULL);
         return resolution->problem != NULL;
     }
     char *id = spisor_memory_duplicate_text(model);

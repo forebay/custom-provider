@@ -105,7 +105,7 @@ static spisor_status replace_damaged(const char *store, const uint8_t *held, siz
         status = spisor_replace_file(store, (const uint8_t *)EMPTY, strlen(EMPTY));
     }
     spisor_memory_release(aside);
-    return status == SPISOR_REFUSED ? spisor_refuse(refusal, "the damaged list of the endpoint's accounts cannot be replaced",
+    return status == SPISOR_REFUSED ? spisor_refuse(refusal, "the damaged list of the provider's accounts cannot be replaced",
                                                     "check that the plugin's folder for its accounts can be written")
                                     : status;
 }
@@ -116,7 +116,7 @@ spisor_status account_store_mend(const char *store, spisor_refusal *refusal) {
     store_condition condition = STORE_WHOLE;
     spisor_status status = look_at(store, &held, &length, &condition);
     if (status == SPISOR_OK && condition == STORE_UNREADABLE) {
-        status = spisor_refuse(refusal, "the list of the endpoint's accounts could not be read now", "try again in a moment");
+        status = spisor_refuse(refusal, "the list of the provider's accounts could not be read now", "try again in a moment");
     } else if (status == SPISOR_OK && condition == STORE_DAMAGED) {
         status = replace_damaged(store, held, length, refusal);
     }

@@ -50,10 +50,10 @@
     ]
   },
   "result": [
-    "endpoint id is required",
-    "endpoint id is required",
-    "endpoint id may only use letters, numbers, dot, dash and underscore",
-    "endpoint id may only use letters, numbers, dot, dash and underscore",
-    "endpoint id may only use letters, numbers, dot, dash and underscore"
+    "provider id is required",
+    "provider id is required",
+    "provider id may only use letters, numbers, dot, dash and underscore",
+    "provider id may only use letters, numbers, dot, dash and underscore",
+    "provider id may only use letters, numbers, dot, dash and underscore"
   ]
 }

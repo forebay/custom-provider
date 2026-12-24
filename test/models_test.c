@@ -8,7 +8,7 @@
 
 #include "plugin_keys.h"
 
-#define LISTED_AT "\"modelsAt\": {\"url\": \"https://quark.example/list\", \"list\": \"data\", \"id\": \"id\", \"name\": \"title\", " \
+#define LISTED_AT "\"modelsAt\": {\"url\": \"https://quark.example/v1/list\", \"checksKey\": true, \"list\": \"data\", \"id\": \"id\", \"name\": \"title\", " \
                   "\"context\": \"limit.context\", \"output\": \"limit.output\", \"efforts\": \"think.levels\", "                    \
                   "\"only\": {\"path\": \"kinds\", \"holds\": \"chat\"}, \"next\": {\"path\": \"after\", \"parameter\": \"page\"}}, "
 #define MODELS "\"models\": [{\"id\": \"old\", \"context\": 1000}, {\"id\": \"good\", \"context\": 2000, \"output\": 300, "    \
@@ -18,12 +18,16 @@ static const char SERVICES[] =
     "{\"ready\": [{\"id\": \"quark\", \"input\": {\"baseUrl\": \"https://quark.example/v1\"}, " LISTED_AT MODELS ", \"accounts\": {\"rule\": \"forbidden\", \"said\": \"One each.\"}}, "
     "{\"id\": \"silent\", " MODELS ", \"accounts\": {\"rule\": \"not stated\"}}, "
     "{\"id\": \"local\", \"withoutInputs\": [\"key\"], \"modelsAt\": {\"url\": \"https://local.example/v1/models\", "
-    "\"list\": \"data\", \"id\": \"id\"}, \"models\": [], \"accounts\": {\"rule\": \"none\"}}]}";
+    "\"list\": \"data\", \"id\": \"id\"}, \"models\": [], \"whenSilent\": \"start it on this PC\", "
+    "\"accounts\": {\"rule\": \"none\"}}, "
+    "{\"id\": \"beside\", \"modelsAt\": {\"url\": \"https://beside.example/list\", \"keyAs\": \"bearer\", \"list\": \"data\", "
+    "\"id\": \"id\"}, " MODELS ", \"accounts\": {\"rule\": \"not stated\"}}]}";
 
 #define ENDPOINT(id, url, format, more)                                                                                     \
     "{\"endpoints\": [{\"id\": \"" id "\", \"baseUrl\": \"" url "\", \"format\": \"" format "\"" more "}]}"
 #define QUARK ENDPOINT("q", "https://quark.example/v1/", "openai", ", \"label\": \"Quark\", \"service\": \"quark\"")
 #define SILENT ENDPOINT("s", "https://silent.example/v1", "openai", ", \"service\": \"silent\"")
+#define LOCAL(more) ENDPOINT("l", "https://local.example/v1", "openai", ", \"service\": \"local\"" more)
 #define FREE ENDPOINT("f", "https://free.example/v1/", "openai", "")
 
 typedef struct input {
@@ -109,6 +113,15 @@ static void open_with(provider_world *world, const char *endpoints) {
     world_set(world, endpoints);
 }
 
+/** The endpoints as they stand while their user is asked, in no list the user knows. */
+static void open_asking(provider_world *world, const char *endpoints) {
+    char asked[1024];
+    CHECK(strncmp(endpoints, "{\"endpoints\"", 12) == 0);
+    snprintf(asked, sizeof asked, "{\"asked\"%s", endpoints + 12);
+    open_with(world, "{\"endpoints\": []}");
+    world_set(world, asked);
+}
+
 static void answer_with_body(provider_world *world, int64_t status, const char *const *body) {
     world_script(world, status, body, body == NULL ? 0 : 1);
 }
@@ -129,7 +142,7 @@ static void a_service_is_asked_for_its_models_and_nothing_is_saved(void) {
         "{\"id\": \"plain\", \"kinds\": \"chat\"}, {\"id\": \"pictures\", \"kinds\": [\"image\"]}, {\"id\": \"unsaid\"}, "
         "{\"id\": \"good\", \"kinds\": [\"chat\"]}, {\"id\": \"plain\", \"kinds\": [\"chat\"]}, {\"kinds\": [\"chat\"]}, 7]}"};
     provider_world world;
-    open_with(&world, QUARK);
+    open_asking(&world, QUARK);
     size_t kept = secrets_kept(&world);
     answer_with_body(&world, 200, BODY);
     expect(&world, "set", NEW_QUARK,
@@ -137,7 +150,7 @@ static void a_service_is_asked_for_its_models_and_nothing_is_saved(void) {
                ",\"choices\":[{\"value\":\"good\",\"label\":\"good\",\"marked\":true},{\"value\":\"old\",\"label\":\"old\"},"
                "{\"value\":{\"id\":\"new\",\"context\":64000,\"efforts\":[\"low\",\"max\"]},\"label\":\"new\",\"said\":\"New One\"},"
                "{\"value\":\"plain\",\"label\":\"plain\"}]"));
-    CHECK(strcmp(world.http.url, "GET https://quark.example/list") == 0);
+    CHECK(strcmp(world.http.url, "GET https://quark.example/v1/list") == 0);
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer " WORLD_KEY) == 0);
     CHECK(world.http.opened == 1 && world.http.body[0] == '\0');
     CHECK(secrets_kept(&world) == kept);
@@ -147,11 +160,11 @@ static void a_service_is_asked_for_its_models_and_nothing_is_saved(void) {
 static void a_further_page_is_asked_for_until_one_brings_nothing_new(void) {
     static const char *const BODY[] = {"{\"data\": [{\"id\": \"a\", \"kinds\": \"chat\"}], \"after\": \"x/1=\"}"};
     provider_world world;
-    open_with(&world, QUARK);
+    open_asking(&world, QUARK);
     answer_with_body(&world, 200, BODY);
     expect(&world, "set", NEW_QUARK,
            ASK("Which models of Quark do you want to use?", ",\"choices\":[{\"value\":\"a\",\"label\":\"a\"}]"));
-    CHECK(strcmp(world.http.url, "GET https://quark.example/list?page=x%2F1%3D") == 0 && world.http.opened == 2);
+    CHECK(strcmp(world.http.url, "GET https://quark.example/v1/list?page=x%2F1%3D") == 0 && world.http.opened == 2);
     world_close(&world);
 }
 
@@ -159,27 +172,27 @@ static void the_known_ones_stand_in_when_the_service_does_not_say(void) {
     static const char *const NO_LIST[] = {"<html>"};
     static const char *const EMPTY[] = {"{\"data\": []}"};
     provider_world world;
-    open_with(&world, QUARK);
+    open_asking(&world, QUARK);
     answer_with_body(&world, 500, NULL);
     expect(&world, "set", NEW_QUARK,
-           ASK("Quark did not say which models it has: it answered with status 500. These are known; which do you want to use?", KNOWN));
+           ASK("Quark did not say which models it has: it answered with status 500. Its key could not be checked. These are known; which do you want to use?", KNOWN));
     const char *const *bodies[] = {NO_LIST, EMPTY};
     for (size_t index = 0; index < 2; index++) {
         answer_with_body(&world, 200, bodies[index]);
         expect(&world, "set", NEW_QUARK,
-               ASK("Quark did not say which models it has: its answer lists none that can be used here. These are known; which "
-                   "do you want to use?", KNOWN));
+               ASK("Quark did not say which models it has: its answer lists none that can be used here. Its key could not be checked. "
+                   "These are known; which do you want to use?", KNOWN));
     }
     world_script(&world, 200, NULL, 0);
     world.http.script.refuse_open = "no such host";
     expect(&world, "set", NEW_QUARK,
-           ASK("Quark did not say which models it has: no such host. These are known; which do you want to use?", KNOWN));
+           ASK("Quark did not say which models it has: no such host. Its key could not be checked. These are known; which do you want to use?", KNOWN));
     world_close(&world);
 }
 
 static void a_service_that_lists_none_is_not_asked(void) {
     provider_world world;
-    open_with(&world, SILENT);
+    open_asking(&world, SILENT);
     expect(&world, "set", NEW_SILENT, ASK("Which models of s do you want to use?", KNOWN));
     CHECK(world.http.opened == 0);
     world_close(&world);
@@ -187,7 +200,7 @@ static void a_service_that_lists_none_is_not_asked(void) {
 
 static void a_refused_key_is_told_before_anything_is_saved(void) {
     provider_world world;
-    open_with(&world, QUARK);
+    open_asking(&world, QUARK);
     size_t kept = secrets_kept(&world);
     answer_with_body(&world, 401, NULL);
     expect(&world, "set", NEW_QUARK,
@@ -201,7 +214,7 @@ static void a_refused_key_is_told_before_anything_is_saved(void) {
 static void the_key_goes_to_the_endpoint_s_own_host_alone(void) {
     static const char *const BODY[] = {"{\"data\": [{\"id\": \"a\"}]}"};
     provider_world world;
-    open_with(&world, ENDPOINT("q", "https://other.example/v1", "openai", ", \"service\": \"quark\""));
+    open_asking(&world, ENDPOINT("q", "https://other.example/v1", "openai", ", \"service\": \"quark\""));
     answer_with_body(&world, 200, BODY);
     input moved = NEW_QUARK;
     moved.base_url = "https://other.example/v1";
@@ -216,15 +229,16 @@ static void an_endpoint_of_no_service_is_asked_the_way_of_its_format(void) {
         "{\"models\": [{\"name\": \"models/g-1\", \"displayName\": \"G 1\", \"inputTokenLimit\": 10, \"outputTokenLimit\": 5}, "
         "{\"name\": \"models/g/2\"}]}"};
     provider_world world;
-    open_with(&world, FREE);
+    open_asking(&world, FREE);
     answer_with_body(&world, 200, OPENAI);
     expect(&world, "set", NEW_FREE, ASK("Which models of f do you want to use?", ",\"choices\":[{\"value\":\"a\",\"label\":\"a\"}]"));
     CHECK(strcmp(world.http.url, "GET https://free.example/v1/models") == 0);
     answer_with_body(&world, 404, NULL);
     expect(&world, "set", NEW_FREE,
-           ASK("f did not say which models it has: it answered with status 404. Type their names as it spells them, with commas "
-               "between them.", ""));
-    world_set(&world, ENDPOINT("f", "https://free.example/v1/", "gemini", ""));
+           ASK("f did not say which models it has: it answered with status 404. Its key could not be checked. Type their names as "
+               "it spells them, with commas between them.", ""));
+    world_close(&world);
+    open_asking(&world, ENDPOINT("f", "https://free.example/v1/", "gemini", ""));
     answer_with_body(&world, 200, GEMINI);
     expect(&world, "set", NEW_FREE,
            ASK("Which models of f do you want to use?",
@@ -235,12 +249,13 @@ static void an_endpoint_of_no_service_is_asked_the_way_of_its_format(void) {
 
 static void nothing_is_sent_for_an_endpoint_that_cannot_be_used_or_a_missing_key(void) {
     provider_world world;
-    open_with(&world, ENDPOINT("f", "https://free.example/v1/?a", "openai", ""));
+    open_asking(&world, ENDPOINT("f", "https://free.example/v1/?a", "openai", ""));
     char *said = said_by(&world, "set", NEW_FREE);
-    CHECK(strstr(said, "failed: the endpoint f cannot be used: base URL may not carry a query") == said);
+    CHECK(strstr(said, "failed: the provider f cannot be used: base URL may not carry a query") == said);
     cJSON_free(said);
-    world_set(&world, FREE);
-    input without = NEW_FREE;
+    world_close(&world);
+    open_asking(&world, QUARK);
+    input without = NEW_QUARK;
     without.key = NULL;
     expect(&world, "set", without, "failed: the key is missing: give the key of an account there");
     without.key = "two words";
@@ -254,11 +269,12 @@ static void nothing_is_sent_for_an_endpoint_that_cannot_be_used_or_a_missing_key
 static void a_service_without_accounts_needs_no_key(void) {
     static const char *const BODY[] = {"{\"data\": [{\"id\": \"a\"}]}"};
     provider_world world;
-    open_with(&world, ENDPOINT("l", "https://local.example/v1", "openai", ", \"service\": \"local\", \"models\": [\"a\"]"));
+    open_asking(&world, LOCAL(""));
     answer_with_body(&world, 200, BODY);
     input local = {"l", "https://local.example/v1", NULL, NULL, 0};
     expect(&world, "set", local, ASK("Which models of l do you want to use?", ",\"choices\":[{\"value\":\"a\",\"label\":\"a\"}]"));
     local.has_models = 1;
+    world_set(&world, LOCAL(", \"models\": [\"a\"]"));
     expect(&world, "set", local, "{\"endpoint\":\"l\",\"hasKey\":true}");
     expect_served(&world, "l/a", OPENAI_WHOLE);
     world_close(&world);
@@ -332,6 +348,135 @@ static void an_address_that_changed_in_the_list_is_offered_and_not_taken(void) {
     world_close(&world);
 }
 
+/** A 403 is what a country or a model that is not served gets, and a 401 beside the endpoint's own address may be the list's. */
+static void only_a_401_of_the_endpoint_s_own_address_refuses_the_key(void) {
+    provider_world world;
+    open_asking(&world, QUARK);
+    answer_with_body(&world, 403, NULL);
+    expect(&world, "set", NEW_QUARK,
+           ASK("Quark did not say which models it has: it answered with status 403. Its key could not be checked. These are known; which "
+               "do you want to use?", KNOWN));
+    world_close(&world);
+    open_asking(&world, ENDPOINT("b", "https://beside.example/anthropic/v1", "anthropic", ", \"service\": \"beside\""));
+    answer_with_body(&world, 401, NULL);
+    const input beside = {"b", "https://beside.example/anthropic/v1", WORLD_KEY, NULL, 0};
+    expect(&world, "set", beside,
+           ASK("b did not say which models it has: it answered with status 401. Its key could not be checked. These are known; which do "
+               "you want to use?", KNOWN));
+    CHECK(strcmp(world.http.secret_line, "Authorization: Bearer " WORLD_KEY) == 0);
+    world_close(&world);
+}
+
+static void a_service_that_is_silent_says_what_to_start(void) {
+    provider_world world;
+    open_asking(&world, LOCAL(""));
+    world_script(&world, 200, NULL, 0);
+    world.http.script.refuse_open = "connection refused";
+    const input local = {"l", "https://local.example/v1", NULL, NULL, 0};
+    expect(&world, "set", local, "failed: l does not answer: start it on this PC");
+    world_close(&world);
+}
+
+#define MANY 6000
+
+/** The body of a list of MANY models, the last id over long; freed by the caller. */
+static char *many_models(void) {
+    size_t capacity = MANY * 32 + 600;
+    char *body = spisor_memory_allocate(capacity);
+    size_t used = (size_t)snprintf(body, capacity, "{\"data\": [{\"id\": \"%0300d\"}", 1);
+    for (int index = 0; index < MANY; index++) {
+        used += (size_t)snprintf(body + used, capacity - used, ", {\"id\": \"m-%d\"}", index);
+    }
+    snprintf(body + used, capacity - used, "]}");
+    return body;
+}
+
+static void a_list_without_an_end_is_cut_and_says_so(void) {
+    provider_world world;
+    open_asking(&world, FREE);
+    char *body = many_models();
+    const char *const BODY[] = {body};
+    answer_with_body(&world, 200, BODY);
+    char *said = said_by(&world, "set", NEW_FREE);
+    CHECK(strstr(said, "Which models of f do you want to use? It lists more than 5000; the first 5000 are here.") != NULL);
+    CHECK(strstr(said, "\"m-0\"") != NULL && strstr(said, "\"m-4999\"") != NULL && strstr(said, "\"m-5000\"") == NULL);
+    CHECK(strstr(said, "00000000") == NULL);
+    cJSON_free(said);
+    spisor_memory_release(body);
+    world_close(&world);
+}
+
+/** What a service calls a model is its own word, so nothing in it may act on whoever draws it. */
+static void a_model_s_name_is_plain_text(void) {
+    static const char *const BODY[] = {
+        "{\"data\": [{\"id\": \"new\", \"kinds\": \"chat\", \"title\": \"A\\u001b[2J\\u009b1mB\\r\\n\\u202eC\\u2066 \\u200fD\\u0007 \\u00e9\"}]}"};
+    provider_world world;
+    open_asking(&world, QUARK);
+    answer_with_body(&world, 200, BODY);
+    expect(&world, "set", NEW_QUARK,
+           ASK("Which models of Quark do you want to use?",
+               ",\"choices\":[{\"value\":\"new\",\"label\":\"new\",\"said\":\"A[2J1mBC D \xC3\xA9\"}]"));
+    world_close(&world);
+}
+
+static void a_key_nobody_checked_is_said_to_be_unchecked(void) {
+    provider_world world;
+    open_with(&world, ENDPOINT("s", "https://silent.example/v1", "openai", ", \"service\": \"silent\", \"models\": [\"a\"]"));
+    input known = NEW_SILENT;
+    known.has_models = 1;
+    expect(&world, "set", known,
+           "{\"endpoint\":\"s\",\"hasKey\":true,\"said\":\"The key is not checked yet: the first prompt will show whether it is right.\"}");
+    world_set(&world, ENDPOINT("q", "https://quark.example/v1", "openai", ", \"service\": \"quark\", \"models\": [\"a\"]"));
+    known = NEW_QUARK;
+    known.has_models = 1;
+    expect(&world, "set", known, "{\"endpoint\":\"q\",\"hasKey\":true}");
+    world_close(&world);
+}
+
+/** The terms are the service's, whatever its user calls it and however it was added. */
+static void the_same_service_under_another_name_is_asked_about_too(void) {
+    static const char SECOND[] = "{\"endpoints\": [{\"id\": \"mine\", \"baseUrl\": \"https://QUARK.example:443/other\", \"format\": \"openai\", "
+                                 "\"models\": [\"a\"]}], \"asked\": [{\"id\": \"q\", \"baseUrl\": \"https://quark.example/v1/\", "
+                                 "\"format\": \"openai\", \"service\": \"quark\"}]}";
+    static const char AGREE[] = "{\"ask\":{\"input\":\"agree\",\"say\":\"One each. Add another one all the same?\"}}";
+    provider_world world;
+    open_with(&world, SECOND);
+    answer_with_body(&world, 500, NULL);
+    char *said = said_by(&world, "set", NEW_QUARK);
+    CHECK(strstr(said, "\"input\":\"models\"") != NULL);
+    cJSON_free(said);
+    const input first = {"mine", NULL, "first-key-123456", NULL, 0};
+    expect(&world, "set", first, "{\"endpoint\":\"mine\",\"hasKey\":true}");
+    int opened = world.http.opened;
+    expect(&world, "set", NEW_QUARK, AGREE);
+    CHECK(world.http.opened == opened);
+    input agreed = NEW_QUARK;
+    agreed.agree = "yes";
+    said = said_by(&world, "set", agreed);
+    CHECK(strstr(said, "\"input\":\"models\"") != NULL);
+    cJSON_free(said);
+    const input another = {"mine", NULL, "second-key-123456", NULL, 0};
+    expect(&world, "add", another, AGREE);
+    world_close(&world);
+}
+
+static void an_own_address_needs_no_key_whatever_its_scheme(void) {
+    provider_world world;
+    open_with(&world, ENDPOINT("f", "https://nas.example/v1", "openai", ", \"models\": [\"a\"]"));
+    const input own = {"f", "https://nas.example/v1", NULL, NULL, 1};
+    expect(&world, "set", own, "{\"endpoint\":\"f\",\"hasKey\":true}");
+    expect_served(&world, "f/a", OPENAI_WHOLE);
+    world_close(&world);
+}
+
+static void a_broken_list_of_services_takes_nothing_else_away(void) {
+    provider_world world;
+    world_services = "{";
+    world_open(&world);
+    expect_served(&world, "open/small", OPENAI_WHOLE);
+    world_close(&world);
+}
+
 int main(void) {
     spisor_json_use_library_allocator();
     a_service_is_asked_for_its_models_and_nothing_is_saved();
@@ -346,5 +491,13 @@ int main(void) {
     a_second_account_is_asked_about_where_the_terms_speak_against_it();
     an_entry_s_sizes_count_where_the_user_names_none();
     an_address_that_changed_in_the_list_is_offered_and_not_taken();
+    only_a_401_of_the_endpoint_s_own_address_refuses_the_key();
+    a_service_that_is_silent_says_what_to_start();
+    a_list_without_an_end_is_cut_and_says_so();
+    a_model_s_name_is_plain_text();
+    a_key_nobody_checked_is_said_to_be_unchecked();
+    the_same_service_under_another_name_is_asked_about_too();
+    an_own_address_needs_no_key_whatever_its_scheme();
+    a_broken_list_of_services_takes_nothing_else_away();
     return check_summary("models_test");
 }

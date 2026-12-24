@@ -87,7 +87,7 @@ static spisor_status read_clear_note(const runtime_http *http, endpoint *item, s
     if (status == SPISOR_OK || status == SPISOR_NONE) {
         return SPISOR_OK;
     }
-    return spisor_refuse(refusal, "the host cannot tell which endpoints are reached in clear", NULL);
+    return spisor_refuse(refusal, "the host cannot tell which providers are reached in clear", NULL);
 }
 
 static int read_endpoint(const service_list *services, const spisor_value *value, endpoint *item) {

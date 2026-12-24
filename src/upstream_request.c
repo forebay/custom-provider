@@ -56,11 +56,19 @@ static char *url_of(const upstream_target *target) {
     return url;
 }
 
-static const char *key_header(const wire_format *format) {
-    if (is_format(format, GEMINI)) {
-        return "x-goog-api-key: ";
+/** The beginning of the line a key is sent in. */
+static const char *key_line_as(const char *key_as) {
+    if (strcmp(key_as, "x-api-key") == 0) {
+        return "x-api-key: ";
     }
-    return is_format(format, ANTHROPIC) ? "x-api-key: " : "Authorization: Bearer ";
+    return strcmp(key_as, "x-goog-api-key") == 0 ? "x-goog-api-key: " : "Authorization: Bearer ";
+}
+
+static const char *key_line(const wire_format *format) {
+    if (is_format(format, GEMINI)) {
+        return key_line_as("x-goog-api-key");
+    }
+    return key_line_as(is_format(format, ANTHROPIC) ? "x-api-key" : "bearer");
 }
 
 static int names_betas(const forebay_pair *header) {
@@ -107,8 +115,8 @@ static int add_named_headers(const upstream_target *target, upstream_request *re
 }
 
 /** Adds the key and every header to a request whose url is set; 0 out of memory, or without a url, with `request` empty. */
-static int add_headers(const upstream_target *target, upstream_request *request) {
-    request->secret_line = text_joined(key_header(target->endpoint->format), target->key, NULL);
+static int add_headers(const upstream_target *target, const char *line, upstream_request *request) {
+    request->secret_line = text_joined(line, target->key, NULL);
     int built = request->url != NULL && request->secret_line != NULL &&
                 (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
                 add_named_headers(target, request);
@@ -122,15 +130,16 @@ int upstream_request_build(const upstream_target *target, upstream_request *requ
     memset(request, 0, sizeof *request);
     request->method = "POST";
     request->url = url_of(target);
-    return add_headers(target, request);
+    return add_headers(target, key_line(target->endpoint->format), request);
 }
 
-int upstream_question_build(const endpoint *asked, const char *key, const char *url, upstream_request *request) {
+int upstream_question_build(const endpoint *asked, const char *key, const char *key_as, const char *url,
+                            upstream_request *request) {
     const upstream_target target = {asked, NULL, 0, key, NULL, 0};
     memset(request, 0, sizeof *request);
     request->method = "GET";
     request->url = spisor_memory_duplicate_text(url);
-    return add_headers(&target, request);
+    return add_headers(&target, key_as == NULL ? key_line(asked->format) : key_line_as(key_as), request);
 }
 
 void upstream_request_release(upstream_request *request) {

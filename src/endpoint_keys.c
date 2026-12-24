@@ -128,9 +128,8 @@ static spisor_status check_key(const char *key, spisor_refusal *refusal) {
                                                 "pass the key alone, with no spaces, quotes or line breaks around it");
 }
 
-/** @implNote Plain http is let through to the user's own machine and network alone. */
 static int needs_no_key(const endpoint *asked) {
-    return service_takes_no_key(asked->service) || text_starts_with(asked->base_url, "http://");
+    return asked->service == NULL || service_takes_no_key(asked->service);
 }
 
 spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal) {

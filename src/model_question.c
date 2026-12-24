@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "account_terms.h"
 #include "endpoint_keys.h"
 #include "endpoint_origin.h"
 #include "endpoint_rules.h"
@@ -14,10 +15,14 @@
 #include "upstream_call.h"
 
 #define CORRECT_FIX "correct it and send it again, since nothing was saved"
+/** For every page together. */
 #define ANSWER_MILLISECONDS 20000
-#define ANSWER_BYTES (16u * 1024 * 1024)
+#define WHY_MOST 200
+#define ANSWER_BYTES (4u * 1024 * 1024)
 #define MOST_PAGES 20
 #define STATUS_BYTES 40
+#define IN_TEXT(number) #number
+#define CUT_NOTE(most) " It lists more than " IN_TEXT(most) "; the first " IN_TEXT(most) " are here."
 /** A token no request carries, so that cancelling one never ends a question. */
 #define QUESTION_TOKEN UINT64_MAX
 
@@ -26,9 +31,11 @@ typedef struct question {
     const custom_provider *provider;
     const endpoint *item;
     const char *key;
+    int is_key_given;
+    double began;
     /** The entry's `modelsAt`, NULL for the format's own way. */
     const spisor_value *listed_at;
-    cJSON *choices;
+    model_choices choices;
     size_t listed;
     /** Why it did not say its models, freed with the question; NULL when it did or was not asked. */
     char *why;
@@ -51,8 +58,12 @@ static spisor_status refuse_with(spisor_refusal *refusal, char *detail, const ch
 }
 
 static spisor_status say_why(question *asked, const char *why) {
-    asked->why = spisor_memory_duplicate_text(why);
+    asked->why = text_plain(why, WHY_MOST);
     return asked->why == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
+}
+
+static const char *name_of(const endpoint *item) {
+    return item->label != NULL && *item->label != '\0' ? item->label : item->id;
 }
 
 /** Whether the url is on the host the endpoint's key is for, into `*is_same`; 0 out of memory. */
@@ -159,22 +170,48 @@ static spisor_status take_models(question *asked, const upstream_body *body, con
     size_t added = 0;
     cJSON_Delete(parsed);
     if (status == SPISOR_OK && is_read &&
-        !listed_models_add(asked->item, asked->item->service, asked->listed_at, &tree.root, asked->choices, &added)) {
+        !listed_models_add(asked->item, asked->item->service, asked->listed_at, &tree.root, &asked->choices, &added)) {
         status = SPISOR_OUT_OF_MEMORY;
     }
     asked->listed += added;
     if (status == SPISOR_OK && asked->listed == 0) {
         status = say_why(asked, "its answer lists none that can be used here");
-    } else if (status == SPISOR_OK && added > 0 && !find_next(asked, &tree.root, url, next)) {
+    } else if (status == SPISOR_OK && added > 0 && !asked->choices.is_cut && !find_next(asked, &tree.root, url, next)) {
         status = SPISOR_OUT_OF_MEMORY;
     }
     spisor_value_release(&tree);
     return status;
 }
 
+/**
+ * Whether the url lies beneath the endpoint's own address.
+ *
+ * @implNote A list beside it may be another part of the service, one that takes no key of this kind.
+ */
+static int is_beneath(const char *url, const char *base_url) {
+    size_t length = strlen(base_url);
+    while (length > 0 && base_url[length - 1] == '/') {
+        length--;
+    }
+    return strncmp(url, base_url, length) == 0 && url[length] == '/';
+}
+
+static double left_of(const question *asked) {
+    return ANSWER_MILLISECONDS - (asked->provider->hooks.now() - asked->began);
+}
+
+/** Says why it was not reached, or refuses with what its entry advises then. */
+static spisor_status take_silence(question *asked, const char *detail, spisor_refusal *refusal) {
+    const char *advice = service_silent_advice(asked->item->service);
+    if (advice == NULL) {
+        return say_why(asked, detail == NULL ? "it could not be reached" : detail);
+    }
+    return refuse_with(refusal, text_joined(name_of(asked->item), " does not answer", NULL), advice);
+}
+
 static spisor_status take_answer(question *asked, upstream_call *call, const char *url, char **next, spisor_refusal *refusal) {
     int64_t answered = call->response.status;
-    if (answered == 401 || answered == 403) {
+    if (answered == 401 && is_beneath(url, asked->item->base_url)) {
         return refuse_key(asked, refusal);
     }
     if (answered < 200 || answered > 299) {
@@ -198,10 +235,11 @@ static spisor_status take_answer(question *asked, upstream_call *call, const cha
 
 static spisor_status send_question(question *asked, upstream_call *call, const char *address, const char *url, char **next,
                                    spisor_refusal *refusal) {
-    const upstream_sending sending = {NULL, ANSWER_MILLISECONDS, ANSWER_MILLISECONDS, asked->item->id};
+    const uint32_t left = (uint32_t)left_of(asked);
+    const upstream_sending sending = {NULL, left, left, asked->item->id};
     upstream_request request;
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
-    if (!upstream_question_build(asked->item, asked->key, address, &request)) {
+    if (!upstream_question_build(asked->item, asked->key, text_member(asked->listed_at, "keyAs"), address, &request)) {
         return SPISOR_OUT_OF_MEMORY;
     }
     spisor_status status = upstream_call_open(call, &request, &sending, &given);
@@ -209,7 +247,7 @@ static spisor_status send_question(question *asked, upstream_call *call, const c
     if (status == SPISOR_OK) {
         status = take_answer(asked, call, url, next, refusal);
     } else if (status != SPISOR_OUT_OF_MEMORY) {
-        status = say_why(asked, given.detail == NULL ? "it could not be reached" : given.detail);
+        status = take_silence(asked, given.detail, refusal);
     }
     spisor_refusal_release(&given);
     return status;
@@ -241,7 +279,7 @@ static spisor_status ask_service(question *asked, spisor_refusal *refusal) {
     }
     char *address = url == NULL ? NULL : spisor_memory_duplicate_text(url);
     spisor_status status = url != NULL && address == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
-    for (int page = 0; status == SPISOR_OK && address != NULL && page < MOST_PAGES; page++) {
+    for (int page = 0; status == SPISOR_OK && address != NULL && page < MOST_PAGES && left_of(asked) >= 1; page++) {
         char *next = NULL;
         status = ask_page(asked, address, url, &next, refusal);
         spisor_memory_release(address);
@@ -254,15 +292,16 @@ static spisor_status ask_service(question *asked, spisor_refusal *refusal) {
 
 /** What the user is asked, freed by the caller; NULL out of memory. */
 static char *words_of(const question *asked) {
-    const char *name = asked->item->label != NULL && *asked->item->label != '\0' ? asked->item->label : asked->item->id;
-    int has_choices = cJSON_GetArraySize(asked->choices) > 0;
+    const char *name = name_of(asked->item);
+    int has_choices = asked->choices.count > 0;
     if (has_choices && (asked->listed > 0 || asked->why == NULL)) {
-        return text_joined("Which models of ", name, " do you want to use?", NULL);
+        return text_joined("Which models of ", name, " do you want to use?",
+                           asked->choices.is_cut ? CUT_NOTE(MODEL_CHOICES_MOST) : "", NULL);
     }
-    return text_joined(name, " did not say which models it has", asked->why == NULL ? "" : ": ",
-                       asked->why == NULL ? "" : asked->why,
-                       has_choices ? ". These are known; which do you want to use?"
-                                   : ". Type their names as it spells them, with commas between them.",
+    return text_joined(name, " did not say which models it has: ", asked->why == NULL ? "it was not asked" : asked->why, ".",
+                       asked->is_key_given ? " Its key could not be checked." : "",
+                       has_choices ? " These are known; which do you want to use?"
+                                   : " Type their names as it spells them, with commas between them.",
                        NULL);
 }
 
@@ -272,57 +311,73 @@ static spisor_status say_question(question *asked, cJSON *answer) {
     int whole = ask != NULL && cJSON_AddStringToObject(ask, "input", "models") != NULL &&
                 cJSON_AddStringToObject(ask, "say", words) != NULL;
     spisor_memory_release(words);
-    if (whole && cJSON_GetArraySize(asked->choices) > 0) {
-        whole = cJSON_AddItemToObject(ask, "choices", asked->choices);
-        asked->choices = whole ? NULL : asked->choices;
+    if (whole && asked->choices.count > 0) {
+        whole = cJSON_AddItemToObject(ask, "choices", asked->choices.list);
+        asked->choices.list = whole ? NULL : asked->choices.list;
     }
     return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
 /** The service's own list with the entry's models marked in it, else the entry's. */
 static spisor_status ask_for_models(question *asked, cJSON *answer, spisor_refusal *refusal) {
-    asked->choices = cJSON_CreateArray();
-    if (asked->choices == NULL) {
-        return SPISOR_OUT_OF_MEMORY;
-    }
-    spisor_status status = ask_service(asked, refusal);
+    spisor_status status = model_choices_open(&asked->choices) ? ask_service(asked, refusal) : SPISOR_OUT_OF_MEMORY;
     if (status == SPISOR_OK) {
-        int whole = asked->listed > 0 ? known_models_mark(asked->item->service, asked->choices)
-                                      : known_models_add(asked->item->service, asked->choices);
+        int whole = asked->listed > 0 ? known_models_mark(asked->item->service, &asked->choices)
+                                      : known_models_add(asked->item->service, &asked->choices);
         status = whole ? say_question(asked, answer) : SPISOR_OUT_OF_MEMORY;
     }
-    cJSON_Delete(asked->choices);
+    model_choices_free(&asked->choices);
     spisor_memory_release(asked->why);
     return status;
 }
 
 static spisor_status refuse_endpoint(const char *id, const endpoint *found, spisor_refusal *refusal) {
-    char *detail = found == NULL ? text_joined("the endpoints setting holds no endpoint called ", id, NULL)
-                                 : text_joined("the endpoint ", id, " cannot be used: ", found->problem, NULL);
+    char *detail = found == NULL ? text_joined("the endpoints setting holds no provider called ", id, NULL)
+                                 : text_joined("the provider ", id, " cannot be used: ", found->problem, NULL);
     return refuse_with(refusal, detail, CORRECT_FIX);
 }
 
-static spisor_status ask_of(const custom_provider *provider, const endpoint *item, const char *key, cJSON *answer,
-                            spisor_refusal *refusal) {
-    question asked;
-    memset(&asked, 0, sizeof asked);
-    asked.provider = provider;
-    asked.item = item;
-    spisor_status status = endpoint_key_choose(item, key, &asked.key, refusal);
-    return status == SPISOR_OK ? ask_for_models(&asked, answer, refusal) : status;
-}
-
-spisor_status model_question_ask(const custom_provider *provider, const char *endpoint, const char *key, cJSON *answer,
-                                 spisor_refusal *refusal) {
+/** Whether the user is asked first about the terms, into `*asks`. */
+static spisor_status ask_about_terms(const custom_provider *provider, const endpoint *item, cJSON *answer, int *asks,
+                                     spisor_refusal *refusal) {
     const provider_hooks *hooks = &provider->hooks;
     provider_settings settings;
     spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &settings, refusal);
     if (status == SPISOR_OK) {
-        const struct endpoint *item = endpoint_named(&settings.endpoints, endpoint);
-        status = item == NULL || (item->problem != NULL && !endpoint_lacks_models_alone(item))
-                     ? refuse_endpoint(endpoint, item, refusal)
-                     : ask_of(provider, item, key, answer, refusal);
+        status = account_terms_ask(provider, &settings.endpoints, item, answer, asks, refusal);
     }
     provider_settings_release(&settings);
+    return status;
+}
+
+/** Asks first for what stands before any question to the service: a key, and that its user agrees to its terms. */
+static spisor_status ask_of(const custom_provider *provider, const endpoint *item, const account_request *request,
+                            cJSON *answer, spisor_refusal *refusal) {
+    question asked;
+    int asks = 0;
+    memset(&asked, 0, sizeof asked);
+    asked.provider = provider;
+    asked.item = item;
+    asked.is_key_given = request->key != NULL && *request->key != '\0';
+    asked.began = provider->hooks.now();
+    spisor_status status = endpoint_key_choose(item, request->key, &asked.key, refusal);
+    if (status == SPISOR_OK && !request->is_agreed) {
+        status = ask_about_terms(provider, item, answer, &asks, refusal);
+    }
+    return status == SPISOR_OK && !asks ? ask_for_models(&asked, answer, refusal) : status;
+}
+
+spisor_status model_question_ask(const custom_provider *provider, const account_request *request, cJSON *answer,
+                                 spisor_refusal *refusal) {
+    const provider_hooks *hooks = &provider->hooks;
+    endpoint_list list;
+    spisor_status status = provider_asked_read(&hooks->settings, hooks->http, &list, refusal);
+    if (status == SPISOR_OK) {
+        const endpoint *item = endpoint_named(&list, request->endpoint);
+        status = item == NULL || (item->problem != NULL && !endpoint_lacks_models_alone(item))
+                     ? refuse_endpoint(request->endpoint, item, refusal)
+                     : ask_of(provider, item, request, answer, refusal);
+    }
+    endpoint_list_release(&list);
     return status;
 }

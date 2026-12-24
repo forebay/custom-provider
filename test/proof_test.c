@@ -217,7 +217,7 @@ static void a_key_is_asked_for_set_and_used(host_world *world, vendor_server *ve
                PROVIDER ": open/small whole/small[32768] gem/flash ant/opus limited/m held/m");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
     expect_reply(world, "open/small", 0, "failure 401");
-    expect_set_key(world, "ghost", 0, "no endpoint called ghost");
+    expect_set_key(world, "ghost", 0, "no provider called ghost");
     expect_run(world, PROVIDER, "set-key", ON_THE_COMMAND_LINE, 0,
                "the input key of " PROVIDER "'s set-key is a secret");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITHOUT_KEY("open"));
@@ -245,7 +245,7 @@ static void each_format_is_served(host_world *world, vendor_server *vendor) {
 static void a_429_cools_the_endpoint_across_runs(host_world *world, vendor_server *vendor) {
     set_key(world, "limited");
     expect_reply(world, "limited/m", 0, "failure 429 retry after 600000: {\\\"error\\\":\\\"slow down\\\"}");
-    expect_reply(world, "limited/m", 0, "endpoint limited is cooling down");
+    expect_reply(world, "limited/m", 0, "provider limited is cooling down");
     expect_asked(vendor, "POST /limited/chat/completions ", 1);
 }
 

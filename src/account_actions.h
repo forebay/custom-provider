@@ -25,7 +25,10 @@ typedef struct account_request {
     int is_agreed;
 } account_request;
 
-/** Stores the key as the account's and forgets its cooldown; `{"endpoint", "hasKey", "warning"?}`. */
+/**
+ * Stores the key as the account's and forgets its cooldown; `{"endpoint", "hasKey", "warning"?}`, and for an endpoint added
+ * just now `said`, when nobody told whether the key is right, or the question account_terms_ask asks first.
+ */
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal);
 

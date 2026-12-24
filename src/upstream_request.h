@@ -37,8 +37,12 @@ typedef struct upstream_request {
 /** Builds the request, freed with upstream_request_release; 0 out of memory, with `request` empty. */
 int upstream_request_build(const upstream_target *target, upstream_request *request);
 
-/** Builds the question for what `url` lists, sent with the endpoint's key and headers; 0 out of memory, with `request` empty. */
-int upstream_question_build(const endpoint *asked, const char *key, const char *url, upstream_request *request);
+/**
+ * Builds the question for what `url` lists, sent with the endpoint's headers and its key, as `key_as` says, "bearer",
+ * "x-api-key" or "x-goog-api-key", or for NULL as its format does; 0 out of memory, with `request` empty.
+ */
+int upstream_question_build(const endpoint *asked, const char *key, const char *key_as, const char *url,
+                            upstream_request *request);
 
 /** Frees the request, the key's bytes overwritten first. */
 void upstream_request_release(upstream_request *request);

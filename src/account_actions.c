@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "account_terms.h"
 #include "endpoint_keys.h"
 #include "endpoint_rules.h"
 #include "keyed_accounts.h"
@@ -11,6 +12,7 @@
 #define REPAIR_FIX "repair the endpoints setting, then set the key again"
 /** For an endpoint being added, which nothing keeps once this refuses it. */
 #define CORRECT_FIX "correct it and send it again, since nothing was saved"
+#define UNCHECKED_KEY "The key is not checked yet: the first prompt will show whether it is right."
 #define MOST_NAME_BYTES 64
 #define FEWEST_KEY_BYTES 20
 #define PATIENCE_MILLISECONDS 5000
@@ -35,8 +37,8 @@ static spisor_status refuse_with(spisor_refusal *refusal, char *detail, const ch
 
 static spisor_status refuse_endpoint(const account_request *request, const endpoint *found, spisor_refusal *refusal) {
     char *detail = found == NULL
-                       ? text_joined("the endpoints setting holds no endpoint called ", request->endpoint, NULL)
-                       : text_joined("the endpoint ", request->endpoint, " cannot be used: ", found->problem, NULL);
+                       ? text_joined("the endpoints setting holds no provider called ", request->endpoint, NULL)
+                       : text_joined("the provider ", request->endpoint, " cannot be used: ", found->problem, NULL);
     return refuse_with(refusal, detail, request->is_endpoint_new ? CORRECT_FIX : REPAIR_FIX);
 }
 
@@ -142,7 +144,7 @@ static spisor_status ask_which(const endpoint_account_list *list, cJSON *answer)
 static spisor_status refuse_unknown_account(const endpoint_account_list *list, const char *account, spisor_refusal *refusal) {
     char *told = all_told(list);
     char *detail = told == NULL ? NULL
-                                : text_joined("the endpoint has no account ", account, ", its accounts are ", told, NULL);
+                                : text_joined("the provider has no account ", account, ", its accounts are ", told, NULL);
     spisor_memory_release(told);
     return refuse_with(refusal, detail, "name one of them by its number or its name");
 }
@@ -285,16 +287,37 @@ static spisor_status set_chosen(const account_action *action, cJSON *answer, spi
     return status == SPISOR_OK ? say_key_is_set(action->item, answer) : status;
 }
 
+/** Says of a key just stored that nobody told yet whether it is right, unless its service told or none was given. */
+static spisor_status say_unchecked(const endpoint *item, const char *given, cJSON *answer) {
+    int is_known = given == NULL || *given == '\0' || service_checks_keys(item->service);
+    return is_known || cJSON_AddStringToObject(answer, "said", UNCHECKED_KEY) != NULL ? SPISOR_OK
+                                                                                      : SPISOR_OUT_OF_MEMORY;
+}
+
+/** Sets the first key of an endpoint added just now, once its user agreed to what the terms say of one more. */
+static spisor_status set_first(const account_action *action, account_request *chosen, cJSON *answer,
+                               spisor_refusal *refusal) {
+    const char *given = chosen->key;
+    int asks = 0;
+    spisor_status status = endpoint_key_choose(action->item, given, &chosen->key, refusal);
+    if (status == SPISOR_OK && !chosen->is_agreed) {
+        status = account_terms_ask(action->provider, &action->settings.endpoints, action->item, answer, &asks, refusal);
+    }
+    if (status != SPISOR_OK || asks) {
+        return status;
+    }
+    status = set_chosen(action, answer, refusal);
+    return status == SPISOR_OK ? say_unchecked(action->item, given, answer) : status;
+}
+
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal) {
     account_action action;
     account_request chosen = *request;
     spisor_status status = begin_action(&action, provider, &chosen, refusal);
-    if (status == SPISOR_OK && request->is_endpoint_new) {
-        status = endpoint_key_choose(action.item, request->key, &chosen.key, refusal);
-    }
     if (status == SPISOR_OK) {
-        status = set_chosen(&action, answer, refusal);
+        status = request->is_endpoint_new ? set_first(&action, &chosen, answer, refusal)
+                                          : set_chosen(&action, answer, refusal);
     }
     end_action(&action);
     return status;
@@ -329,7 +352,7 @@ static spisor_status check_name(const endpoint_account_list *list, const account
     }
     return account_called(list, name) == NULL
                ? SPISOR_OK
-               : spisor_refuse(refusal, "another account of this endpoint has that name", "give it a name of its own");
+               : spisor_refuse(refusal, "another account of this provider has that name", "give it a name of its own");
 }
 
 static spisor_status add_record(const account_action *action, char account[ENDPOINT_ACCOUNT_BYTES], spisor_refusal *refusal) {
@@ -377,32 +400,16 @@ static spisor_status add_with_key(const account_action *action, cJSON *answer, s
                                                                        : say_key_is_set(action->item, answer);
 }
 
-/** Why the user is asked before the account is added, NULL when nothing speaks against it or they agreed. */
-static const char *warning_of(const account_action *action) {
-    return action->request->is_agreed || keyed_accounts_count(&action->accounts) == 0
-               ? NULL
-               : service_accounts_warning(action->item->service);
-}
-
-static spisor_status ask_to_agree(const char *warning, cJSON *answer) {
-    char *words = text_joined(warning, " Add another one all the same?", NULL);
-    cJSON *ask = words == NULL ? NULL : cJSON_AddObjectToObject(answer, "ask");
-    int whole = ask != NULL && cJSON_AddStringToObject(ask, "input", "agree") != NULL &&
-                cJSON_AddStringToObject(ask, "say", words) != NULL;
-    spisor_memory_release(words);
-    return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
-}
-
 static spisor_status add_checked(const account_action *action, cJSON *answer, spisor_refusal *refusal) {
     spisor_status status = check_name(&action->accounts.list, action->request, refusal);
     if (status == SPISOR_OK) {
         status = check_key_is_new(action, NULL, refusal);
     }
-    const char *warning = warning_of(action);
-    if (status == SPISOR_OK && warning != NULL) {
-        return ask_to_agree(warning, answer);
+    int asks = 0;
+    if (status == SPISOR_OK && !action->request->is_agreed) {
+        status = account_terms_ask(action->provider, &action->settings.endpoints, action->item, answer, &asks, refusal);
     }
-    return status == SPISOR_OK ? add_with_key(action, answer, refusal) : status;
+    return status == SPISOR_OK && !asks ? add_with_key(action, answer, refusal) : status;
 }
 
 spisor_status account_add(const custom_provider *provider, const account_request *request, cJSON *answer,

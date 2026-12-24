@@ -14,6 +14,6 @@
     "model": "groq/m"
   },
   "result": {
-    "problem": "custom-provider: endpoint groq cannot be used: at least one model id is required"
+    "problem": "custom-provider: provider groq cannot be used: at least one model id is required"
   }
 }

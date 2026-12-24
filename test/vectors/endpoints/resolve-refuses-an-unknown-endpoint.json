@@ -26,6 +26,6 @@
     "model": "ghost/some-model"
   },
   "result": {
-    "problem": "custom-provider: unknown endpoint ghost"
+    "problem": "custom-provider: unknown provider ghost"
   }
 }

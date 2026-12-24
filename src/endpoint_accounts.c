@@ -42,7 +42,7 @@ static spisor_status take_lock(const endpoint_accounts *accounts, const char *ki
         if (status == SPISOR_NONE) {
             status = spisor_refuse(refusal, held_by, "close the other one, or wait until it is done, and try again");
         } else if (status == SPISOR_REFUSED) {
-            status = spisor_refuse(refusal, "the lock of an endpoint's accounts cannot be taken",
+            status = spisor_refuse(refusal, "the lock of a provider's accounts cannot be taken",
                                    "check that the plugin's folder for its accounts can be written");
         }
     }
@@ -53,12 +53,12 @@ static spisor_status take_lock(const endpoint_accounts *accounts, const char *ki
 
 spisor_status endpoint_accounts_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
                                      patient_lock **lock, spisor_refusal *refusal) {
-    return take_lock(accounts, "guard.", "the call ended while another held the lock of the endpoint's accounts", id, waiter, lock, refusal);
+    return take_lock(accounts, "guard.", "the call ended while another held the lock of the provider's accounts", id, waiter, lock, refusal);
 }
 
 spisor_status endpoint_actions_lock(const endpoint_accounts *accounts, const char *id, const lock_waiter *waiter,
                                     patient_lock **lock, spisor_refusal *refusal) {
-    return take_lock(accounts, "action.", "another action on this endpoint is still open", id, waiter, lock, refusal);
+    return take_lock(accounts, "action.", "another action on this provider is still open", id, waiter, lock, refusal);
 }
 
 /** One account's claim or report: the endpoint, its store, the account and the model it is for. */

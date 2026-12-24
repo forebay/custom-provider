@@ -77,8 +77,8 @@
   "result": [
     "models[1].contxt is no member of a model, which has id, context, output, efforts and sampling",
     "models[0].max is no member of a model, which has id, context, output, efforts and sampling",
-    "outputs is no member of an endpoint, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
-    "apiKey is no member of an endpoint, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "outputs is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "apiKey is no member of a provider, which has id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
     "models[0]. is no member of a model, which has id, context, output, efforts and sampling",
     null
   ]

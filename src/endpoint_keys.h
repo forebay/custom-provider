@@ -21,8 +21,8 @@ void endpoint_key_release(char *key);
 
 /**
  * The key to send to an endpoint being added, into `*chosen`, borrowed: the one given, or a stand-in where it was left out
- * and the endpoint has no use for one, as its service says or as is usual on the user's own machine and network. REFUSED,
- * never naming the key, for one no header can carry and where one is needed.
+ * and the endpoint may have no use for one: as its service says, or as its user knows who typed the address. REFUSED, never
+ * naming the key, for one no header can carry and where a service needs one.
  */
 spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal);
 

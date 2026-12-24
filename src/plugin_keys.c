@@ -130,7 +130,7 @@ static account_request request_of(const weivel_standard_value *arguments) {
 }
 
 static spisor_status refuse_without_key(const char *action, spisor_refusal *refusal) {
-    char *detail = text_joined(action, " needs an endpoint and a key", NULL);
+    char *detail = text_joined(action, " needs a provider and a key", NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY
                        : spisor_refuse(refusal, detail,
@@ -147,7 +147,7 @@ static spisor_status set_key(const custom_provider *provider, const weivel_stand
         return refuse_without_key("set-key", refusal);
     }
     return request.is_endpoint_new && !has_argument(arguments, "models")
-               ? model_question_ask(provider, request.endpoint, request.key, answer, refusal)
+               ? model_question_ask(provider, &request, answer, refusal)
                : account_set_key(provider, &request, answer, refusal);
 }
 
@@ -159,7 +159,7 @@ static spisor_status add_account(const custom_provider *provider, const weivel_s
 }
 
 static spisor_status needs_an_endpoint(const char *action, spisor_refusal *refusal) {
-    char *detail = text_joined(action, " needs an endpoint's id", NULL);
+    char *detail = text_joined(action, " needs a provider's id", NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY : spisor_refuse(refusal, detail, "pass --input endpoint=<id>");
     spisor_memory_release(detail);
@@ -194,7 +194,7 @@ static spisor_status say_endpoint(cJSON *answer, const char *id) {
 }
 
 static spisor_status refuse_unknown(const char *id, spisor_refusal *refusal) {
-    char *detail = text_joined("the endpoints setting holds no endpoint called ", id, NULL);
+    char *detail = text_joined("the endpoints setting holds no provider called ", id, NULL);
     spisor_status status =
         detail == NULL ? SPISOR_OUT_OF_MEMORY : spisor_refuse(refusal, detail, "name one the endpoints action lists");
     spisor_memory_release(detail);
