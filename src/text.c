@@ -146,3 +146,10 @@ char *text_plain(const char *text, size_t most) {
     *to = '\0';
     return copy;
 }
+
+char *text_line_about(const char *before, const char *name, const char *after) {
+    char *plain = text_plain(name, TEXT_NAME_IN_LINE);
+    char *line = plain == NULL ? NULL : text_joined(before, plain, after, NULL);
+    spisor_memory_release(plain);
+    return line;
+}

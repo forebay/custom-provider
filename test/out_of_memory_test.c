@@ -215,6 +215,12 @@ static int older_failing(provider_world *world, allocation_failure_mode mode, ui
     return asking_failing(world, "old/small", mode, attempt);
 }
 
+/** Has the provider warn anew, which else keeps what it warned of past the call. */
+static void forget_warnings(provider_world *world) {
+    said_once_free(world->provider->warned);
+    world->provider->warned = said_once_create();
+}
+
 static int models_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
     int64_t before = spisor_memory_live_blocks();
@@ -226,6 +232,7 @@ static int models_failing(provider_world *world, allocation_failure_mode mode, u
     CHECK(status == SPISOR_OK ? answer.provider.model_count == 3
                               : status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL);
     world->definition->release_models_answer(world->definition->context, &answer);
+    forget_warnings(world);
     expect_nothing_left(world, before, "models", attempt);
     return failed;
 }

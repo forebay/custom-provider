@@ -182,6 +182,19 @@ static void its_lines_go_to_the_log_the_host_keeps(void) {
     world_close(&host.world);
 }
 
+static void its_lines_are_one_line_and_none_follows_the_deactivation(void) {
+    open_active_host();
+    const provider_hooks *hooks = &((const custom_provider *)host.provided)->hooks;
+    host.world.log[0] = '\0';
+    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "one\nline");
+    CHECK(strcmp(host.world.log, "warn oneline\n") == 0);
+    deactivated();
+    CHECK(hooks->log_data == NULL);
+    hooks->log(hooks->log_data, PROVIDER_LOG_WARNING, "too late");
+    CHECK(strstr(host.world.log, "too late") == NULL);
+    world_close(&host.world);
+}
+
 static void fails_to_activate_naming_what_the_host_lacks(const char *service, const char *part) {
     const char *reason = NULL;
     open_host();
@@ -395,6 +408,7 @@ int main(void) {
     the_host_lets_a_model_through_as_an_id_and_with_its_size();
     serves_through_what_it_provides();
     its_lines_go_to_the_log_the_host_keeps();
+    its_lines_are_one_line_and_none_follows_the_deactivation();
     fails_to_activate_naming_what_the_host_lacks("http", "no http");
     fails_to_activate_naming_what_the_host_lacks("weivel.secrets", "no secrets");
     fails_to_activate_naming_what_the_host_lacks("weivel.config", "no config");

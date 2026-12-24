@@ -81,6 +81,11 @@ static void log_line(const serving *request, provider_log_level level, char *lin
     spisor_memory_release(line);
 }
 
+/** A line about the model the application asked for. */
+static char *line_about_model(const serving *request, const char *before, const char *after) {
+    return text_line_about(before, request->argument->request->model, after);
+}
+
 /** log_line for a line that is said only once. */
 static void log_once(const serving *request, char *line) {
     if (line == NULL || said_once_is_first(request->provider->notes, line)) {
@@ -92,9 +97,10 @@ static void log_once(const serving *request, char *line) {
 
 static void log_left_out(const serving *request) {
     if (request->body.left_out != NULL) {
-        log_once(request, text_joined("custom-provider asks ", request->argument->request->model, " without what the ",
-                                      request->codec.format->name, " format has no place for or cannot use: ",
-                                      request->body.left_out, NULL));
+        char *what = text_joined(" without what the ", request->codec.format->name,
+                                 " format has no place for or cannot use: ", request->body.left_out, NULL);
+        log_once(request, what == NULL ? NULL : line_about_model(request, "custom-provider asks ", what));
+        spisor_memory_release(what);
     }
 }
 
@@ -128,7 +134,7 @@ static void log_lowered(const serving *request, uint64_t most) {
     snprintf(limits, sizeof limits,
              " for at most %llu tokens, its stated output, where an application asked for %llu",
              (unsigned long long)most, (unsigned long long)asked->max_tokens);
-    char *line = text_joined("custom-provider asks ", asked->model, limits, NULL);
+    char *line = line_about_model(request, "custom-provider asks ", limits);
     if (line != NULL && said_once_is_first(request->provider->lowered, asked->model)) {
         hooks->log(hooks->log_data, PROVIDER_LOG_INFO, line);
     }
@@ -147,8 +153,8 @@ static int is_answered(const serving *request) {
  */
 static spisor_status send_without_thinking(serving *request, const forebay_ir_request *asked) {
     log_line(request, PROVIDER_LOG_WARNING,
-             text_joined("custom-provider asks ", request->argument->request->model,
-                         " again without its earlier thinking, which the provider could not read", NULL));
+             line_about_model(request, "custom-provider asks ",
+                              " again without its earlier thinking, which the provider could not read"));
     request->blamed = request->body.last_sealed;
     upstream_call_forget_answer(&request->call);
     upstream_request_release(&request->request);
@@ -200,8 +206,8 @@ static spisor_status send_as_asked(serving *request) {
     }
     const effort_list efforts = endpoint_efforts(served, upstream.model);
     if (effort_ask(&upstream, &efforts, served->format)) {
-        log_once(request, text_joined("custom-provider does not send ", request->argument->request->model,
-                                      " an effort: name the ones it takes as efforts in the endpoints setting", NULL));
+        log_once(request, line_about_model(request, "custom-provider does not send ",
+                                           " an effort: name the ones it takes as efforts in the endpoints setting"));
     }
     if (endpoint_is_older(served) && !older_dialect_ask(&upstream, &older)) {
         return SPISOR_OUT_OF_MEMORY;

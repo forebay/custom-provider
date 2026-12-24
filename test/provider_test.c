@@ -5,6 +5,7 @@
  */
 
 #include "answers.h"
+#include "text.h"
 
 static void expect_text_response(const forebay_provider_handle_answer *answer, const char *model) {
     const forebay_ir_response *response = answer->response;
@@ -50,6 +51,63 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     world.definition->release_models_answer(world.definition->context, &answer);
     CHECK(answer.storage == NULL && answer.size == sizeof answer);
     world_close(&world);
+}
+
+static void list_models(provider_world *world) {
+    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    CHECK(world->definition->models(world->definition->context, &answer, NULL) == SPISOR_OK);
+    world->definition->release_models_answer(world->definition->context, &answer);
+}
+
+static size_t times_logged(const provider_world *world, const char *part) {
+    size_t times = 0;
+    for (const char *at = strstr(world->log, part); at != NULL; at = strstr(at + 1, part)) {
+        times++;
+    }
+    return times;
+}
+
+/** A key put into the wrong member would else stay in a file that is kept and shown around. */
+static void logs_nothing_as_it_was_typed_into_the_setting(const char *endpoint, const char *part) {
+    provider_world world;
+    char settings[1024];
+    snprintf(settings, sizeof settings, "{\"endpoints\": [%s]}", endpoint);
+    world_open(&world);
+    world_set(&world, settings);
+    list_models(&world);
+    if (times_logged(&world, part) != 1 || times_logged(&world, "typed") != 0 || times_logged(&world, "\n") != 1) {
+        check_fail(endpoint, "logged %s", world.log);
+    }
+    world_close(&world);
+}
+
+static void warns_of_an_endpoint_once_until_the_setting_changes(void) {
+    static const char SKIPPED[] = "skips the provider broken";
+    provider_world world;
+    world_open(&world);
+    list_models(&world);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 1);
+    world_set(&world, "{\"endpoints\": [{\"id\": \"broken\", \"baseUrl\": \"\", \"format\": \"openai\", \"models\": []}]}");
+    list_models(&world);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 2 && times_logged(&world, "base URL is required") == 1);
+    world_set(&world, WORLD_ENDPOINTS);
+    list_models(&world);
+    CHECK(times_logged(&world, SKIPPED) == 3);
+    world_close(&world);
+}
+
+static void a_line_holds_a_name_plain_and_cut(void) {
+    char name[TEXT_NAME_IN_LINE + 20];
+    memset(name, 'n', sizeof name);
+    name[sizeof name - 1] = '\0';
+    char *line = text_line_about("asks ", name, " again");
+    CHECK(line != NULL && strlen(line) == strlen("asks  again") + TEXT_NAME_IN_LINE);
+    spisor_memory_release(line);
+    line = text_line_about("asks ", "a\r\n[INFO] b", " again");
+    CHECK(line != NULL && strcmp(line, "asks a[INFO] b again") == 0);
+    spisor_memory_release(line);
 }
 
 static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(void) {
@@ -573,6 +631,16 @@ int main(void) {
     spisor_json_use_library_allocator();
     has_every_operation_of_the_contract();
     offers_the_usable_endpoints_models_and_logs_the_skipped_one();
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"typed\\nkey\", \"format\": \"typed\"}", "the provider number 1 of the endpoints setting: ");
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"typed\", \"models\": [\"m\"]}",
+        "the provider a: format is none of openai");
+    logs_nothing_as_it_was_typed_into_the_setting(
+        "{\"id\": \"a\", \"baseUrl\": \"https://a.example\", \"format\": \"openai\", \"models\": [\"m\"], \"typed\": 1}",
+        "the provider a: member number 5 is none of a provider's");
+    warns_of_an_endpoint_once_until_the_setting_changes();
+    a_line_holds_a_name_plain_and_cut();
     serves_a_private_address_over_plain_http_and_logs_who_can_read_it();
     refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear();
     names_a_setting_it_cannot_read("{\"endpoints\": {}}", "the endpoints setting");

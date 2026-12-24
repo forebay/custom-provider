@@ -22,6 +22,9 @@ typedef struct endpoint_resolution {
  */
 int endpoint_check(const endpoint_list *list, size_t index, char **problem);
 
+/** Whether `id`, NULL for none, may name an endpoint, so that it holds nothing but the characters of a name. */
+int endpoint_has_valid_id(const char *id);
+
 /** Whether the endpoint could be served if it had a model. */
 int endpoint_lacks_models_alone(const endpoint *item);
 

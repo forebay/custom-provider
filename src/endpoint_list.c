@@ -10,18 +10,18 @@ static const char *const ENDPOINT_MEMBERS[] = {"id",      "label",   "baseUrl", 
                                                 NULL};
 static const char *const MODEL_MEMBERS[] = {"id", "context", "output", "efforts", "sampling", NULL};
 
-/** The record's first member that is none of `known`, which ends with NULL; NULL when there is none. */
-static const char *unknown_member_of(const spisor_value *record, const char *const *known) {
+/** Which member of the record, counted from 1, is the first that is none of `known`, which ends with NULL; 0 for none. */
+static size_t unknown_member_of(const spisor_value *record, const char *const *known) {
     for (size_t index = 0; record->kind == SPISOR_VALUE_RECORD && index < record->count; index++) {
         const char *const *at = known;
         while (*at != NULL && strcmp(*at, record->entries[index].key) != 0) {
             at++;
         }
         if (*at == NULL) {
-            return record->entries[index].key;
+            return index + 1;
         }
     }
-    return NULL;
+    return 0;
 }
 
 static const char *text_of(const spisor_value *value) {

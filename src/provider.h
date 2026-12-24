@@ -27,6 +27,7 @@ typedef struct provider_hooks {
     const char *services;
     double (*now)(void);
     void (*log)(void *data, provider_log_level level, const char *line);
+    /** NULL once the provider was ended: the host frees its log with the plugin's scope, and the provider stays. */
     void *log_data;
 } provider_hooks;
 
@@ -42,6 +43,8 @@ typedef struct custom_provider {
     said_once *lowered;
     /** The lines said once, whole. */
     said_once *notes;
+    /** What was wrong with the settings when they were last read, as it was logged. */
+    said_once *warned;
     refused_thinking *refused;
     service_list *services;
 } custom_provider;
