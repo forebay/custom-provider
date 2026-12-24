@@ -1,28 +1,42 @@
 {
-  "api": 1,
   "importName": "custom-provider",
   "id": "custom-provider",
   "version": "0.6.0",
   "language": "c",
+  "contracts": {
+    "weivel.c": 1,
+    "custom-provider:keys": 1,
+    "spisor.http": 1,
+    "forebay.accounts": 1,
+    "openai": 1,
+    "responses": 1,
+    "gemini": 1,
+    "anthropic": 1,
+    "weivel.config": 1,
+    "weivel.paths": 1,
+    "weivel.secrets": 1,
+    "weivel.log": 1,
+    "forebay.connector": 1
+  },
   "entry": "custom-provider.plugin",
   "displayName": "Custom providers",
   "capabilities": {
-    "provides": ["forebay.provider"],
+    "provides": ["forebay.connector"],
     "consumes": []
   },
   "services": {
     "provides": ["custom-provider:keys"],
     "consumes": [
-      "http",
-      "accounts",
-      "openai",
-      "responses",
-      "gemini",
-      "anthropic",
-      "weivel.config",
-      "weivel.paths",
-      "weivel.secrets",
-      "weivel.log"
+      {"id": "spisor.http", "optional": false},
+      {"id": "forebay.accounts", "optional": false},
+      {"id": "openai", "optional": false},
+      {"id": "responses", "optional": false},
+      {"id": "gemini", "optional": false},
+      {"id": "anthropic", "optional": false},
+      {"id": "weivel.config", "optional": false},
+      {"id": "weivel.paths", "optional": false},
+      {"id": "weivel.secrets", "optional": false},
+      {"id": "weivel.log", "optional": false}
     ]
   },
   "actions": {

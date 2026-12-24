@@ -37,7 +37,7 @@ The rest is for people who work on this repository or build on it.
 
 A provider for AI endpoints the user configures: any number of them, each a base URL, a wire format, a key and the
 models it serves. It is a weivel plugin written in C, built as a shared library on weivel/c's layer, that provides
-forebay-library's `forebay.provider` contract (`include/forebay/provider.h`), so a proxy reaches every endpoint the way
+forebay-library's `forebay.connector` contract (`include/forebay/connector.h`), so a proxy reaches every endpoint the way
 it reaches any other provider.
 
 ## Services that are ready to pick
@@ -443,4 +443,4 @@ every platform, the name `plugin.json`'s `entry` gives.
 - `plugin_test` activates and deactivates the real entry over a context of its own, with calls and streams still held.
 - `out_of_memory_test` fails every allocation of every operation, one at a time and from that one on.
 - `proof_test` runs through the real host on `spisor/library`'s host proof kit, with a test-only C plugin consuming
-  `forebay.provider` and a loopback server standing in for every vendor.
+  `forebay.connector` and a loopback server standing in for every vendor.

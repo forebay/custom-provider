@@ -2,7 +2,7 @@
  * @file
  * The provider through the real host: spisor-host installs a loader requiring this repo's built plugin and the
  * test-only caller plugin, both in the c-host layer, beside the built forebay-library, whose services the provider
- * consumes and whose `forebay.provider` contract the host checks it against, and the runtime that takes plain http. A
+ * consumes and whose `forebay.connector` contract the host checks it against, and the runtime that takes plain http. A
  * vendor server on loopback answers for every endpoint. Each action is one run of the host, so what one run leaves,
  * a key or a cooldown, the next finds in the host's own places.
  */
@@ -72,9 +72,9 @@ static void write_endpoints(host_world *world, unsigned short port) {
 static void list_caller(host_world *world) {
     char manifest[2048];
     snprintf(manifest, sizeof manifest,
-             "{\"id\": \"" CALLER "\", \"importName\": \"" CALLER "\", \"api\": 1, \"version\": \"1.0.0\", "
+             "{\"id\": \"" CALLER "\", \"importName\": \"" CALLER "\", \"version\": \"1.0.0\", "
              "\"language\": \"c\", \"entry\": \"%s\", "
-             "\"capabilities\": {\"provides\": [], \"consumes\": [\"forebay.provider\"]}, "
+             "\"capabilities\": {\"provides\": [], \"consumes\": [\"forebay.connector\"]}, "
              "\"services\": {\"provides\": [\"" CALLER ":calls\"], \"consumes\": []}, "
              "\"actions\": {"
              "\"models\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"models\"}}, "
@@ -83,7 +83,7 @@ static void list_caller(host_world *world) {
              "\"accounts\": {\"call\": {\"service\": \"" CALLER ":calls\", \"method\": \"accounts\"}}}}",
              file_name_of(CALLER_PLUGIN_PATH));
     char *folder = runtime_joined(world->base.root, "inputs/" CALLER);
-    write_in(folder, "plugin.json", manifest);
+    write_manifest_in(folder, manifest);
     char *path = runtime_joined(folder, "plugin.json");
     list_built_plugin(world, path, CALLER_PLUGIN_PATH);
     spisor_memory_release(path);

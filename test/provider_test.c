@@ -1,15 +1,15 @@
 /**
  * @file
- * This plugin's `forebay.provider` called as a proxy calls it: the catalog, every way a request is answered whole,
+ * This plugin's `forebay.connector` called as a proxy calls it: the catalog, every way a request is answered whole,
  * what is sent upstream, and what the endpoint's key hears.
  */
 
 #include "answers.h"
 #include "text.h"
 
-static void expect_text_response(const forebay_provider_handle_answer *answer, const char *model) {
+static void expect_text_response(const forebay_connector_handle_answer *answer, const char *model) {
     const forebay_ir_response *response = answer->response;
-    if (answer->kind != FOREBAY_PROVIDER_HANDLE_RESPONSE || response == NULL || response->content_count != 1 ||
+    if (answer->kind != FOREBAY_CONNECTOR_HANDLE_RESPONSE || response == NULL || response->content_count != 1 ||
         strcmp(response->content[0].text, "Hi there") != 0 || strcmp(response->model, model) != 0 ||
         strcmp(response->stop_reason, "end_turn") != 0) {
         check_fail(model, "expected its response, got kind %u: %s", answer->kind,
@@ -31,7 +31,7 @@ static void expect_sent(const provider_world *world, const char *url, const char
 static void has_every_operation_of_the_contract(void) {
     provider_world world;
     world_open(&world);
-    const forebay_provider_definition *definition = world.definition;
+    const forebay_connector_definition *definition = world.definition;
     CHECK(definition->size == sizeof *definition && definition->context != NULL);
     CHECK(definition->models != NULL && definition->handle != NULL && definition->next != NULL);
     CHECK(definition->release_stream != NULL && definition->release_models_answer != NULL);
@@ -43,10 +43,10 @@ static void has_every_operation_of_the_contract(void) {
 static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
     provider_world world;
     world_open(&world);
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
-    CHECK(answer.provider.model_count == 3 && strcmp(answer.provider.models[1].id, "gem/flash") == 0);
-    CHECK(answer.provider.default_model == NULL);
+    CHECK(answer.model_count == 3 && strcmp(answer.models[1].id, "gem/flash") == 0);
+    CHECK(answer.default_model == NULL);
     CHECK(strstr(world.log, "warn custom-provider skips the provider broken: at least one model id") != NULL);
     world.definition->release_models_answer(world.definition->context, &answer);
     CHECK(answer.storage == NULL && answer.size == sizeof answer);
@@ -54,7 +54,7 @@ static void offers_the_usable_endpoints_models_and_logs_the_skipped_one(void) {
 }
 
 static void list_models(provider_world *world) {
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world->definition->models(world->definition->context, &answer, NULL) == SPISOR_OK);
     world->definition->release_models_answer(world->definition->context, &answer);
 }
@@ -115,9 +115,9 @@ static void serves_a_private_address_over_plain_http_and_logs_who_can_read_it(vo
     world_open(&world);
     world_set(&world, WORLD_IN_CLEAR);
     world_give_key(&world, "open", WORLD_KEY);
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
-    CHECK(answer.provider.model_count == 3);
+    CHECK(answer.model_count == 3);
     world.definition->release_models_answer(world.definition->context, &answer);
     CHECK(strstr(world.log, "warn custom-provider warns of the provider open: " FAKE_CLEAR_NOTE) != NULL);
     CHECK(strstr(world.log, "provider ant") == NULL);
@@ -132,7 +132,7 @@ static void refuses_the_models_when_the_host_cannot_tell_what_travels_in_clear(v
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     world_open(&world);
     world.http.refuse_clear_note = 1;
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world.definition->models(world.definition->context, &answer, &refusal) == SPISOR_REFUSED);
     CHECK(answer.storage == NULL && refusal.detail != NULL && strstr(refusal.detail, "in clear") != NULL);
     world.definition->release_refusal(world.definition->context, &refusal);
@@ -144,9 +144,9 @@ static void takes_the_default_for_a_bad_number(const char *settings, const char 
     provider_world world;
     world_open(&world);
     world_set(&world, settings);
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
-    CHECK(answer.provider.model_count == 3);
+    CHECK(answer.model_count == 3);
     world.definition->release_models_answer(world.definition->context, &answer);
     if (strstr(world.log, part) == NULL) {
         check_fail(settings, "logged %s", world.log);
@@ -170,16 +170,16 @@ static void names_a_setting_it_cannot_read(const char *settings, const char *par
     provider_world world;
     world_open(&world);
     world_set(&world, settings);
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     CHECK(world.definition->models(world.definition->context, &answer, &refusal) == SPISOR_REFUSED);
     if (refusal.detail == NULL || strstr(refusal.detail, part) == NULL) {
         check_fail(settings, "refused with %s", refusal.detail == NULL ? "nothing" : refusal.detail);
     }
     world.definition->release_refusal(world.definition->context, &refusal);
-    forebay_provider_handle_answer thrown;
+    forebay_connector_handle_answer thrown;
     CHECK(world_handle(&world, "open/small", 0, 1, &thrown) == SPISOR_OK);
-    CHECK(thrown.kind == FOREBAY_PROVIDER_HANDLE_THROWN && strstr(thrown.message, part) != NULL);
+    CHECK(thrown.kind == FOREBAY_CONNECTOR_HANDLE_THROWN && strstr(thrown.message, part) != NULL);
     CHECK(world.http.opened == 0);
     world_release(&world, &thrown);
     world_close(&world);
@@ -197,7 +197,7 @@ typedef struct whole_reply {
 
 static void answers_a_whole_reply(const whole_reply *reply) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {reply->body};
     world_open(&world);
     world_script(&world, 200, chunks, 1);
@@ -268,13 +268,13 @@ static const limited_case LIMITED_CASES[] = {
 
 static void handle_limited(provider_world *world, const limited_case *limited) {
     asked_request asked;
-    forebay_ir_thinking thinking = {1, 1, limited->budget};
+    forebay_ir_thinking thinking = {sizeof thinking, 1, 1, limited->budget};
     ask_for(&asked, limited->model, 0);
     asked.request.has_max_tokens = limited->maximum != 0;
     asked.request.max_tokens = limited->maximum;
     asked.request.thinking = limited->budget == 0 ? NULL : &thinking;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     argument.request = &asked.request;
     CHECK(world->definition->handle(world->definition->context, &argument, &answer, NULL) == SPISOR_OK);
     CHECK(asked.request.max_tokens == limited->maximum && thinking.budget_tokens == limited->budget);
@@ -340,8 +340,8 @@ static void expect_sent_body(const char *settings, const char *model, uint32_t s
     world_script(&world, 500, NULL, 0);
     ask_for(&asked, model, stream);
     asked.request.has_max_tokens = has_maximum;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     argument.request = &asked.request;
     CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
     if (strstr(world.http.body, part) == NULL || (missing != NULL && strstr(world.http.body, missing) != NULL)) {
@@ -370,7 +370,7 @@ static void sends_an_older_server_the_older_members(void) {
 
 static void refuses_and_sends_nothing(const char *model, int status, const char *reply_kind, const char *part) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     CHECK(world_handle(&world, model, 0, 1, &answer) == SPISOR_OK);
     expect_own_failure(&answer, status, reply_kind, part);
@@ -386,8 +386,8 @@ static void answers_400_when_the_format_cannot_hold_the_request(void) {
     world_open(&world);
     ask_for(&asked, "ant/opus", 0);
     asked.message.role = NULL;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     argument.request = &asked.request;
     CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
     expect_own_failure(&answer, 400, "FOREBAY_REPLY_INVALID_REQUEST", "role");
@@ -398,7 +398,7 @@ static void answers_400_when_the_format_cannot_hold_the_request(void) {
 
 static void answers_401_naming_the_action_without_a_usable_key(const char *key) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     CHECK(world_remove_secret(&world, "endpoint.open.key.1", NULL) == WEIVEL_STATUS_OK);
     if (key != NULL) {
@@ -413,7 +413,7 @@ static void answers_401_naming_the_action_without_a_usable_key(const char *key) 
 
 static void throws_when_the_secrets_or_the_accounts_refuse(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world.refuse_secrets = "the secrets file is locked";
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
@@ -431,7 +431,7 @@ static void throws_when_the_secrets_or_the_accounts_refuse(void) {
 
 static void throws_what_http_refuses_with(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world_script(&world, 200, NULL, 0);
     world.http.script.refuse_open = "custom-provider may not reach https://open.example:443";
@@ -444,7 +444,7 @@ static void throws_what_http_refuses_with(void) {
 
 static void throws_a_whole_answer_that_breaks_off(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {"{\"id\":"};
     world_open(&world);
     world_script(&world, 200, chunks, 1);
@@ -457,7 +457,7 @@ static void throws_a_whole_answer_that_breaks_off(void) {
 
 static void answers_502_for_an_answer_it_cannot_use(const char *settings, const char *body, const char *part) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {body};
     world_open(&world);
     world_set(&world, settings);
@@ -470,7 +470,7 @@ static void answers_502_for_an_answer_it_cannot_use(const char *settings, const 
 
 static void a_429_is_handed_on_and_cools_the_endpoint_until_its_reset(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {"{\"error\":", "\"slow down\"}"};
     double began = world_clock;
     world_open(&world);
@@ -480,7 +480,7 @@ static void a_429_is_handed_on_and_cools_the_endpoint_until_its_reset(void) {
     world.http.script.header_names[1] = "content-type";
     world.http.script.header_values[1] = "application/json";
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 429);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 429);
     CHECK(strcmp(answer.failure->body, "{\"error\":\"slow down\"}") == 0 && answer.failure->header_count == 2);
     CHECK(strcmp(header_of(answer.failure, "retry-after"), "30") == 0);
     expect_wait(&answer, 30000);
@@ -496,11 +496,11 @@ static void a_429_is_handed_on_and_cools_the_endpoint_until_its_reset(void) {
 
 static void a_429_without_a_reset_cools_the_endpoint_for_a_while(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world_script(&world, 429, NULL, 0);
     CHECK(world_handle(&world, "open/small", 1, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->has_retry_after == 0);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->has_retry_after == 0);
     CHECK(answer.failure != NULL && strcmp(answer.failure->body, "") == 0);
     world_release(&world, &answer);
     expect_cooling(&world, "open/small", 7500);
@@ -509,12 +509,12 @@ static void a_429_without_a_reset_cools_the_endpoint_for_a_while(void) {
 
 static void a_refused_key_is_handed_on_with_the_key_hidden(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {"no such key: " WORLD_KEY "\xff."};
     world_open(&world);
     world_script(&world, 401, chunks, 1);
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 401);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 401);
     CHECK(answer.failure != NULL && strcmp(answer.failure->body, "no such key: *****************?.") == 0);
     world_release(&world, &answer);
     world_close(&world);
@@ -522,13 +522,13 @@ static void a_refused_key_is_handed_on_with_the_key_hidden(void) {
 
 static void another_failure_is_handed_on_whole_or_not_and_cools_nothing(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {"overloaded"};
     world_open(&world);
     world_script(&world, 529, chunks, 1);
     world.http.script.refuse_read = "the transfer ended short";
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 529);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 529);
     CHECK(answer.failure != NULL && strcmp(answer.failure->body, "overloaded") == 0);
     world_release(&world, &answer);
     expect_served(&world, "open/small", OPENAI_WHOLE);
@@ -537,7 +537,7 @@ static void another_failure_is_handed_on_whole_or_not_and_cools_nothing(void) {
 
 static void a_failure_s_body_is_cut_at_the_limit(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {"12345", "67890"};
     world_open(&world);
     world_set(&world, "{\"body_limit_bytes\": 7}");
@@ -550,7 +550,7 @@ static void a_failure_s_body_is_cut_at_the_limit(void) {
 
 static void a_paused_endpoint_answers_503_and_no_store_holds_the_key(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     char path[WORLD_PATH_BYTES + 64];
     world_open(&world);
     expect_served(&world, "open/small", OPENAI_WHOLE);
@@ -571,10 +571,10 @@ static void refuses_an_argument_or_an_answer_it_cannot_read(void) {
     asked_request asked;
     world_open(&world);
     ask_for(&asked, "open/small", 0);
-    const forebay_provider_definition *definition = world.definition;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
-    forebay_provider_cancel_argument cancel = SPISOR_INIT(forebay_provider_cancel_argument);
+    const forebay_connector_definition *definition = world.definition;
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
+    forebay_connector_cancel_argument cancel = SPISOR_INIT(forebay_connector_cancel_argument);
     CHECK(definition->handle(definition->context, NULL, &answer, NULL) == SPISOR_MALFORMED);
     CHECK(definition->handle(definition->context, &argument, &answer, NULL) == SPISOR_MALFORMED);
     argument.request = &asked.request;
@@ -589,26 +589,6 @@ static void refuses_an_argument_or_an_answer_it_cannot_read(void) {
     cancel.size = 4;
     CHECK(definition->cancel(definition->context, &cancel, NULL) == SPISOR_MALFORMED);
     CHECK(world.http.opened == 0);
-    world_close(&world);
-}
-
-static void leaves_a_message_past_the_answer_s_size_alone(void) {
-    static const char UNTOUCHED[] = "untouched";
-    provider_world world;
-    asked_request asked;
-    world_open(&world);
-    ask_for(&asked, "open/small", 0);
-    world.refuse_secrets = "locked";
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
-    argument.request = &asked.request;
-    argument.size = (uint32_t)offsetof(forebay_provider_handle_argument, token);
-    answer.size = (uint32_t)offsetof(forebay_provider_handle_answer, message);
-    answer.message = UNTOUCHED;
-    CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_THROWN && answer.message == UNTOUCHED);
-    world_release(&world, &answer);
-    CHECK(answer.message == UNTOUCHED);
     world_close(&world);
 }
 
@@ -663,6 +643,5 @@ int main(void) {
     a_failure_s_body_is_cut_at_the_limit();
     a_paused_endpoint_answers_503_and_no_store_holds_the_key();
     refuses_an_argument_or_an_answer_it_cannot_read();
-    leaves_a_message_past_the_answer_s_size_alone();
     return check_summary("provider_test");
 }

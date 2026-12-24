@@ -44,7 +44,7 @@ add_test(NAME sources_are_ascii
     COMMAND ${CMAKE_COMMAND} -DDIRECTORY=${PROJECT_SOURCE_DIR}/src
         -P ${custom_provider_spisor_test_directory}/ascii_check.cmake)
 
-# A test-only C plugin consuming forebay.provider, as a proxy does, which the proof lists beside the provider.
+# A test-only C plugin consuming forebay.connector, as a proxy does, which the proof lists beside the provider.
 add_library(provider_caller_plugin SHARED caller_plugin.c)
 target_link_libraries(provider_caller_plugin PRIVATE weivel_c_shared)
 target_include_directories(provider_caller_plugin PRIVATE ${forebay_library_SOURCE_DIR}/include

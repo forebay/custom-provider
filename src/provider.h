@@ -2,7 +2,7 @@
 #define CUSTOM_PROVIDER_PROVIDER_H
 
 #include "endpoint_accounts.h"
-#include "forebay/provider.h"
+#include "forebay/connector.h"
 #include "provider_settings.h"
 #include "refused_thinking.h"
 #include "said_once.h"
@@ -32,11 +32,11 @@ typedef struct provider_hooks {
 } provider_hooks;
 
 /**
- * This plugin's `forebay.provider` implementation: `definition` first, so the very pointer provided is the
+ * This plugin's `forebay.connector` implementation: `definition` first, so the very pointer provided is the
  * provider's, and its context the provider itself.
  */
 typedef struct custom_provider {
-    forebay_provider_definition definition;
+    forebay_connector_definition definition;
     provider_hooks hooks;
     token_table *calls;
     /** The models an application was logged to have asked for more than they write. */

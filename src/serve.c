@@ -36,13 +36,6 @@ static spisor_status answer_gone(serving *request) {
     return serving_answer_failure(request, &failure);
 }
 
-/** The token lies past the first shape, so an argument whose size does not reach it carries token 0. */
-static uint64_t token_of(const forebay_provider_handle_argument *argument) {
-    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, token))
-               ? argument->token
-               : 0;
-}
-
 static int build_request(serving *request) {
     upstream_target target;
     target.endpoint = request->resolution.endpoint;
@@ -143,8 +136,8 @@ static void log_lowered(const serving *request, uint64_t most) {
 
 /** Whether the request was answered with what the model said. */
 static int is_answered(const serving *request) {
-    return request->answer->kind == FOREBAY_PROVIDER_HANDLE_RESPONSE ||
-           request->answer->kind == FOREBAY_PROVIDER_HANDLE_STREAM;
+    return request->answer->kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE ||
+           request->answer->kind == FOREBAY_CONNECTOR_HANDLE_STREAM;
 }
 
 /**
@@ -273,13 +266,6 @@ static int tells_more(const endpoint_claim *claim, const endpoint_claim *told) {
     return is_limit == (told->refused_status == 0) ? claim->available_at < told->available_at : is_limit;
 }
 
-/** The account the caller names, NULL for none and for an argument whose size ends before it. */
-static const char *asked_account(const forebay_provider_handle_argument *argument) {
-    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, account))
-               ? argument->account
-               : NULL;
-}
-
 /**
  * Whether the account's limit ends in a moment, so that the request is to wait for it.
  *
@@ -302,7 +288,7 @@ static spisor_status take_account(serving *request, const char *account, endpoin
         request->account = account;
         return status;
     }
-    if (asked_account(request->argument) == NULL && is_all_but_free(&claim, request->now)) {
+    if (request->argument->account == NULL && is_all_but_free(&claim, request->now)) {
         request->awaited = account;
     }
     if (request->awaited != NULL || tells_more(&claim, resting)) {
@@ -315,7 +301,7 @@ static spisor_status take_account(serving *request, const char *account, endpoin
 
 /** Takes the first account that may be used now or in a moment, or the one the caller names alone. */
 static spisor_status take_first_free(serving *request, endpoint_claim *resting, spisor_refusal *refusal) {
-    const char *asked = asked_account(request->argument);
+    const char *asked = request->argument->account;
     spisor_status status = SPISOR_OK;
     for (size_t index = 0; status == SPISOR_OK && request->account == NULL && request->awaited == NULL &&
                            index < request->accounts.count;
@@ -335,10 +321,6 @@ static spisor_status answer_untaken(serving *request, const endpoint_claim *rest
     return resting->refused_status != 0 ? answer_refused(request, resting) : answer_limited(request, resting);
 }
 
-static int reaches_account(const forebay_provider_handle_answer *answer) {
-    return spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, account));
-}
-
 /**
  * Names the account that is asked or waited for, so the caller can go on with another.
  *
@@ -346,7 +328,7 @@ static int reaches_account(const forebay_provider_handle_answer *answer) {
  */
 static spisor_status name_account(const serving *request) {
     const char *named = request->account != NULL ? request->account : request->awaited;
-    if (named == NULL || !reaches_account(request->answer)) {
+    if (named == NULL) {
         return SPISOR_OK;
     }
     request->answer->account = spisor_memory_duplicate_text(named);
@@ -391,7 +373,7 @@ static spisor_status serve_endpoint(serving *request) {
     const custom_provider *provider = request->provider;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     spisor_status status = upstream_call_begin(&request->call, provider->hooks.http, provider->calls,
-                                               token_of(request->argument), &refusal);
+                                               request->argument->token, &refusal);
     if (status == SPISOR_OK) {
         status = serve_begun(request);
     } else if (serving_is_refusal(status)) {
@@ -425,8 +407,8 @@ static void release_serving(serving *request) {
     provider_settings_release(&request->settings);
 }
 
-spisor_status serve_request(const custom_provider *provider, const forebay_provider_handle_argument *argument,
-                            forebay_provider_handle_answer *answer) {
+spisor_status serve_request(const custom_provider *provider, const forebay_connector_handle_argument *argument,
+                            forebay_connector_handle_answer *answer) {
     serving request;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     memset(&request, 0, sizeof request);
@@ -448,7 +430,7 @@ spisor_status serve_request(const custom_provider *provider, const forebay_provi
     return status;
 }
 
-spisor_status serve_stopped(forebay_provider_handle_answer *answer) {
+spisor_status serve_stopped(forebay_connector_handle_answer *answer) {
     spisor_status status = serving_throw(answer, "", PROVIDER_STOPPED_MESSAGE);
     if (status != SPISOR_OK) {
         serve_release(answer);
@@ -456,19 +438,15 @@ spisor_status serve_stopped(forebay_provider_handle_answer *answer) {
     return status;
 }
 
-void serve_release(forebay_provider_handle_answer *answer) {
+void serve_release(forebay_connector_handle_answer *answer) {
     upstream_answer_release_response(answer->response);
     failure_release(answer->failure);
     answer->kind = 0;
     answer->response = NULL;
     answer->failure = NULL;
     answer->stream = NULL;
-    if (spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, message))) {
-        spisor_memory_release((char *)answer->message);
-        answer->message = NULL;
-    }
-    if (reaches_account(answer)) {
-        spisor_memory_release((char *)answer->account);
-        answer->account = NULL;
-    }
+    spisor_memory_release((char *)answer->message);
+    answer->message = NULL;
+    spisor_memory_release((char *)answer->account);
+    answer->account = NULL;
 }

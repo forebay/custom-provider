@@ -14,12 +14,12 @@ static void streams_events_across_any_split_and_ends(void) {
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     CHECK(strstr(world.http.body, "\"stream\":true") != NULL);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && reply.text[0] == '\0');
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_END && reply.text[0] == '\0');
     end_stream(&world, stream);
     world_close(&world);
 }
@@ -33,10 +33,10 @@ static void streams_gemini(void) {
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, CHUNKS, 2);
-    forebay_provider_stream *stream = open_stream(&world, "gem/flash", 1);
+    forebay_connector_stream *stream = open_stream(&world, "gem/flash", 1);
     CHECK(strcmp(world.http.url, "POST https://gem.example/v1beta/models/flash:streamGenerateContent?alt=sse") == 0);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
     end_stream(&world, stream);
     world_close(&world);
 }
@@ -52,10 +52,10 @@ static void streams_anthropic(void) {
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, CHUNKS, 3);
-    forebay_provider_stream *stream = open_stream(&world, "ant/opus", 1);
+    forebay_connector_stream *stream = open_stream(&world, "ant/opus", 1);
     CHECK(strcmp(world.http.header_lines, "anthropic-version: 2023-06-01\n") == 0);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
     end_stream(&world, stream);
     world_close(&world);
 }
@@ -66,12 +66,12 @@ static void a_stream_that_breaks_gives_its_events_then_its_failure(void) {
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 2);
     world.http.script.refuse_read = "nothing came for 600 seconds";
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(reply.text, "Hi there") == 0);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && strcmp(reply.text, "Hi there") == 0);
     CHECK(strcmp(reply.failure, "custom-provider: the provider's stream broke: nothing came for 600 seconds") == 0);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && reply.text[0] == '\0');
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && reply.text[0] == '\0');
     end_stream(&world, stream);
     world_close(&world);
 }
@@ -90,7 +90,7 @@ static void a_stream_that_is_cut_says_so(void) {
         read_reply reply;
         world_open(&world);
         world_script(&world, 200, &cut[index], 1);
-        forebay_provider_stream *stream = open_stream(&world, MODELS[index], 1);
+        forebay_connector_stream *stream = open_stream(&world, MODELS[index], 1);
         read_stream(&world, stream, &reply);
         if (strncmp(reply.text, SAID, sizeof SAID - 1) != 0) {
             check_fail(MODELS[index], "a cut stream said \"%s\"", reply.text);
@@ -105,7 +105,7 @@ static void a_stream_that_never_began_is_a_502(void) {
     static const char *const BODIES[] = {NULL, "\r\n\r\n", "<html>\n<body>login</body>\n\n</html>\n\n"};
     for (size_t index = 0; index < 3; index++) {
         provider_world world;
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         world_open(&world);
         world_script(&world, 200, &BODIES[index], BODIES[index] == NULL ? 0 : 1);
         CHECK(world_handle(&world, "ant/opus", 1, 1, &answer) == SPISOR_OK);
@@ -123,9 +123,9 @@ static void a_stream_that_never_completes_an_event_is_broken_at_the_limit(void) 
     world_open(&world);
     world_set(&world, "{\"body_limit_bytes\": 40}");
     world_script(&world, 200, ENDLESS, 4);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strstr(reply.failure, "body_limit_bytes") != NULL);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && strstr(reply.failure, "body_limit_bytes") != NULL);
     CHECK(world.http.next_chunk == 3);
     end_stream(&world, stream);
     world_close(&world);
@@ -135,10 +135,10 @@ static void a_stream_released_before_its_end_leaves_nothing_held(void) {
     provider_world world;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
-    forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
     CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
-    CHECK(next.kind == FOREBAY_PROVIDER_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_MESSAGE_START);
+    CHECK(next.kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_MESSAGE_START);
     CHECK(world.http.live_responses == 1);
     end_stream(&world, stream);
     end_stream(&world, NULL);
@@ -150,7 +150,7 @@ typedef struct asking {
     provider_world *world;
     const char *model;
     uint64_t token;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     spisor_status status;
 } asking;
 
@@ -220,7 +220,7 @@ static void a_cancel_ends_a_whole_answer_being_read(int64_t status) {
 
 typedef struct reading {
     provider_world *world;
-    forebay_provider_stream *stream;
+    forebay_connector_stream *stream;
     read_reply reply;
 } reading;
 
@@ -238,11 +238,11 @@ static void cancel_while_reading(provider_world *world, const char *said) {
     world_cancel(world, 8);
     world_cancel(world, 7);
     join_test_thread(&thread);
-    CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(call.reply.text, said) == 0);
+    CHECK(call.reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && strcmp(call.reply.text, said) == 0);
     CHECK(strcmp(call.reply.failure, CANCELLED) == 0);
     world_cancel(world, 7);
     read_stream(world, call.stream, &call.reply);
-    CHECK(call.reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && call.reply.text[0] == '\0');
+    CHECK(call.reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && call.reply.text[0] == '\0');
     end_stream(world, call.stream);
     world_cancel(world, 7);
 }
@@ -271,10 +271,10 @@ static void a_cancel_between_two_reads_ends_the_stream(void) {
     read_reply reply;
     world_open(&world);
     world_script(&world, 200, OPENAI_STREAM, 3);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 7);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 7);
     world_cancel(&world, 7);
     read_stream(&world, stream, &reply);
-    CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_FAILURE && strcmp(reply.failure, CANCELLED) == 0);
+    CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_FAILURE && strcmp(reply.failure, CANCELLED) == 0);
     end_stream(&world, stream);
     world_close(&world);
 }
@@ -306,9 +306,9 @@ static void a_cancel_racing_a_request_leaves_it_whole_or_cancelled(void) {
     cancelling racing = {&world, SPISOR_MUTEX_INIT, 0};
     CHECK(start_test_thread(&thread, cancel_on_thread, &racing));
     for (int index = 0; index < RACING_REQUESTS; index++) {
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         CHECK(world_handle(&world, "open/small", 0, 7, &answer) == SPISOR_OK);
-        if (answer.kind != FOREBAY_PROVIDER_HANDLE_RESPONSE) {
+        if (answer.kind != FOREBAY_CONNECTOR_HANDLE_RESPONSE) {
             expect_thrown(&answer, CANCELLED);
         }
         world_release(&world, &answer);

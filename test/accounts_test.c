@@ -100,10 +100,10 @@ static void open_with_three(provider_world *world) {
 
 /** Serves `model` on `account`, NULL for the provider's own pick, the vendor answering `status` and `body`. */
 static void ask_model_on(provider_world *world, const char *model, const char *account, int64_t status, const char *body,
-                         const char *retry_after, forebay_provider_handle_answer *answer) {
+                         const char *retry_after, forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer empty = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer empty = SPISOR_INIT(forebay_connector_handle_answer);
     asked_request asked;
     ask_for(&asked, model, 0);
     argument.request = &asked.request;
@@ -120,7 +120,7 @@ static void ask_model_on(provider_world *world, const char *model, const char *a
 }
 
 static void ask_on(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
-                   forebay_provider_handle_answer *answer) {
+                   forebay_connector_handle_answer *answer) {
     ask_model_on(world, "open/small", account, status, body, retry_after, answer);
 }
 
@@ -129,7 +129,7 @@ static int is_text(const char *text, const char *expected) {
 }
 
 /** Expects the answer to name `account` and, unless `key` is NULL, the vendor to have been asked with that key. */
-static void expect_asked(const provider_world *world, const forebay_provider_handle_answer *answer, const char *account,
+static void expect_asked(const provider_world *world, const forebay_connector_handle_answer *answer, const char *account,
                          const char *key, const char *label) {
     if (!is_text(answer->account, account)) {
         check_fail(label, "expected account %s, got %s", account == NULL ? "(none)" : account,
@@ -142,9 +142,9 @@ static void expect_asked(const provider_world *world, const forebay_provider_han
 
 /** Expects the provider's own pick to be `account`, which answers. */
 static void expect_model_pick(provider_world *world, const char *model, const char *account, const char *key, const char *label) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     ask_model_on(world, model, NULL, 200, OPENAI_WHOLE, NULL, &answer);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE);
     expect_asked(world, &answer, account, key, label);
     world_release(world, &answer);
 }
@@ -156,7 +156,7 @@ static void expect_pick(provider_world *world, const char *account, const char *
 /** Has the vendor answer `status` on the account, expecting the provider to answer `answered` for it. */
 static void fail_with(provider_world *world, const char *account, int64_t status, const char *body, const char *retry_after,
                       int64_t answered) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     ask_on(world, account, status, body, retry_after, &answer);
     CHECK(answer.failure != NULL && answer.failure->status == (uint32_t)answered);
     expect_asked(world, &answer, account == NULL ? "1" : account, NULL, "a failure names its account");
@@ -169,8 +169,8 @@ static void fail_on(provider_world *world, const char *account, int64_t status, 
 
 /** Expects the accounts of `model` as `id:+` for one that is free, `id:<milliseconds>` for a limit and `id:-` else. */
 static void expect_accounts(provider_world *world, const char *model, const char *expected) {
-    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
-    forebay_provider_accounts_answer answer = SPISOR_INIT(forebay_provider_accounts_answer);
+    forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
+    forebay_connector_accounts_answer answer = SPISOR_INIT(forebay_connector_accounts_answer);
     char told[256] = "";
     argument.model = model;
     CHECK(world->definition->accounts(world->definition->context, &argument, &answer, NULL) == SPISOR_OK);
@@ -211,7 +211,7 @@ static void the_first_free_one_answers_and_the_first_comes_back(void) {
 /** Every window and subagent asks in just that moment, and each that moves on has another account read its conversation anew. */
 static void one_that_is_free_again_in_a_moment_is_waited_for_by_every_request(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     double began = world_clock;
     open_with_three(&world);
     fail_on(&world, NULL, 429, "{}", "3600");
@@ -236,7 +236,7 @@ static void one_that_is_free_again_in_a_moment_is_waited_for_by_every_request(vo
 
 static void with_all_limited_nothing_is_sent_and_the_first_end_is_told(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     open_with_three(&world);
     fail_on(&world, "1", 429, "{}", "60");
     fail_on(&world, "2", 429, "{}", "30");
@@ -254,7 +254,7 @@ static void with_all_limited_nothing_is_sent_and_the_first_end_is_told(void) {
 /** Another window may have met its limit since it was listed, and the caller goes on itself. */
 static void a_named_account_is_asked_alone(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     open_with_three(&world);
     fail_on(&world, "2", 429, "{}", "30");
     int opened = world.http.opened;
@@ -336,7 +336,7 @@ static void limit_for_a_minute(void *data) {
 }
 
 static void limit_meanwhile(provider_world *world, const char *account) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     CHECK(strcmp(account, "2") == 0);
     world_script(world, 429, chunks, 1);
@@ -443,7 +443,7 @@ static void ask_on_the_first_meanwhile(void *data) {
 /** Both were sent before either limit came back, and both find the same next account. */
 static void two_windows_that_meet_one_limit_go_on_alike(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     open_with_three(&world);
     world_script(&world, 429, chunks, 1);
@@ -473,9 +473,9 @@ static void lists_no_account_that_cannot_be_asked(void) {
 static void refuses_a_call_for_the_accounts_it_cannot_read(void) {
     provider_world world;
     world_open(&world);
-    const forebay_provider_definition *definition = world.definition;
-    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
-    forebay_provider_accounts_answer answer = SPISOR_INIT(forebay_provider_accounts_answer);
+    const forebay_connector_definition *definition = world.definition;
+    forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
+    forebay_connector_accounts_answer answer = SPISOR_INIT(forebay_connector_accounts_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     CHECK(definition->accounts(definition->context, NULL, &answer, NULL) == SPISOR_MALFORMED);
     CHECK(definition->accounts(definition->context, &argument, &answer, NULL) == SPISOR_MALFORMED);
@@ -843,7 +843,7 @@ static void remove_the_first(void *data) {
 
 static void a_limit_of_an_account_removed_meanwhile_brings_it_not_back(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     static const char *chunks[] = {"{}"};
     open_with_three(&world);
     world_script(&world, 429, chunks, 1);
@@ -917,7 +917,7 @@ static void one_account_limited_for_one_of_its_models_says_so(void) {
 
 static void one_account_without_credit_says_so(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     fail_on(&world, NULL, 402, "{}", NULL);
     expect_row(&world, "\"state\":\"problem\",\"said\":\"the account has no credit left\",\"fix\":\"top it up at the vendor, then try again\"");

@@ -10,7 +10,7 @@
 
 #define BROKEN_STREAM "custom-provider: the provider's stream broke: "
 
-struct forebay_provider_stream {
+struct forebay_connector_stream {
     upstream_call call;
     wire_codec codec;
     char *key;
@@ -33,7 +33,7 @@ struct forebay_provider_stream {
 };
 
 /** Moves what the source names into the stream. */
-static void take_source(forebay_provider_stream *stream, const reply_source *source) {
+static void take_source(forebay_connector_stream *stream, const reply_source *source) {
     stream->call = *source->call;
     memset(source->call, 0, sizeof *source->call);
     stream->key = *source->key;
@@ -45,9 +45,9 @@ static void take_source(forebay_provider_stream *stream, const reply_source *sou
     stream->body_limit = source->body_limit;
 }
 
-spisor_status reply_stream_open(const reply_source *source, forebay_provider_stream **stream,
+spisor_status reply_stream_open(const reply_source *source, forebay_connector_stream **stream,
                                 spisor_refusal *refusal) {
-    forebay_provider_stream *opened = spisor_memory_allocate_zeroed(1, sizeof *opened);
+    forebay_connector_stream *opened = spisor_memory_allocate_zeroed(1, sizeof *opened);
     if (opened == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
@@ -62,8 +62,8 @@ spisor_status reply_stream_open(const reply_source *source, forebay_provider_str
 }
 
 spisor_status reply_stream_of_answer(const reply_source *source, wire_response *answer,
-                                     forebay_provider_stream **stream) {
-    forebay_provider_stream *opened = spisor_memory_allocate_zeroed(1, sizeof *opened);
+                                     forebay_connector_stream **stream) {
+    forebay_connector_stream *opened = spisor_memory_allocate_zeroed(1, sizeof *opened);
     if (opened == NULL) {
         return SPISOR_OUT_OF_MEMORY;
     }
@@ -82,12 +82,12 @@ spisor_status reply_stream_of_answer(const reply_source *source, wire_response *
     return SPISOR_OK;
 }
 
-static void release_chunk(forebay_provider_stream *stream) {
+static void release_chunk(forebay_connector_stream *stream) {
     stream->call.http->release_chunk(stream->call.http->context, &stream->chunk);
 }
 
 /** Ends the stream as broken for `detail`, or as cancelled; OUT_OF_MEMORY leaves it to be broken again. */
-static spisor_status break_stream(forebay_provider_stream *stream, const char *detail) {
+static spisor_status break_stream(forebay_connector_stream *stream, const char *detail) {
     stream->failure = upstream_call_cancelled(&stream->call)
                           ? spisor_memory_duplicate_text(REPLY_CANCELLED_MESSAGE)
                           : text_joined(BROKEN_STREAM, detail == NULL ? "no reason was given" : detail, NULL);
@@ -98,7 +98,7 @@ static spisor_status break_stream(forebay_provider_stream *stream, const char *d
     return SPISOR_OK;
 }
 
-static spisor_status read_chunk(forebay_provider_stream *stream) {
+static spisor_status read_chunk(forebay_connector_stream *stream) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     spisor_status status = upstream_call_read(&stream->call, &stream->chunk, &refusal);
     if (status == SPISOR_NONE) {
@@ -111,12 +111,12 @@ static spisor_status read_chunk(forebay_provider_stream *stream) {
     return status;
 }
 
-static int is_silent_too_long(forebay_provider_stream *stream, size_t length) {
+static int is_silent_too_long(forebay_connector_stream *stream, size_t length) {
     stream->silent_bytes = stream->events.count > 0 ? 0 : stream->silent_bytes + length;
     return stream->silent_bytes > stream->body_limit;
 }
 
-static spisor_status decode_chunk(forebay_provider_stream *stream) {
+static spisor_status decode_chunk(forebay_connector_stream *stream) {
     wire_piece piece = {stream->chunk.bytes, stream->chunk.length, stream->body_ended, stream->origin};
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     spisor_status status =
@@ -135,7 +135,7 @@ static spisor_status decode_chunk(forebay_provider_stream *stream) {
 }
 
 /** Reads and decodes until an event is there or the stream ended or broke. */
-static spisor_status fill_events(forebay_provider_stream *stream) {
+static spisor_status fill_events(forebay_connector_stream *stream) {
     spisor_status status = SPISOR_OK;
     while (status == SPISOR_OK && stream->next_event == stream->events.count && !stream->finished &&
            stream->failure == NULL) {
@@ -151,7 +151,7 @@ static spisor_status fill_events(forebay_provider_stream *stream) {
     return status;
 }
 
-static void release_shown_error(forebay_provider_stream *stream) {
+static void release_shown_error(forebay_connector_stream *stream) {
     spisor_memory_release((char *)stream->shown_error.error_type);
     spisor_memory_release((char *)stream->shown_error.message);
     memset(&stream->shown_error, 0, sizeof stream->shown_error);
@@ -178,7 +178,7 @@ static int is_error_with_key(const forebay_ir_event *event, const char *key) {
 }
 
 /** The event as it is answered: an error that holds the key as its type and message alone, the key hidden in both. */
-static spisor_status show_event(forebay_provider_stream *stream, const forebay_ir_event **shown) {
+static spisor_status show_event(forebay_connector_stream *stream, const forebay_ir_event **shown) {
     const forebay_ir_event *event = &stream->events.events[stream->next_event];
     int whole = 1;
     *shown = event;
@@ -192,7 +192,7 @@ static spisor_status show_event(forebay_provider_stream *stream, const forebay_i
     return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-spisor_status reply_stream_next(forebay_provider_stream *stream, forebay_provider_next_answer *answer) {
+spisor_status reply_stream_next(forebay_connector_stream *stream, forebay_connector_next_answer *answer) {
     answer->kind = 0;
     answer->event = NULL;
     answer->failure = NULL;
@@ -207,17 +207,17 @@ spisor_status reply_stream_next(forebay_provider_stream *stream, forebay_provide
             answer->event = NULL;
             return status;
         }
-        answer->kind = FOREBAY_PROVIDER_NEXT_EVENT;
+        answer->kind = FOREBAY_CONNECTOR_NEXT_EVENT;
     } else if (stream->failure != NULL) {
-        answer->kind = FOREBAY_PROVIDER_NEXT_FAILURE;
+        answer->kind = FOREBAY_CONNECTOR_NEXT_FAILURE;
         answer->failure = stream->failure;
     } else {
-        answer->kind = FOREBAY_PROVIDER_NEXT_END;
+        answer->kind = FOREBAY_CONNECTOR_NEXT_END;
     }
     return SPISOR_OK;
 }
 
-void reply_stream_release(forebay_provider_stream *stream) {
+void reply_stream_release(forebay_connector_stream *stream) {
     if (stream == NULL) {
         return;
     }

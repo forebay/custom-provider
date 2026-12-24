@@ -301,12 +301,12 @@ static void a_second_account_is_asked_about_where_the_terms_speak_against_it(voi
 }
 
 static cJSON *sizes_of(provider_world *world) {
-    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer catalog = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world->definition->models(world->definition->context, &catalog, NULL) == SPISOR_OK);
     cJSON *sizes = cJSON_CreateArray();
-    for (size_t index = 0; index < catalog.provider.model_count; index++) {
-        cJSON_AddItemToArray(sizes, cJSON_CreateNumber((double)catalog.provider.models[index].context));
-        cJSON_AddItemToArray(sizes, cJSON_CreateNumber((double)catalog.provider.models[index].output));
+    for (size_t index = 0; index < catalog.model_count; index++) {
+        cJSON_AddItemToArray(sizes, cJSON_CreateNumber((double)catalog.models[index].context));
+        cJSON_AddItemToArray(sizes, cJSON_CreateNumber((double)catalog.models[index].output));
     }
     world->definition->release_models_answer(world->definition->context, &catalog);
     return sizes;

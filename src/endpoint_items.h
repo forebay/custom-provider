@@ -10,7 +10,7 @@
  *
  * An endpoint's item has its `state`, what is `said` of it, never more than is known, a limit's end as `until`, what to
  * do as `fix`, and unless it is skipped its `baseUrl`, `format`, `models` and any `warning`. `models` lists what
- * `forebay.provider` serves, and `problems` the numbers a default stands in for. No key is in any of it.
+ * `forebay.connector` serves, and `problems` the numbers a default stands in for. No key is in any of it.
  *
  * @return OK; REFUSED when the settings, the secrets or the accounts cannot be read; OUT_OF_MEMORY.
  */

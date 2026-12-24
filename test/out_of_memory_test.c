@@ -46,31 +46,31 @@ static const char *const SHORT_ERROR_STREAM[] = {
     "data: {\"type\":\"message_stop\"}\n\n"};
 
 static const memory_case CASES[] = {
-    {"an openai reply", "open/small", 0, 200, OPENAI_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
-    {"a gemini reply", "gem/flash", 0, 200, GEMINI_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
-    {"an anthropic reply", "ant/opus", 0, 200, ANTHROPIC_WHOLE_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_RESPONSE},
-    {"an openai stream", "open/small", 1, 200, OPENAI_STREAM, 3, FOREBAY_PROVIDER_HANDLE_STREAM},
-    {"a gemini stream", "gem/flash", 1, 200, GEMINI_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
-    {"an anthropic stream", "ant/opus", 1, 200, ANTHROPIC_STREAM, 2, FOREBAY_PROVIDER_HANDLE_STREAM},
-    {"an anthropic reply as events", "ant/opus", 1, 200, ANTHROPIC_TOOL_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_STREAM},
-    {"an error inside a 200", "open/small", 0, 200, HIDDEN_ERROR_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"google's 429", "open/small", 0, 429, RETRY_INFO_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a refused key", "open/small", 0, 401, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"an upstream's 429", "open/small", 0, 429, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"an upstream's 500", "ant/opus", 1, 500, FAILURE_CHUNKS, 2, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"an unreadable reply", "open/small", 0, 200, HTML_CHUNKS, 1, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a model without a provider", "small", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
-    {"a skipped provider", "broken/m", 0, 200, NULL, 0, FOREBAY_PROVIDER_HANDLE_FAILURE},
+    {"an openai reply", "open/small", 0, 200, OPENAI_WHOLE_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_RESPONSE},
+    {"a gemini reply", "gem/flash", 0, 200, GEMINI_WHOLE_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_RESPONSE},
+    {"an anthropic reply", "ant/opus", 0, 200, ANTHROPIC_WHOLE_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_RESPONSE},
+    {"an openai stream", "open/small", 1, 200, OPENAI_STREAM, 3, FOREBAY_CONNECTOR_HANDLE_STREAM},
+    {"a gemini stream", "gem/flash", 1, 200, GEMINI_STREAM, 2, FOREBAY_CONNECTOR_HANDLE_STREAM},
+    {"an anthropic stream", "ant/opus", 1, 200, ANTHROPIC_STREAM, 2, FOREBAY_CONNECTOR_HANDLE_STREAM},
+    {"an anthropic reply as events", "ant/opus", 1, 200, ANTHROPIC_TOOL_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_STREAM},
+    {"an error inside a 200", "open/small", 0, 200, HIDDEN_ERROR_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"google's 429", "open/small", 0, 429, RETRY_INFO_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"a refused key", "open/small", 0, 401, FAILURE_CHUNKS, 2, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"an upstream's 429", "open/small", 0, 429, FAILURE_CHUNKS, 2, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"an upstream's 500", "ant/opus", 1, 500, FAILURE_CHUNKS, 2, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"an unreadable reply", "open/small", 0, 200, HTML_CHUNKS, 1, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"a model without a provider", "small", 0, 200, NULL, 0, FOREBAY_CONNECTOR_HANDLE_FAILURE},
+    {"a skipped provider", "broken/m", 0, 200, NULL, 0, FOREBAY_CONNECTOR_HANDLE_FAILURE},
 };
 
 /** The key is `k3y`, hidden in the error's own copy. */
 static const memory_case SHORT_KEY_CASE = {"a short key in a stream's error", "ant/opus", 1, 200, SHORT_ERROR_STREAM, 2,
-                                           FOREBAY_PROVIDER_HANDLE_STREAM};
+                                           FOREBAY_CONNECTOR_HANDLE_STREAM};
 
 /** The next event or end of a stream, asked for again with memory back when it ran out, as its contract allows. */
-static void next_until_answered(provider_world *world, forebay_provider_stream *stream,
-                                forebay_provider_next_answer *next) {
-    forebay_provider_next_answer empty = SPISOR_INIT(forebay_provider_next_answer);
+static void next_until_answered(provider_world *world, forebay_connector_stream *stream,
+                                forebay_connector_next_answer *next) {
+    forebay_connector_next_answer empty = SPISOR_INIT(forebay_connector_next_answer);
     *next = empty;
     spisor_status status = world->definition->next(world->definition->context, stream, next);
     if (status == SPISOR_OUT_OF_MEMORY) {
@@ -82,20 +82,20 @@ static void next_until_answered(provider_world *world, forebay_provider_stream *
 }
 
 /** Reads the stream to its end, losing no event to an allocation that failed on the way. */
-static void read_whole_stream(provider_world *world, forebay_provider_stream *stream, const char *label,
+static void read_whole_stream(provider_world *world, forebay_connector_stream *stream, const char *label,
                               uint64_t attempt) {
     read_reply reply;
     memset(&reply, 0, sizeof reply);
     while (reply.ended == 0) {
-        forebay_provider_next_answer next;
+        forebay_connector_next_answer next;
         next_until_answered(world, stream, &next);
-        if (next.kind == FOREBAY_PROVIDER_NEXT_EVENT) {
+        if (next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
             add_said(&reply, next.event);
         } else {
             reply.ended = next.kind;
         }
     }
-    if (reply.ended != FOREBAY_PROVIDER_NEXT_END || strcmp(reply.text, "Hi there.") != 0) {
+    if (reply.ended != FOREBAY_CONNECTOR_NEXT_END || strcmp(reply.text, "Hi there.") != 0) {
         check_fail(label, "failing allocation %llu gave the stream \"%s\" ended %u", (unsigned long long)attempt,
                    reply.text, reply.ended);
     }
@@ -109,7 +109,7 @@ static void expect_nothing_left(const provider_world *world, int64_t before, con
     world_expect_nothing_held(world, label);
 }
 
-static int is_empty(const forebay_provider_handle_answer *answer) {
+static int is_empty(const forebay_connector_handle_answer *answer) {
     return answer->kind == 0 && answer->response == NULL && answer->failure == NULL && answer->stream == NULL &&
            answer->message == NULL;
 }
@@ -118,7 +118,7 @@ static int is_empty(const forebay_provider_handle_answer *answer) {
 static int handle_failing(provider_world *world, const memory_case *asked, allocation_failure_mode mode,
                           uint64_t attempt) {
     char store[WORLD_PATH_BYTES + 64];
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
     remove(store);
     world_script(world, asked->status, asked->chunks, asked->chunk_count);
@@ -159,7 +159,7 @@ static void handle_with_every_failure(provider_world *world, const memory_case *
 static int cooling_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     char store[WORLD_PATH_BYTES + 64];
     char text[256];
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     snprintf(store, sizeof store, "%s/endpoint.open.json", world->accounts_folder);
     snprintf(text, sizeof text,
              "{\"accounts\": [{\"id\": \"1\", \"cooldownReason\": \"key refused with 403\", "
@@ -173,7 +173,7 @@ static int cooling_failing(provider_world *world, allocation_failure_mode mode, 
     fail_allocation(mode, 0);
     if (status == SPISOR_OUT_OF_MEMORY) {
         CHECK(is_empty(&answer));
-    } else if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN) {
+    } else if (answer.kind != FOREBAY_CONNECTOR_HANDLE_THROWN) {
         expect_own_failure(&answer, 401, "FOREBAY_REPLY_API_ERROR", "refused the key");
         expect_wait(&answer, 60000);
     }
@@ -188,8 +188,8 @@ static int asking_failing(provider_world *world, const char *model, allocation_f
     static const spisor_entry NOTES[] = {{"x", 1, {SPISOR_VALUE_BOOLEAN, 1, 0, NULL, 0, NULL, NULL, 0}}};
     static const spisor_value EXTENSIONS = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, NOTES, 1};
     asked_request asked;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     ask_for(&asked, model, 0);
     asked.request.extensions = &EXTENSIONS;
     argument.request = &asked.request;
@@ -222,14 +222,14 @@ static void forget_warnings(provider_world *world) {
 }
 
 static int models_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     int64_t before = spisor_memory_live_blocks();
     world->log[0] = '\0';
     fail_allocation(mode, attempt);
     spisor_status status = world->definition->models(world->definition->context, &answer, NULL);
     int failed = spisor_memory_failed();
     fail_allocation(mode, 0);
-    CHECK(status == SPISOR_OK ? answer.provider.model_count == 3
+    CHECK(status == SPISOR_OK ? answer.model_count == 3
                               : status == SPISOR_OUT_OF_MEMORY && answer.storage == NULL);
     world->definition->release_models_answer(world->definition->context, &answer);
     forget_warnings(world);
@@ -253,13 +253,13 @@ static int open_failing(provider_world *world, allocation_failure_mode mode, uin
 static int lowered_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
     int64_t before = spisor_memory_live_blocks();
     custom_provider *provider = custom_provider_open(&world->hooks);
-    forebay_ir_thinking thinking = {1, 1, 20000};
+    forebay_ir_thinking thinking = {sizeof thinking, 1, 1, 20000};
     asked_request asked;
     ask_for(&asked, "ant/opus", 0);
     asked.request.max_tokens = 32000;
     asked.request.thinking = &thinking;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     argument.request = &asked.request;
     fail_allocation(mode, attempt);
     spisor_status status = provider->definition.handle(provider->definition.context, &argument, &answer, NULL);
@@ -300,8 +300,8 @@ static int action_failing(provider_world *world, size_t index, allocation_failur
 
 /** The accounts operation over an endpoint with several accounts. */
 static int accounts_failing(provider_world *world, allocation_failure_mode mode, uint64_t attempt) {
-    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
-    forebay_provider_accounts_answer answer = SPISOR_INIT(forebay_provider_accounts_answer);
+    forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
+    forebay_connector_accounts_answer answer = SPISOR_INIT(forebay_connector_accounts_answer);
     argument.model = "open/small";
     int64_t before = spisor_memory_live_blocks();
     fail_allocation(mode, attempt);
@@ -404,8 +404,8 @@ static int thinking_failing(provider_world *world, uint32_t stream, allocation_f
     asked_request asked;
     forebay_ir_block thought[2] = {{0}};
     forebay_ir_message messages[2];
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
     ask_for(&asked, "res/large", stream);
     thought[0].kind = FOREBAY_IR_BLOCK_THINKING;
     thought[0].text = "";

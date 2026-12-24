@@ -39,10 +39,10 @@ static reply_source source_of(serving *request) {
 }
 
 /** Answers with the stream when it opened, else saying why it did not. */
-static spisor_status answer_opened(serving *request, spisor_status opened, forebay_provider_stream *stream,
+static spisor_status answer_opened(serving *request, spisor_status opened, forebay_connector_stream *stream,
                                    const char *why) {
     if (opened == SPISOR_OK) {
-        request->answer->kind = FOREBAY_PROVIDER_HANDLE_STREAM;
+        request->answer->kind = FOREBAY_CONNECTOR_HANDLE_STREAM;
         request->answer->stream = stream;
     }
     return serving_is_refusal(opened) ? serving_answer_thrown(request, why) : opened;
@@ -50,7 +50,7 @@ static spisor_status answer_opened(serving *request, spisor_status opened, foreb
 
 static spisor_status answer_stream(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    forebay_provider_stream *stream = NULL;
+    forebay_connector_stream *stream = NULL;
     const reply_source source = source_of(request);
     spisor_status status = reply_stream_open(&source, &stream, &refusal);
     status = answer_opened(request, status, stream, refusal.detail);
@@ -81,7 +81,7 @@ static spisor_status answer_failure(serving *request, upstream_failure *failure)
     verdict.model = request->resolution.model;
     serving_report(request, &verdict);
     failure->status = failure_status_told(&verdict);
-    request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
+    request->answer->kind = FOREBAY_CONNECTOR_HANDLE_FAILURE;
     request->answer->failure =
         failure_of_upstream(failure, serving_retry_until(verdict.has_reset_at, verdict.reset_at, now), request->key);
     return request->answer->failure == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
@@ -96,14 +96,14 @@ static spisor_status answer_response(serving *request, wire_response *decoded) {
     served->decoded = *decoded;
     memset(decoded, 0, sizeof *decoded);
     served->response = *served->decoded.response;
-    request->answer->kind = FOREBAY_PROVIDER_HANDLE_RESPONSE;
+    request->answer->kind = FOREBAY_CONNECTOR_HANDLE_RESPONSE;
     request->answer->response = &served->response;
     return SPISOR_OK;
 }
 
 /** @implNote Events, since a proxy writes a RESPONSE as plain JSON, which a client waiting for a stream cannot read. */
 static spisor_status answer_as_stream(serving *request, wire_response *decoded) {
-    forebay_provider_stream *stream = NULL;
+    forebay_connector_stream *stream = NULL;
     const reply_source source = source_of(request);
     spisor_status status = reply_stream_of_answer(&source, decoded, &stream);
     return answer_opened(request, status, stream, "its whole answer cannot be told as a stream");

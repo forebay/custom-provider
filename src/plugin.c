@@ -1,7 +1,7 @@
 /**
  * @file
  * The plugin's entry on weivel/c's layer. Activation finds the host's http, secrets, config and folder and
- * forebay-library's accounts and wire formats, provides `forebay.provider`, and registers the methods
+ * forebay-library's accounts and wire formats, provides `forebay.connector`, and registers the methods
  * `custom-provider:keys`; deactivation ends the provider and waits for the calls inside it.
  */
 
@@ -29,8 +29,8 @@
 #define ON_WINDOWS 0
 #endif
 
-#define PROVIDER_CAPABILITY "forebay.provider"
-#define ACCOUNTS_SERVICE "accounts"
+#define PROVIDER_CAPABILITY "forebay.connector"
+#define ACCOUNTS_SERVICE "forebay.accounts"
 #define KEYS_SERVICE "custom-provider:keys"
 #define ACCOUNTS_FOLDER "accounts"
 #define LONGEST_LINE 2000
@@ -107,7 +107,7 @@ static int find_accounts_folder(activation *self, const char **why) {
     return self->accounts_folder != NULL;
 }
 
-/** The services every request needs; 0 with `*why` naming one the host does not offer. */
+/** The services every request needs, which the host answers for: the manifest needs each. 0 with `*why` set. */
 static int find_services(const activation *self, provider_hooks *hooks, const char **why) {
     const weivel_standard_config *config = service(self->context, WEIVEL_STANDARD_SERVICE_CONFIG);
     hooks->http = service(self->context, RUNTIME_HTTP_SERVICE);
@@ -119,17 +119,9 @@ static int find_services(const activation *self, provider_hooks *hooks, const ch
     hooks->log = log_line;
     if (config == NULL || !plugin_config_readable(config)) {
         *why = "the host offers the plugin no config that can read a setting whole";
-    } else if (hooks->http == NULL) {
-        *why = "the host offers the plugin no http";
-    } else if (!WEIVEL_STANDARD_OFFERS(runtime_http, hooks->http, clear_note)) {
-        *why = "the host offers the plugin no http that tells what travels in clear";
-    } else if (hooks->secrets == NULL) {
-        *why = "the host offers the plugin no secrets";
-    } else if (hooks->log_data == NULL) {
-        *why = "the host offers the plugin no log";
-    } else if (hooks->accounts.service == NULL ||
+    } else if (hooks->http == NULL || hooks->secrets == NULL || hooks->log_data == NULL || hooks->accounts.service == NULL ||
                wire_services_find(&hooks->formats, service, self->context) != NULL) {
-        *why = "the host offers the plugin no accounts or lacks a wire format: forebay-library must be installed";
+        *why = "out of memory";
     } else {
         return 1;
     }
@@ -153,7 +145,7 @@ static int open_provider(activation *self, const char **why) {
 static int offer(activation *self, const char **why) {
     if (weivel_c_context_provide_capability(self->context, PROVIDER_CAPABILITY, &self->provider->definition, NULL,
                                             NULL) != WEIVEL_C_STATUS_OK) {
-        *why = "forebay.provider could not be provided";
+        *why = "forebay.connector could not be provided";
         return 0;
     }
     plugin_keys_describe(&self->keys, self->provider);

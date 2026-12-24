@@ -12,7 +12,7 @@
 
 /** Asks open/small with `key` set, answered `status`, the header `x-request-id` when `header` is given, and `body`. */
 static void ask_with_key(provider_world *world, const char *key, int64_t status, const char *header, const char *body,
-                         forebay_provider_handle_answer *answer) {
+                         forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     chunks[0] = body;
     world_give_key(world, "open", key);
@@ -26,7 +26,7 @@ static void ask_with_key(provider_world *world, const char *key, int64_t status,
 
 static void expect_body(const char *key, int64_t status, const char *body, const char *expected) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     ask_with_key(&world, key, status, NULL, body, &answer);
     if (answer.failure == NULL || strcmp(answer.failure->body, expected) != 0) {
@@ -38,7 +38,7 @@ static void expect_body(const char *key, int64_t status, const char *body, const
 
 static void a_key_in_a_header_is_hidden(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     ask_with_key(&world, WORLD_KEY, 400, "for " WORLD_KEY "!", "{}", &answer);
     CHECK(answer.failure != NULL && strcmp(header_of(answer.failure, "x-request-id"), "for *****************!") == 0);
@@ -57,7 +57,7 @@ static void a_key_in_a_body_is_hidden_however_json_writes_it(void) {
 
 static void the_part_of_a_key_a_body_is_cut_at_is_hidden(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world_set(&world, "{\"body_limit_bytes\": 14}");
     ask_with_key(&world, WORLD_KEY, 400, NULL, "key: " WORLD_KEY, &answer);
@@ -77,14 +77,14 @@ static void a_good_answer_is_left_as_it_is(void) {
     static const char *const KEYS[] = {WORLD_KEY, "ollama", "not-needed"};
     for (size_t index = 0; index < 3; index++) {
         provider_world world;
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         char body[256];
         char said[64];
         snprintf(said, sizeof said, "a comma is %s here", KEYS[index]);
         snprintf(body, sizeof body, "{\"id\":\"r\",\"choices\":[{\"message\":{\"content\":\"%s\"}}]}", said);
         world_open(&world);
         ask_with_key(&world, KEYS[index], 200, NULL, body, &answer);
-        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, said) == 0);
+        CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, said) == 0);
         world_release(&world, &answer);
         world_close(&world);
     }
@@ -99,7 +99,7 @@ static void expect_streamed(const char *model, const char *key, const char *cons
     world_open(&world);
     world_give_key(&world, id, key);
     world_script(&world, 200, chunks, count);
-    forebay_provider_stream *stream = open_stream(&world, model, 1);
+    forebay_connector_stream *stream = open_stream(&world, model, 1);
     read_stream(&world, stream, &reply);
     if (strncmp(reply.text, said, strlen(said)) != 0) {
         check_fail(model, "streamed \"%s\", expected \"%s\"", reply.text, said);
@@ -139,10 +139,10 @@ static void expect_members(const char *key, const char *param, int kept) {
     world_open(&world);
     world_give_key(&world, "open", key);
     world_script(&world, 200, chunks, 1);
-    forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
-    forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+    forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
+    forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
     CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
-    CHECK(next.kind == FOREBAY_PROVIDER_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_ERROR &&
+    CHECK(next.kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_ERROR &&
           strcmp(next.event->message, "bad") == 0);
     if (next.event != NULL && (next.event->extensions != NULL) != kept) {
         check_fail(param, "the error's further members were %s", kept ? "dropped" : "kept");

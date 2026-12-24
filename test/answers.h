@@ -21,9 +21,9 @@ static inline const char *header_of(const forebay_ir_failure *failure, const cha
 }
 
 /** Expects a failure of the provider's own: `status`, a body of `reply_kind` and a message holding `part`. */
-static inline void expect_own_failure(const forebay_provider_handle_answer *answer, uint32_t status,
+static inline void expect_own_failure(const forebay_connector_handle_answer *answer, uint32_t status,
                                       const char *reply_kind, const char *part) {
-    if (answer->kind != FOREBAY_PROVIDER_HANDLE_FAILURE) {
+    if (answer->kind != FOREBAY_CONNECTOR_HANDLE_FAILURE) {
         check_fail(part, "expected a failure, got kind %u: %s", answer->kind,
                    answer->message == NULL ? "(no message)" : answer->message);
         return;
@@ -40,15 +40,15 @@ static inline void expect_own_failure(const forebay_provider_handle_answer *answ
     cJSON_Delete(body);
 }
 
-static inline void expect_thrown(const forebay_provider_handle_answer *answer, const char *message) {
-    if (answer->kind != FOREBAY_PROVIDER_HANDLE_THROWN || answer->message == NULL ||
+static inline void expect_thrown(const forebay_connector_handle_answer *answer, const char *message) {
+    if (answer->kind != FOREBAY_CONNECTOR_HANDLE_THROWN || answer->message == NULL ||
         strcmp(answer->message, message) != 0) {
         check_fail(message, "expected it thrown, got kind %u: %s", answer->kind,
                    answer->message == NULL ? "(no message)" : answer->message);
     }
 }
 
-static inline void expect_wait(const forebay_provider_handle_answer *answer, double milliseconds) {
+static inline void expect_wait(const forebay_connector_handle_answer *answer, double milliseconds) {
     const forebay_ir_failure *failure = answer->failure;
     if (failure == NULL || failure->has_retry_after != 1 || failure->retry_after_milliseconds != milliseconds) {
         check_fail("a wait", "expected %.0f ms, got %s%.0f", milliseconds,
@@ -74,7 +74,7 @@ static inline int routing_falls_back_on(const forebay_ir_failure *failure) {
 
 /** Expects the next request for `model` to be answered 429 without being sent, its key freeing in `wait`. */
 static inline void expect_cooling(provider_world *world, const char *model, double wait) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     int opened = world->http.opened;
     CHECK(world_handle(world, model, 0, 1, &answer) == SPISOR_OK);
     expect_own_failure(&answer, 429, "FOREBAY_REPLY_RATE_LIMITED", "is cooling down");
@@ -86,11 +86,11 @@ static inline void expect_cooling(provider_world *world, const char *model, doub
 
 /** Expects `model` to be served whole when the upstream answers 200 and `body`. */
 static inline void expect_served(provider_world *world, const char *model, const char *body) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {body};
     world_script(world, 200, chunks, 1);
     CHECK(world_handle(world, model, 0, 1, &answer) == SPISOR_OK);
-    if (answer.kind != FOREBAY_PROVIDER_HANDLE_RESPONSE) {
+    if (answer.kind != FOREBAY_CONNECTOR_HANDLE_RESPONSE) {
         check_fail(model, "was not served but answered kind %u: %s", answer.kind,
                    answer.failure == NULL ? "(no failure)" : answer.failure->body);
     }
@@ -98,11 +98,11 @@ static inline void expect_served(provider_world *world, const char *model, const
 }
 
 /** The stream a request for `model` under `token` is answered with, the rest of the answer released. */
-static inline forebay_provider_stream *open_stream(provider_world *world, const char *model, uint64_t token) {
-    forebay_provider_handle_answer answer;
+static inline forebay_connector_stream *open_stream(provider_world *world, const char *model, uint64_t token) {
+    forebay_connector_handle_answer answer;
     CHECK(world_handle(world, model, 1, token, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM && answer.stream != NULL);
-    forebay_provider_stream *stream = answer.stream;
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM && answer.stream != NULL);
+    forebay_connector_stream *stream = answer.stream;
     world_release(world, &answer);
     return stream;
 }
@@ -124,12 +124,12 @@ static inline void add_said(read_reply *reply, const forebay_ir_event *event) {
     snprintf(reply->text + used, sizeof reply->text - used, "%s", said);
 }
 
-static inline void read_stream(provider_world *world, forebay_provider_stream *stream, read_reply *reply) {
+static inline void read_stream(provider_world *world, forebay_connector_stream *stream, read_reply *reply) {
     memset(reply, 0, sizeof *reply);
     while (reply->ended == 0) {
-        forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+        forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
         CHECK(world->definition->next(world->definition->context, stream, &next) == SPISOR_OK);
-        if (next.kind == FOREBAY_PROVIDER_NEXT_EVENT) {
+        if (next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
             add_said(reply, next.event);
         } else {
             reply->ended = next.kind;
@@ -138,7 +138,7 @@ static inline void read_stream(provider_world *world, forebay_provider_stream *s
     }
 }
 
-static inline void end_stream(provider_world *world, forebay_provider_stream *stream) {
+static inline void end_stream(provider_world *world, forebay_connector_stream *stream) {
     world->definition->release_stream(world->definition->context, stream);
 }
 

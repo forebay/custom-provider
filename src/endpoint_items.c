@@ -265,13 +265,13 @@ static int add_served_model(cJSON *models, const forebay_catalog_model *served) 
            add_serving_item(shown, served->id);
 }
 
-/** Adds the models `forebay.provider` serves, under the ids and names it gives them. */
+/** Adds the models `forebay.connector` serves, under the ids and names it gives them. */
 static spisor_status add_served(const endpoint_list *endpoints, cJSON *answer) {
-    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer catalog = SPISOR_INIT(forebay_connector_models_answer);
     cJSON *models = cJSON_AddArrayToObject(answer, "models");
     spisor_status status = models == NULL ? SPISOR_OUT_OF_MEMORY : catalog_fill(endpoints, &catalog);
-    for (size_t index = 0; status == SPISOR_OK && index < catalog.provider.model_count; index++) {
-        status = add_served_model(models, &catalog.provider.models[index]) ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+    for (size_t index = 0; status == SPISOR_OK && index < catalog.model_count; index++) {
+        status = add_served_model(models, &catalog.models[index]) ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
     }
     catalog_release(&catalog);
     return status;

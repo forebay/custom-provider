@@ -120,7 +120,7 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
     provider_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
-    forebay_provider_handle_answer refused;
+    forebay_connector_handle_answer refused;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     CHECK(called(&keys, "set", "open", "fresh-key-1", &answer) == WEIVEL_C_STATUS_OK);
@@ -150,7 +150,7 @@ static void a_key_is_for_the_origin_it_was_set_for(void) {
 }
 
 static void ask_for_the_models(provider_world *world) {
-    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer catalog = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(world->definition->models(world->definition->context, &catalog, NULL) == SPISOR_OK);
     world->definition->release_models_answer(world->definition->context, &catalog);
 }
@@ -233,7 +233,7 @@ static void a_fresh_key_starts_without_the_old_one_s_cooldown(void) {
     provider_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
-    forebay_provider_handle_answer limited;
+    forebay_connector_handle_answer limited;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     world_script(&world, 429, NULL, 0);
@@ -298,7 +298,7 @@ static spisor_status list_then_set(void *context, const forebay_accounts_list_ar
 }
 
 static void limit_open(provider_world *world, const char *retry_after) {
-    forebay_provider_handle_answer limited;
+    forebay_connector_handle_answer limited;
     world_script(world, 429, NULL, 0);
     world->http.script.header_names[0] = "retry-after";
     world->http.script.header_values[0] = retry_after;
@@ -332,7 +332,7 @@ static void a_fresh_key_set_while_a_request_reads_the_old_one_s_cooldown_starts_
     provider_world world;
     static const spisor_mutex UNHELD = SPISOR_MUTEX_INIT;
     key_setter setter;
-    forebay_provider_handle_answer cooling;
+    forebay_connector_handle_answer cooling;
     world_open(&world);
     limit_open(&world, "2678400");
     memset(&setter, 0, sizeof setter);
@@ -363,7 +363,7 @@ static void set_and_use_a_key(void *data) {
 /** The limit is the old key's, whose request was already sent when the new one was set and used. */
 static void a_fresh_key_does_not_cool_for_a_limit_of_the_old_one(void) {
     provider_world world;
-    forebay_provider_handle_answer limited;
+    forebay_connector_handle_answer limited;
     world_open(&world);
     world_script(&world, 429, NULL, 0);
     world.http.script.header_names[0] = "retry-after";
@@ -464,9 +464,9 @@ static int has_returned(held_call *call) {
 }
 
 static void ask_until_cancelled(held_call *call) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     CHECK(world_handle(call->world, "open/small", 0, 7, &answer) == SPISOR_OK);
-    if (answer.kind != FOREBAY_PROVIDER_HANDLE_THROWN || strstr(answer.message, "cancelled") == NULL) {
+    if (answer.kind != FOREBAY_CONNECTOR_HANDLE_THROWN || strstr(answer.message, "cancelled") == NULL) {
         check_fail("a request cancelled at the lock", "answered %u: %s", answer.kind,
                    answer.message == NULL ? "(no message)" : answer.message);
     }
@@ -663,7 +663,7 @@ static void a_limited_endpoint_is_listed_with_when_it_frees(void) {
 static void a_refused_key_is_listed_as_refused_until_a_request_goes_through(void) {
     provider_world world;
     plugin_keys keys;
-    forebay_provider_handle_answer refused;
+    forebay_connector_handle_answer refused;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     world_script(&world, 401, NULL, 0);
@@ -681,7 +681,7 @@ static void a_paused_endpoint_sends_nothing_until_it_is_resumed(void) {
     provider_world world;
     plugin_keys keys;
     weivel_c_operation_answer answer;
-    forebay_provider_handle_answer paused;
+    forebay_connector_handle_answer paused;
     world_open(&world);
     plugin_keys_describe(&keys, world.provider);
     expect_answered(called(&keys, "pause", "open", NULL, &answer), &answer, "{\"endpoint\": \"open\"}");

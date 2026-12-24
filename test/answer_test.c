@@ -17,7 +17,7 @@ typedef struct body_case {
 
 /** Answers a request for `model` with 200, `type` as the content type, NULL for none, and `body`. */
 static void answer_with(provider_world *world, const char *model, uint32_t stream, const char *type, const char *body,
-                        forebay_provider_handle_answer *answer) {
+                        forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     chunks[0] = body;
     world_script(world, 200, chunks, 1);
@@ -37,7 +37,7 @@ static void a_body_that_is_not_the_format_s_answer_is_a_502(void) {
     provider_world world;
     world_open(&world);
     for (size_t index = 0; index < 3 * sizeof BODIES / sizeof BODIES[0]; index++) {
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         answer_with(&world, MODELS[index % 3], 0, NULL, BODIES[index / 3], &answer);
         expect_own_failure(&answer, 502, "FOREBAY_REPLY_PROVIDER_FAILURE", "is not in its format");
         world_release(&world, &answer);
@@ -92,15 +92,15 @@ static void an_error_inside_a_200_is_handed_on_as_the_failure_it_is(uint32_t str
     for (size_t index = 0; index < sizeof ERRORS / sizeof ERRORS[0]; index++) {
         const error_case *error = &ERRORS[index];
         provider_world world;
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         world_open(&world);
         answer_with(&world, error->model, stream, "application/json; charset=utf-8", error->body, &answer);
-        if (answer.kind != FOREBAY_PROVIDER_HANDLE_FAILURE || answer.failure->status != error->status ||
+        if (answer.kind != FOREBAY_CONNECTOR_HANDLE_FAILURE || answer.failure->status != error->status ||
             strcmp(answer.failure->body, error->body) != 0) {
             check_fail(error->body, "expected a failure of %u, got kind %u of %u", error->status, answer.kind,
                        answer.failure == NULL ? 0 : answer.failure->status);
         }
-        if (answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM) {
+        if (answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM) {
             end_stream(&world, answer.stream);
         }
         world_release(&world, &answer);
@@ -113,13 +113,13 @@ static void an_error_inside_a_200_is_handed_on_as_the_failure_it_is(uint32_t str
 
 static void a_stream_answered_with_something_else_is_judged_whole(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     answer_with(&world, "ant/opus", 1, "text/html", "<html>login</html>", &answer);
     expect_own_failure(&answer, 502, "FOREBAY_REPLY_PROVIDER_FAILURE", "is not in its format");
     world_release(&world, &answer);
     answer_with(&world, "open/small", 1, "application/json", OPENAI_WHOLE, &answer);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM);
     end_stream(&world, answer.stream);
     world_release(&world, &answer);
     world_close(&world);
@@ -136,10 +136,10 @@ static void a_stream_is_known_by_its_first_character(void) {
         world_script(&world, 200, chunks, 5);
         world.http.script.header_names[0] = TYPES[index] == NULL ? NULL : "content-type";
         world.http.script.header_values[0] = TYPES[index];
-        forebay_provider_stream *stream = open_stream(&world, "open/small", 1);
+        forebay_connector_stream *stream = open_stream(&world, "open/small", 1);
         if (stream != NULL) {
             read_stream(&world, stream, &reply);
-            CHECK(reply.ended == FOREBAY_PROVIDER_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
+            CHECK(reply.ended == FOREBAY_CONNECTOR_NEXT_END && strcmp(reply.text, "Hi there.") == 0);
         }
         end_stream(&world, stream);
         world_close(&world);
@@ -156,7 +156,7 @@ static const char *const PREAMBLES[][3] = {
 
 /** Answers a request with the preamble, then `first` right behind its last piece, then `rest`. */
 static void answer_after(provider_world *world, const char *const *preamble, uint32_t stream, const char *first,
-                         const char *rest, forebay_provider_handle_answer *answer) {
+                         const char *rest, forebay_connector_handle_answer *answer) {
     static char joined[1024];
     static const char *chunks[4];
     snprintf(joined, sizeof joined, "%s%s", preamble[2], first);
@@ -171,14 +171,14 @@ static void answer_after(provider_world *world, const char *const *preamble, uin
 static void what_comes_before_a_stream_costs_no_event(void) {
     for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
         provider_world world;
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         read_reply reply;
         world_open(&world);
         answer_after(&world, PREAMBLES[index], 1, OPENAI_STREAM_START, OPENAI_STREAM_REST OPENAI_STREAM_END, &answer);
-        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM);
+        CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM);
         if (answer.stream != NULL) {
             read_stream(&world, answer.stream, &reply);
-            if (reply.ended != FOREBAY_PROVIDER_NEXT_END || strcmp(reply.text, "Hi there.") != 0) {
+            if (reply.ended != FOREBAY_CONNECTOR_NEXT_END || strcmp(reply.text, "Hi there.") != 0) {
                 check_fail("a stream after a preamble", "%u ended %u with %s", (unsigned)index, reply.ended, reply.text);
             }
         }
@@ -189,10 +189,10 @@ static void what_comes_before_a_stream_costs_no_event(void) {
 }
 
 static void what_comes_before_a_body_leaves_it_read(uint32_t stream) {
-    const uint32_t served = stream ? FOREBAY_PROVIDER_HANDLE_STREAM : FOREBAY_PROVIDER_HANDLE_RESPONSE;
+    const uint32_t served = stream ? FOREBAY_CONNECTOR_HANDLE_STREAM : FOREBAY_CONNECTOR_HANDLE_RESPONSE;
     for (size_t index = 0; index < PREAMBLE_COUNT; index++) {
         provider_world world;
-        forebay_provider_handle_answer answer;
+        forebay_connector_handle_answer answer;
         world_open(&world);
         answer_after(&world, PREAMBLES[index], stream, OPENAI_WHOLE, "", &answer);
         CHECK(answer.kind == served);
@@ -201,7 +201,7 @@ static void what_comes_before_a_body_leaves_it_read(uint32_t stream) {
         }
         world_release(&world, &answer);
         answer_after(&world, PREAMBLES[index], stream, "{\"error\":{\"code\":429}}", "", &answer);
-        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 429);
+        CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 429);
         world_release(&world, &answer);
         expect_cooling(&world, "open/small", 7500);
         world_close(&world);
@@ -274,19 +274,19 @@ static const replayed_case REPLAYED[] = {
 static void a_whole_answer_to_a_request_for_a_stream_is_handed_on_as_events(void) {
     for (size_t index = 0; index < sizeof REPLAYED / sizeof REPLAYED[0]; index++) {
         provider_world world;
-        forebay_provider_handle_answer answer;
-        forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+        forebay_connector_handle_answer answer;
+        forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
         char told[512] = "";
         world_open(&world);
         answer_with(&world, REPLAYED[index].model, 1, "application/json", REPLAYED[index].body, &answer);
-        CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_STREAM);
+        CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_STREAM);
         while (answer.stream != NULL &&
                world.definition->next(world.definition->context, answer.stream, &next) == SPISOR_OK &&
-               next.kind == FOREBAY_PROVIDER_NEXT_EVENT) {
+               next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
             tell(told, sizeof told, next.event);
             CHECK(next.event->block_kind != FOREBAY_IR_BLOCK_UNKNOWN || next.event->block->raw != NULL);
         }
-        if (next.kind != FOREBAY_PROVIDER_NEXT_END || strcmp(told, REPLAYED[index].events) != 0) {
+        if (next.kind != FOREBAY_CONNECTOR_NEXT_END || strcmp(told, REPLAYED[index].events) != 0) {
             check_fail(REPLAYED[index].events, "was handed on as%s, ended %u", told, next.kind);
         }
         end_stream(&world, answer.stream);

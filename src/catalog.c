@@ -48,7 +48,7 @@ static int fill_models(const endpoint_list *endpoints, forebay_catalog_model *mo
     return 1;
 }
 
-spisor_status catalog_fill(const endpoint_list *endpoints, forebay_provider_models_answer *answer) {
+spisor_status catalog_fill(const endpoint_list *endpoints, forebay_connector_models_answer *answer) {
     size_t count = usable_model_count(endpoints);
     forebay_catalog_model *models = NULL;
     if (count > 0) {
@@ -58,15 +58,15 @@ spisor_status catalog_fill(const endpoint_list *endpoints, forebay_provider_mode
             return SPISOR_OUT_OF_MEMORY;
         }
     }
-    answer->provider.provider = CATALOG_PROVIDER_NAME;
-    answer->provider.models = models;
-    answer->provider.model_count = count;
+    answer->provider = CATALOG_PROVIDER_NAME;
+    answer->models = models;
+    answer->model_count = count;
     answer->storage = models;
     return SPISOR_OK;
 }
 
-void catalog_release(forebay_provider_models_answer *answer) {
-    free_models(answer->storage, answer->provider.model_count);
+void catalog_release(forebay_connector_models_answer *answer) {
+    free_models(answer->storage, answer->model_count);
     uint32_t size = answer->size;
     memset(answer, 0, sizeof *answer);
     answer->size = size;

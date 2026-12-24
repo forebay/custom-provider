@@ -64,16 +64,16 @@ static void begin_conversation(conversation *held, const char *model, const char
     held->request.message_count = 3;
 }
 
-static void handle(provider_world *world, const forebay_ir_request *request, forebay_provider_handle_answer *answer) {
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer empty = SPISOR_INIT(forebay_provider_handle_answer);
+static void handle(provider_world *world, const forebay_ir_request *request, forebay_connector_handle_answer *answer) {
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer empty = SPISOR_INIT(forebay_connector_handle_answer);
     *answer = empty;
     argument.request = request;
     CHECK(world->definition->handle(world->definition->context, &argument, answer, NULL) == SPISOR_OK);
 }
 
 static void ask(provider_world *world, const forebay_ir_request *request) {
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     handle(world, request, &answer);
     world_release(world, &answer);
 }
@@ -94,12 +94,12 @@ static void expect_body(const provider_world *world, const char *label, const ch
 
 static void is_asked_by_its_own_path_and_stores_nothing(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {RESPONSES_WHOLE};
     open_world(&world);
     world_script(&world, 200, chunks, 1);
     CHECK(world_handle(&world, "res/large", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, "Hi there") == 0);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, "Hi there") == 0);
     CHECK(strcmp(world.http.url, "POST https://res.example/v1/responses") == 0);
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer " WORLD_KEY) == 0);
     expect_body(&world, "a request", "\"store\":false", 1);
@@ -110,12 +110,12 @@ static void is_asked_by_its_own_path_and_stores_nothing(void) {
 
 static void its_thinking_names_the_account_and_the_model_and_no_key(void) {
     provider_world world;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {ANSWER_WITH_THINKING};
     open_world(&world);
     world_script(&world, 200, chunks, 1);
     CHECK(world_handle(&world, "res/large", 0, 1, &answer) == SPISOR_OK);
-    const char *signature = answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE ? answer.response->content[0].signature : NULL;
+    const char *signature = answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE ? answer.response->content[0].signature : NULL;
     if (signature == NULL || strcmp(signature, NOTE("res/1/large")) != 0) {
         check_fail("a signature", "is %s", signature == NULL ? "(none)" : signature);
     }
@@ -131,12 +131,12 @@ static void a_stream_s_thinking_names_them_too(void) {
     int signatures = 0;
     open_world(&world);
     world_script(&world, 200, chunks, 2);
-    forebay_provider_stream *stream = open_stream(&world, "res/large", 1);
-    for (uint32_t kind = FOREBAY_PROVIDER_NEXT_EVENT; kind == FOREBAY_PROVIDER_NEXT_EVENT;) {
-        forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
+    forebay_connector_stream *stream = open_stream(&world, "res/large", 1);
+    for (uint32_t kind = FOREBAY_CONNECTOR_NEXT_EVENT; kind == FOREBAY_CONNECTOR_NEXT_EVENT;) {
+        forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
         CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
         kind = next.kind;
-        if (kind == FOREBAY_PROVIDER_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_THINKING_SIGNATURE) {
+        if (kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_THINKING_SIGNATURE) {
             signatures += strcmp(next.event->signature, NOTE("res/1/large")) == 0;
         }
     }
@@ -188,11 +188,11 @@ static void the_next_account_is_not_sent_the_thinking_of_the_one_before(void) {
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
     ask(&world, &held.request);
     add_second_account(&world);
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
     argument.request = &held.request;
     argument.account = "2";
     for (int is_own = 0; is_own < 2; is_own++) {
-        forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+        forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
         held.answer[0].signature = is_own ? NOTE("res/2/large") : NOTE("res/1/large");
         CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
         CHECK(strcmp(world.http.secret_line, "Authorization: Bearer two-key") == 0);
@@ -227,7 +227,7 @@ static void script_one_refusal(provider_world *world) {
 static void refused_thinking_is_left_out_of_one_more_try(void) {
     provider_world world;
     conversation held;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     first_try first = {&world, 0};
     open_world(&world);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
@@ -238,7 +238,7 @@ static void refused_thinking_is_left_out_of_one_more_try(void) {
     CHECK(first.has_thinking && world.http.opened == 2);
     expect_body(&world, "the second try", "SEALED", 0);
     expect_body(&world, "the second try", "\"content\":\"Hi\"", 1);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 400);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 400);
     CHECK(strstr(world.log, "warn custom-provider asks res/large again without its earlier thinking, which the "
                             "provider could not read") != NULL);
     world_release(&world, &answer);

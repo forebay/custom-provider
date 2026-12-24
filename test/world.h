@@ -66,7 +66,7 @@ typedef struct provider_world {
     fake_http http;
     provider_hooks hooks;
     custom_provider *provider;
-    const forebay_provider_definition *definition;
+    const forebay_connector_definition *definition;
 } provider_world;
 
 /** Calls the test's hook, which does not hear of a use of its own. */
@@ -315,10 +315,10 @@ static inline void ask_for(asked_request *asked, const char *model, uint32_t str
 }
 
 static inline spisor_status world_handle(provider_world *world, const char *model, uint32_t stream, uint64_t token,
-                                         forebay_provider_handle_answer *answer) {
+                                         forebay_connector_handle_answer *answer) {
     asked_request asked;
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer empty = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer empty = SPISOR_INIT(forebay_connector_handle_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     ask_for(&asked, model, stream);
     argument.request = &asked.request;
@@ -329,12 +329,12 @@ static inline spisor_status world_handle(provider_world *world, const char *mode
     return status;
 }
 
-static inline void world_release(provider_world *world, forebay_provider_handle_answer *answer) {
+static inline void world_release(provider_world *world, forebay_connector_handle_answer *answer) {
     world->definition->release_handle_answer(world->definition->context, answer);
 }
 
 static inline void world_cancel(provider_world *world, uint64_t token) {
-    forebay_provider_cancel_argument cancel = SPISOR_INIT(forebay_provider_cancel_argument);
+    forebay_connector_cancel_argument cancel = SPISOR_INIT(forebay_connector_cancel_argument);
     cancel.token = token;
     CHECK(world->definition->cancel(world->definition->context, &cancel, NULL) == SPISOR_OK);
 }

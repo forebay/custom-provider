@@ -8,13 +8,13 @@
  *
  * @return OK, whatever became of the request; OUT_OF_MEMORY with the answer empty.
  */
-spisor_status serve_request(const custom_provider *provider, const forebay_provider_handle_argument *argument,
-                            forebay_provider_handle_answer *answer);
+spisor_status serve_request(const custom_provider *provider, const forebay_connector_handle_argument *argument,
+                            forebay_connector_handle_answer *answer);
 
 /** Answers a call that came once the provider was ended. */
-spisor_status serve_stopped(forebay_provider_handle_answer *answer);
+spisor_status serve_stopped(forebay_connector_handle_answer *answer);
 
 /** Frees what serve_request put in the answer, a stream apart, and leaves it empty. */
-void serve_release(forebay_provider_handle_answer *answer);
+void serve_release(forebay_connector_handle_answer *answer);
 
 #endif

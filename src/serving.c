@@ -30,12 +30,8 @@ failure_retry serving_retry_until(int known, double until, double now) {
     return retry;
 }
 
-/** The message lies past the answer's first shape, so an answer that does not reach it is thrown without one. */
-spisor_status serving_throw(forebay_provider_handle_answer *answer, const char *prefix, const char *why) {
-    answer->kind = FOREBAY_PROVIDER_HANDLE_THROWN;
-    if (!spisor_has_shape(answer->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, message))) {
-        return SPISOR_OK;
-    }
+spisor_status serving_throw(forebay_connector_handle_answer *answer, const char *prefix, const char *why) {
+    answer->kind = FOREBAY_CONNECTOR_HANDLE_THROWN;
     answer->message = text_joined(prefix, why, NULL);
     return answer->message == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
@@ -55,7 +51,7 @@ spisor_status serving_answer_unreached(serving *request, const spisor_refusal *r
 }
 
 spisor_status serving_answer_failure(serving *request, const own_failure *failure) {
-    request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
+    request->answer->kind = FOREBAY_CONNECTOR_HANDLE_FAILURE;
     request->answer->failure = failure_of_own(failure);
     return request->answer->failure == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }

@@ -73,12 +73,12 @@ static void add_size(cJSON *object, const char *key, uint32_t is_known, uint64_t
 
 static cJSON *call_catalog(const cJSON *argument, const endpoint_list *endpoints) {
     (void)argument;
-    forebay_provider_models_answer answer = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     CHECK(catalog_fill(endpoints, &answer) == SPISOR_OK);
-    CHECK(strcmp(answer.provider.provider, "custom-provider") == 0 && answer.provider.has_ranking == 0);
+    CHECK(strcmp(answer.provider, "custom-provider") == 0 && answer.has_ranking == 0);
     cJSON *models = cJSON_CreateArray();
-    for (size_t index = 0; index < answer.provider.model_count; index++) {
-        const forebay_catalog_model *offered = &answer.provider.models[index];
+    for (size_t index = 0; index < answer.model_count; index++) {
+        const forebay_catalog_model *offered = &answer.models[index];
         cJSON *model = cJSON_CreateObject();
         add_text(model, "id", offered->id);
         add_text(model, "name", offered->name);
@@ -144,7 +144,7 @@ static cJSON *asked_effort(const cJSON *asked) {
     spisor_value_tree listed = SPISOR_INIT(spisor_value_tree);
     const cJSON *efforts = cJSON_GetObjectItemCaseSensitive(asked, "efforts");
     const char *format = text_argument(asked, "format");
-    forebay_ir_thinking off = {0, 0, 0};
+    forebay_ir_thinking off = {sizeof off, 0, 0, 0};
     forebay_ir_request request = SPISOR_INIT(forebay_ir_request);
     CHECK(cJSON_IsNull(efforts) || spisor_value_of_json(efforts, &listed) == SPISOR_OK);
     const effort_list takes = effort_list_read(cJSON_IsNull(efforts) ? NULL : &listed.root);

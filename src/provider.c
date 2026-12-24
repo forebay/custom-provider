@@ -12,14 +12,14 @@
 #include "text.h"
 
 #define PLACE_BYTES 56
-#define HANDLE_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, header_count)
+#define HANDLE_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_handle_argument, account)
 #define REQUEST_SHAPE SPISOR_SHAPE_THROUGH(forebay_ir_request, extensions)
-#define HANDLE_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_handle_answer, stream)
-#define NEXT_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_next_answer, failure)
-#define MODELS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_models_answer, storage)
-#define ACCOUNTS_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_accounts_argument, model)
-#define ACCOUNTS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_accounts_answer, storage)
-#define CANCEL_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_provider_cancel_argument, token)
+#define HANDLE_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_handle_answer, account)
+#define NEXT_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_next_answer, failure)
+#define MODELS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_models_answer, storage)
+#define ACCOUNTS_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_accounts_argument, model)
+#define ACCOUNTS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_accounts_answer, storage)
+#define CANCEL_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_cancel_argument, token)
 
 /** Notes what `says` of the endpoint at `index`, `about` before its name; nothing when `says` is NULL. */
 static void note_endpoint(said_once *lines, const endpoint_list *endpoints, size_t index, const char *about,
@@ -85,7 +85,7 @@ void custom_provider_end(custom_provider *provider) {
     provider->hooks.log_data = NULL;
 }
 
-static spisor_status read_models(const custom_provider *provider, forebay_provider_models_answer *answer,
+static spisor_status read_models(const custom_provider *provider, forebay_connector_models_answer *answer,
                                  spisor_refusal *refusal) {
     provider_settings settings;
     spisor_status status = provider_settings_read(&provider->hooks.settings, provider->hooks.http, &settings, refusal);
@@ -97,7 +97,7 @@ static spisor_status read_models(const custom_provider *provider, forebay_provid
     return status;
 }
 
-static spisor_status models(void *context, forebay_provider_models_answer *answer, spisor_refusal *refusal) {
+static spisor_status models(void *context, forebay_connector_models_answer *answer, spisor_refusal *refusal) {
     const custom_provider *provider = context;
     if (!SPISOR_IS_EMPTY_ANSWER(answer, MODELS_ANSWER_SHAPE)) {
         return spisor_refuse_shape(refusal, "custom-provider's models");
@@ -110,19 +110,19 @@ static spisor_status models(void *context, forebay_provider_models_answer *answe
     return status;
 }
 
-static int is_handle_argument(const forebay_provider_handle_argument *argument) {
+static int is_handle_argument(const forebay_connector_handle_argument *argument) {
     return argument != NULL && spisor_has_shape(argument->size, HANDLE_ARGUMENT_SHAPE) &&
            (argument->headers != NULL || argument->header_count == 0) && argument->request != NULL &&
            spisor_has_shape(argument->request->size, REQUEST_SHAPE) && argument->request->model != NULL;
 }
 
-static int is_empty_handle_answer(const forebay_provider_handle_answer *answer) {
+static int is_empty_handle_answer(const forebay_connector_handle_answer *answer) {
     return answer != NULL && spisor_has_shape(answer->size, HANDLE_ANSWER_SHAPE) && answer->response == NULL &&
            answer->failure == NULL && answer->stream == NULL;
 }
 
-static spisor_status handle(void *context, const forebay_provider_handle_argument *argument,
-                            forebay_provider_handle_answer *answer, spisor_refusal *refusal) {
+static spisor_status handle(void *context, const forebay_connector_handle_argument *argument,
+                            forebay_connector_handle_answer *answer, spisor_refusal *refusal) {
     if (!is_handle_argument(argument) || !is_empty_handle_answer(answer)) {
         return spisor_refuse_shape(refusal, "custom-provider's handle");
     }
@@ -136,7 +136,7 @@ static spisor_status handle(void *context, const forebay_provider_handle_argumen
 }
 
 /** Goes on after the provider was ended, since the stream holds all it reads and was cancelled by then. */
-static spisor_status next(void *context, forebay_provider_stream *stream, forebay_provider_next_answer *answer) {
+static spisor_status next(void *context, forebay_connector_stream *stream, forebay_connector_next_answer *answer) {
     const custom_provider *provider = context;
     if (stream == NULL || answer == NULL || !spisor_has_shape(answer->size, NEXT_ANSWER_SHAPE)) {
         return SPISOR_MALFORMED;
@@ -149,26 +149,26 @@ static spisor_status next(void *context, forebay_provider_stream *stream, foreba
     return status;
 }
 
-static void release_stream(void *context, forebay_provider_stream *stream) {
+static void release_stream(void *context, forebay_connector_stream *stream) {
     (void)context;
     reply_stream_release(stream);
 }
 
-static void release_models_answer(void *context, forebay_provider_models_answer *answer) {
+static void release_models_answer(void *context, forebay_connector_models_answer *answer) {
     (void)context;
     if (answer != NULL && spisor_has_shape(answer->size, MODELS_ANSWER_SHAPE)) {
         catalog_release(answer);
     }
 }
 
-static void release_handle_answer(void *context, forebay_provider_handle_answer *answer) {
+static void release_handle_answer(void *context, forebay_connector_handle_answer *answer) {
     (void)context;
     if (answer != NULL && spisor_has_shape(answer->size, HANDLE_ANSWER_SHAPE)) {
         serve_release(answer);
     }
 }
 
-static spisor_status cancel(void *context, const forebay_provider_cancel_argument *argument,
+static spisor_status cancel(void *context, const forebay_connector_cancel_argument *argument,
                             spisor_refusal *refusal) {
     const custom_provider *provider = context;
     if (argument == NULL || !spisor_has_shape(argument->size, CANCEL_ARGUMENT_SHAPE)) {
@@ -178,8 +178,8 @@ static spisor_status cancel(void *context, const forebay_provider_cancel_argumen
     return SPISOR_OK;
 }
 
-static spisor_status accounts(void *context, const forebay_provider_accounts_argument *argument,
-                              forebay_provider_accounts_answer *answer, spisor_refusal *refusal) {
+static spisor_status accounts(void *context, const forebay_connector_accounts_argument *argument,
+                              forebay_connector_accounts_answer *answer, spisor_refusal *refusal) {
     const custom_provider *provider = context;
     if (argument == NULL || !spisor_has_shape(argument->size, ACCOUNTS_ARGUMENT_SHAPE) || argument->model == NULL ||
         !SPISOR_IS_EMPTY_ANSWER(answer, ACCOUNTS_ANSWER_SHAPE)) {
@@ -193,7 +193,7 @@ static spisor_status accounts(void *context, const forebay_provider_accounts_arg
     return status;
 }
 
-static void release_accounts_answer(void *context, forebay_provider_accounts_answer *answer) {
+static void release_accounts_answer(void *context, forebay_connector_accounts_answer *answer) {
     (void)context;
     if (answer != NULL && spisor_has_shape(answer->size, ACCOUNTS_ANSWER_SHAPE)) {
         listed_accounts_release(answer);
@@ -201,7 +201,7 @@ static void release_accounts_answer(void *context, forebay_provider_accounts_ans
 }
 
 static void describe(custom_provider *provider) {
-    forebay_provider_definition *definition = &provider->definition;
+    forebay_connector_definition *definition = &provider->definition;
     definition->size = (uint32_t)sizeof *definition;
     definition->context = provider;
     definition->models = models;

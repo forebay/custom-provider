@@ -15,8 +15,8 @@
 /** What a request reads, and what it holds until its answer is given. */
 typedef struct serving {
     const custom_provider *provider;
-    const forebay_provider_handle_argument *argument;
-    forebay_provider_handle_answer *answer;
+    const forebay_connector_handle_argument *argument;
+    forebay_connector_handle_answer *answer;
     provider_settings settings;
     endpoint_resolution resolution;
     double now;
@@ -53,7 +53,7 @@ int serving_is_refusal(spisor_status status);
 failure_retry serving_retry_until(int known, double until, double now);
 
 /** THROWN with `prefix` and `why` as its message. */
-spisor_status serving_throw(forebay_provider_handle_answer *answer, const char *prefix, const char *why);
+spisor_status serving_throw(forebay_connector_handle_answer *answer, const char *prefix, const char *why);
 
 /** THROWN, saying the request could not be served and why, NULL for no reason given. */
 spisor_status serving_answer_thrown(serving *request, const char *why);

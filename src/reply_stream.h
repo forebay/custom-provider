@@ -1,7 +1,7 @@
 #ifndef CUSTOM_PROVIDER_REPLY_STREAM_H
 #define CUSTOM_PROVIDER_REPLY_STREAM_H
 
-#include "forebay/provider.h"
+#include "forebay/connector.h"
 #include "upstream_call.h"
 
 /** The message a call or a stream ended by its token's cancellation answers with. */
@@ -25,7 +25,7 @@ typedef struct reply_source {
  *
  * @return OK; MALFORMED or REFUSED when the format's service opens no decoder; OUT_OF_MEMORY.
  */
-spisor_status reply_stream_open(const reply_source *source, forebay_provider_stream **stream,
+spisor_status reply_stream_open(const reply_source *source, forebay_connector_stream **stream,
                                 spisor_refusal *refusal);
 
 /**
@@ -35,12 +35,12 @@ spisor_status reply_stream_open(const reply_source *source, forebay_provider_str
  * @return OK; MALFORMED or REFUSED for an answer no events hold; OUT_OF_MEMORY.
  */
 spisor_status reply_stream_of_answer(const reply_source *source, wire_response *answer,
-                                     forebay_provider_stream **stream);
+                                     forebay_connector_stream **stream);
 
 /** The contract's `next`: OK, or OUT_OF_MEMORY, after which the same event may be asked for again. */
-spisor_status reply_stream_next(forebay_provider_stream *stream, forebay_provider_next_answer *answer);
+spisor_status reply_stream_next(forebay_connector_stream *stream, forebay_connector_next_answer *answer);
 
 /** Ends the stream upstream when it has not ended and frees it. NULL does nothing. */
-void reply_stream_release(forebay_provider_stream *stream);
+void reply_stream_release(forebay_connector_stream *stream);
 
 #endif
