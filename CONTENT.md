@@ -437,6 +437,8 @@ every platform, the name `plugin.json`'s `entry` gives.
   leaves for the next request, two requests at once, and what the item says.
 - `vectors_test` runs every vector under `test/vectors/providers`: the provider rules, the model lookup, the catalog,
   each format's url and headers, and what a status and its headers say of a key.
+- `takeover_test` lays out what the plugin kept under its earlier name, custom-provider, as that version wrote it, runs
+  `takeover/` over it and reads the provider, its accounts and its keys through the connector's own code.
 - `connector_test`, `answer_test`, `cooldown_test`, `secret_test`, `stream_test` and `keys_test` call the contract and
   the actions over a fake `http` and fake secrets, with forebay-library's real accounts and wire formats; cancellation
   runs from a second thread.

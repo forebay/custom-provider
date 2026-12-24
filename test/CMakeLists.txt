@@ -36,6 +36,11 @@ custom_connector_test(keys_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugi
 custom_connector_test(accounts_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 custom_connector_test(out_of_memory_test spisor_allocator_counting ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 
+# The system's credential store is a fake one, so the test never reaches the store of who runs it.
+custom_connector_test(takeover_test spisor_allocator ${spisor_library_SOURCE_DIR}/runtime/test/fake_secret_backend.c)
+target_include_directories(takeover_test PRIVATE ${spisor_library_SOURCE_DIR}/runtime/test ${spisor_library_SOURCE_DIR}/src)
+target_link_libraries(takeover_test PRIVATE takeover_objects runtime_objects runtime_path_entry ${takeover_libraries})
+
 # The test is the plugin's host, so it defines the functions of weivel/c's context the plugin calls and links none.
 custom_connector_test(plugin_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin.c
     ${PROJECT_SOURCE_DIR}/src/plugin_config.c ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
