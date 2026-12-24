@@ -76,8 +76,8 @@ void endpoint_accounts_free(endpoint_account_list *list);
 /** The account of that id, NULL for none. */
 const endpoint_account *endpoint_accounts_find(const endpoint_account_list *list, const char *account);
 
-/** Whether the endpoint's store cannot be read, so that no request can be served; OK or OUT_OF_MEMORY. */
-spisor_status endpoint_accounts_are_damaged(const endpoint_accounts *accounts, const char *id, int *damaged);
+/** How the endpoint's store stands, without which no request can be served; OK or OUT_OF_MEMORY. */
+spisor_status endpoint_accounts_condition(const endpoint_accounts *accounts, const char *id, store_condition *condition);
 
 /**
  * Replaces a damaged store, or damaged notes, by an empty one: the accounts whose keys are noted are back, without their names,

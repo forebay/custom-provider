@@ -17,6 +17,7 @@
 #define INVALID_REQUEST_STATUS 400
 #define NO_KEY_STATUS 401
 #define KEY_REFUSED_STATUS 401
+#define MOMENT_MILLISECONDS 5000
 #define NO_CREDIT_STATUS 402
 #define GONE_STATUS 410
 #define RATE_LIMITED_STATUS 429
@@ -179,6 +180,23 @@ static int tells_more(const endpoint_claim *claim, const endpoint_claim *told) {
     return is_limit == (told->refused_status == 0) ? claim->available_at < told->available_at : is_limit;
 }
 
+/** The account the caller names, NULL for none and for an argument whose size ends before it. */
+static const char *asked_account(const forebay_provider_handle_argument *argument) {
+    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, account))
+               ? argument->account
+               : NULL;
+}
+
+/**
+ * Whether the account's limit ends in a moment, so that the request is to wait for it.
+ *
+ * @implNote Another account has the whole conversation to read anew, for every window and subagent that asks meanwhile. routing
+ * waits as long as this at most.
+ */
+static int is_all_but_free(const endpoint_claim *claim, double now) {
+    return claim->knows_available_at && claim->refused_status == 0 && claim->available_at - now <= MOMENT_MILLISECONDS;
+}
+
 /** Reads the account's key and claims it, the request's from then on when it may be used; `resting` keeps why not. */
 static spisor_status take_account(serving *request, const char *account, endpoint_claim *resting, spisor_refusal *refusal) {
     endpoint_claim claim = {0};
@@ -191,7 +209,10 @@ static spisor_status take_account(serving *request, const char *account, endpoin
         request->account = account;
         return status;
     }
-    if (tells_more(&claim, resting)) {
+    if (asked_account(request->argument) == NULL && is_all_but_free(&claim, request->now)) {
+        request->awaited = account;
+    }
+    if (request->awaited != NULL || tells_more(&claim, resting)) {
         *resting = claim;
     }
     endpoint_key_release(request->key);
@@ -199,18 +220,13 @@ static spisor_status take_account(serving *request, const char *account, endpoin
     return status == SPISOR_NONE ? SPISOR_OK : status;
 }
 
-/** The account the caller names, NULL for none and for an argument whose size ends before it. */
-static const char *asked_account(const forebay_provider_handle_argument *argument) {
-    return spisor_has_shape(argument->size, SPISOR_SHAPE_THROUGH(forebay_provider_handle_argument, account))
-               ? argument->account
-               : NULL;
-}
-
-/** Takes the first account that may be used now, or the one the caller names alone. */
+/** Takes the first account that may be used now or in a moment, or the one the caller names alone. */
 static spisor_status take_first_free(serving *request, endpoint_claim *resting, spisor_refusal *refusal) {
     const char *asked = asked_account(request->argument);
     spisor_status status = SPISOR_OK;
-    for (size_t index = 0; status == SPISOR_OK && request->account == NULL && index < request->accounts.count; index++) {
+    for (size_t index = 0; status == SPISOR_OK && request->account == NULL && request->awaited == NULL &&
+                           index < request->accounts.count;
+         index++) {
         const char *id = request->accounts.items[index].id;
         if (asked == NULL || strcmp(asked, id) == 0) {
             status = take_account(request, id, resting, refusal);
@@ -231,15 +247,16 @@ static int reaches_account(const forebay_provider_handle_answer *answer) {
 }
 
 /**
- * Names the account that is asked, so the caller can go on with another.
+ * Names the account that is asked or waited for, so the caller can go on with another.
  *
  * @implNote Before it is asked, since an answer that holds a stream cannot be taken back once memory runs out.
  */
 static spisor_status name_account(const serving *request) {
-    if (request->account == NULL || !reaches_account(request->answer)) {
+    const char *named = request->account != NULL ? request->account : request->awaited;
+    if (named == NULL || !reaches_account(request->answer)) {
         return SPISOR_OK;
     }
-    request->answer->account = spisor_memory_duplicate_text(request->account);
+    request->answer->account = spisor_memory_duplicate_text(named);
     return request->answer->account == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
 }
 

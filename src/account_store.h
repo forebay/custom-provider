@@ -30,13 +30,16 @@ spisor_status account_store_write(const endpoint_accounts *accounts, const char 
 spisor_status account_store_remove(const endpoint_accounts *accounts, const char *store, const char *id,
                                    spisor_refusal *refusal);
 
-/**
- * Whether a store is there that the accounts service cannot read, into `*damaged`: it lists as empty and refuses every claim.
- * OK or OUT_OF_MEMORY.
- */
-spisor_status account_store_is_damaged(const char *store, int *damaged);
+/** How a store stands: one that is absent is whole, and one another program holds for a moment is not damaged. */
+typedef enum store_condition { STORE_WHOLE, STORE_DAMAGED, STORE_UNREADABLE } store_condition;
 
-/** Empties a damaged store, what it held kept beside it as `<store>.damaged`; one that is not is left as it is. */
+/** Looks at the store, which lists as empty and refuses every claim unless it is whole; OK or OUT_OF_MEMORY. */
+spisor_status account_store_condition(const char *store, store_condition *condition);
+
+/**
+ * Empties a store that was read and is damaged, what it held kept beside it as `<store>.damaged`; a whole one is left as it is.
+ * REFUSED for one that cannot be read or replaced.
+ */
 spisor_status account_store_mend(const char *store, spisor_refusal *refusal);
 
 #endif

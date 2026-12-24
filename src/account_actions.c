@@ -13,6 +13,7 @@
 #define CORRECT_FIX "correct it and send it again, since nothing was saved"
 #define MOST_NAME_BYTES 64
 #define FEWEST_KEY_BYTES 20
+#define PATIENCE_MILLISECONDS 5000
 #define DIGITS "0123456789"
 #define LETTERS "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -63,13 +64,26 @@ static spisor_status mend(const endpoint_accounts *accounts, const char *id, con
     return endpoint_accounts_mend(accounts, id, refusal);
 }
 
+/** How long an action waits for another one: until the provider ends or its user would think that nothing happens. */
+typedef struct action_wait {
+    const custom_provider *provider;
+    double began;
+} action_wait;
+
+static int is_over(const void *data) {
+    const action_wait *wait = data;
+    const lock_waiter ending = custom_provider_waiter(wait->provider);
+    return ending.is_over(ending.data) || wait->provider->hooks.now() - wait->began >= PATIENCE_MILLISECONDS;
+}
+
 /**
  * Has every other action on the endpoint wait, and mends its accounts' list when it is damaged, which nothing else can.
  *
- * @implNote Waits as long as another's action takes, which may wait for its user to unlock the secrets.
+ * @implNote The other one may wait for its user to unlock the secrets, so this one says after a while what it waits for.
  */
 static spisor_status lock_actions(const custom_provider *provider, const char *id, patient_lock **lock, spisor_refusal *refusal) {
-    const lock_waiter waiter = custom_provider_waiter(provider);
+    const action_wait wait = {provider, provider->hooks.now()};
+    const lock_waiter waiter = {is_over, &wait};
     spisor_status status = endpoint_actions_lock(&provider->hooks.accounts, id, &waiter, lock, refusal);
     return status == SPISOR_OK ? change_locked(provider, id, NULL, mend, refusal) : status;
 }
@@ -142,10 +156,27 @@ static const endpoint_account *account_called(const endpoint_account_list *list,
     return found;
 }
 
-/** Whether the text has the length and the form of a key, which a user may have pasted into the field beside the key's. */
-static int looks_like_key(const char *text) {
-    return strlen(text) >= FEWEST_KEY_BYTES && strpbrk(text, " \t@") == NULL && strpbrk(text, DIGITS) != NULL &&
-           strpbrk(text, LETTERS) != NULL;
+/** Whether a run of letters and digits, both in it, is longer than any word. */
+static int holds_long_run(const char *text) {
+    while (*text != '\0') {
+        size_t length = strspn(text, LETTERS DIGITS);
+        if (length >= FEWEST_KEY_BYTES && strcspn(text, DIGITS) < length && strcspn(text, LETTERS) < length) {
+            return 1;
+        }
+        text += length > 0 ? length : 1;
+    }
+    return 0;
+}
+
+/** Whether the text has the form of a key, which a user may have pasted into the field beside the key's, or is `key` itself. */
+static int looks_like_key(const char *text, const char *key) {
+    static const char *const BEGINNINGS[] = {"sk-", "gsk_", "AIza"};
+    for (size_t index = 0; index < sizeof BEGINNINGS / sizeof BEGINNINGS[0]; index++) {
+        if (strncmp(text, BEGINNINGS[index], strlen(BEGINNINGS[index])) == 0) {
+            return 1;
+        }
+    }
+    return (key != NULL && strcmp(text, key) == 0) || holds_long_run(text);
 }
 
 /** The account the request is on, into `*chosen`, left NULL with the question in `answer` when it may be any of several. */
@@ -154,7 +185,7 @@ static spisor_status choose(const account_request *request, const endpoint_accou
     *chosen = NULL;
     if (request->account != NULL && request->account[0] != '\0') {
         *chosen = account_called(list, request->account);
-        if (*chosen == NULL && looks_like_key(request->account)) {
+        if (*chosen == NULL && looks_like_key(request->account, request->key)) {
             return spisor_refuse(refusal, "what was given as the account looks like a key", "name the account by its number");
         }
         return *chosen == NULL ? refuse_unknown_account(list, request->account, refusal) : SPISOR_OK;
@@ -275,7 +306,8 @@ static int holds_control(const char *text) {
 }
 
 /** Refuses a name no list could show, that reads as an account's number or that another account has; none is fine. */
-static spisor_status check_name(const endpoint_account_list *list, const char *name, spisor_refusal *refusal) {
+static spisor_status check_name(const endpoint_account_list *list, const account_request *request, spisor_refusal *refusal) {
+    const char *name = request->name;
     if (name == NULL || name[0] == '\0') {
         return SPISOR_OK;
     }
@@ -283,7 +315,7 @@ static spisor_status check_name(const endpoint_account_list *list, const char *n
         return spisor_refuse(refusal, "the account's name is too long or holds a line break",
                              "give it a short name such as work, or leave it out");
     }
-    if (looks_like_key(name)) {
+    if (looks_like_key(name, request->key)) {
         return spisor_refuse(refusal, "what was given as the account's name looks like a key, so nothing was saved",
                              "give the key in its own field, and a short name such as work, or none");
     }
@@ -342,7 +374,7 @@ static spisor_status add_with_key(const account_action *action, cJSON *answer, s
 }
 
 static spisor_status add_checked(const account_action *action, cJSON *answer, spisor_refusal *refusal) {
-    spisor_status status = check_name(&action->accounts.list, action->request->name, refusal);
+    spisor_status status = check_name(&action->accounts.list, action->request, refusal);
     if (status == SPISOR_OK) {
         status = check_key_is_new(action, NULL, refusal);
     }
@@ -411,8 +443,8 @@ spisor_status account_put_first(const custom_provider *provider, const account_r
     return status;
 }
 
-/** Does `each` to every account of the endpoint, no other action on it meanwhile. */
-static spisor_status for_every_account(const custom_provider *provider, const char *id,
+/** Does `each` to every account of the endpoint, or to those its store holds alone, no other action on it meanwhile. */
+static spisor_status for_every_account(const custom_provider *provider, const char *id, int stored_only,
                                        spisor_status (*each)(const custom_provider *provider, const char *id,
                                                              const char *account, spisor_refusal *refusal),
                                        spisor_refusal *refusal) {
@@ -424,7 +456,9 @@ static spisor_status for_every_account(const custom_provider *provider, const ch
         status = endpoint_accounts_list(&hooks->accounts, id, hooks->now(), &list, refusal);
     }
     for (size_t index = 0; status == SPISOR_OK && index < list.count; index++) {
-        status = each(provider, id, list.items[index].id, refusal);
+        if (!stored_only || list.items[index].is_stored) {
+            status = each(provider, id, list.items[index].id, refusal);
+        }
     }
     endpoint_accounts_free(&list);
     patient_lock_release(lock);
@@ -433,7 +467,7 @@ static spisor_status for_every_account(const custom_provider *provider, const ch
 
 spisor_status account_remove_all(const custom_provider *provider, const char *endpoint, cJSON *answer,
                                  spisor_refusal *refusal) {
-    spisor_status status = for_every_account(provider, endpoint, remove_one, refusal);
+    spisor_status status = for_every_account(provider, endpoint, 0, remove_one, refusal);
     return status == SPISOR_OK ? say_has_key(answer, endpoint, 0) : status;
 }
 
@@ -442,5 +476,5 @@ static spisor_status renew_one(const custom_provider *provider, const char *id, 
 }
 
 spisor_status account_try_again(const custom_provider *provider, const char *endpoint, spisor_refusal *refusal) {
-    return for_every_account(provider, endpoint, renew_one, refusal);
+    return for_every_account(provider, endpoint, 1, renew_one, refusal);
 }
