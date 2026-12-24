@@ -28,8 +28,8 @@ typedef struct wire_body {
     size_t length;
     /** What the request held and the format has no place for, NULL for nothing. */
     const char *left_out;
-    /** Whether it holds thinking an earlier answer of the endpoint gave, which the endpoint may refuse to read. */
-    int gives_back_thinking;
+    /** The mark of the last sealed thinking of an earlier answer it gives back, which the endpoint may refuse; 0 for none. */
+    uint64_t last_sealed;
     union {
         forebay_openai_body_answer openai;
         forebay_responses_body_answer responses;
@@ -59,6 +59,16 @@ typedef struct wire_events {
     } answer;
 } wire_events;
 
+/** Who is asked and what is known of the model, for a format whose thinking only the one who wrote it can read. */
+typedef struct wire_asking {
+    const char *origin;
+    /** The marks of sealed thinking that was refused, which stays out with all before it. */
+    const uint64_t *refused;
+    size_t refused_count;
+    /** 1 for a model that takes `temperature` and `top_p` though it may think. */
+    int takes_sampling;
+} wire_asking;
+
 /** A piece of a stream, `last` 1 for the one that ends it, and the origin it came from. */
 typedef struct wire_piece {
     const uint8_t *bytes;
@@ -70,13 +80,13 @@ typedef struct wire_piece {
 /**
  * One format's name, as an endpoint's `format` spells it, the id of its service, and operations; `service` is the
  * definition they belong to. An `origin` is who answers, which a format whose thinking only the one who wrote it can read
- * keeps beside it, and gives it back to no other; NULL keeps and gives back none. A release of a zeroed answer does
+ * keeps beside it, and gives it back to no other; NULL keeps none. A release of a zeroed answer does
  * nothing.
  */
 typedef struct wire_format {
     const char *name;
     const char *service_id;
-    spisor_status (*encode_request)(const void *service, const forebay_ir_request *request, const char *origin,
+    spisor_status (*encode_request)(const void *service, const forebay_ir_request *request, const wire_asking *asking,
                                     wire_body *body, spisor_refusal *refusal);
     void (*release_body)(const void *service, wire_body *body);
     spisor_status (*decode_response)(const void *service, const wire_piece *body, wire_response *response,

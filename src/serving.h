@@ -28,10 +28,15 @@ typedef struct serving {
     char *key;
     /** When the claimed key was set, as its claim says. */
     double key_set_at;
-    /** Who answers, as wire_format has it: the endpoint, the account's number and the model, never the key. */
+    /**
+     * Who answers, as wire_format has it: the endpoint, the account's number, the model and the address,
+     * never the key.
+     */
     char *origin;
     /** Set in place of an answer when the endpoint could not read the thinking the request gave back to it. */
     int is_thinking_refused;
+    /** Set once the request was sent a second time, whose refusal is the answer. */
+    int is_tried_again;
     wire_codec codec;
     wire_body body;
     upstream_request request;

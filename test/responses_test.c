@@ -18,7 +18,9 @@
     "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", \"models\": [\"opus\"]}]}"
 
 #define ITEM "{\"type\":\"reasoning\",\"id\":\"rs_1\",\"summary\":[],\"encrypted_content\":\"SEALED\"}"
-#define NOTE(origin) "$responses:{\"origin\":\"" origin "\",\"item\":" ITEM "}"
+#define NOTE_OF(origin, item) "$responses:{\"origin\":\"" origin "\",\"item\":" item "}"
+#define NOTE(origin) NOTE_OF(origin " at https://res.example", ITEM)
+#define NEW_ITEM "{\"type\":\"reasoning\",\"id\":\"rs_2\",\"summary\":[],\"encrypted_content\":\"FRESH\"}"
 #define ANSWER_WITH_THINKING                                                                                        \
     "{\"id\":\"r\",\"status\":\"completed\",\"model\":\"l\",\"output\":[" ITEM                                      \
     ",{\"id\":\"m\",\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hi\"}]}]}"
@@ -235,6 +237,76 @@ static void refused_thinking_is_left_out_of_one_more_try(void) {
     world_close(&world);
 }
 
+/** The turns after a refusal are sent once: what was refused stays out, what the model thought since goes back. */
+static void a_refusal_is_remembered_for_the_turns_after_it(void) {
+    provider_world world;
+    conversation held;
+    forebay_ir_block later[2];
+    forebay_ir_message messages[5];
+    open_world(&world);
+    begin_conversation(&held, "res/large", NOTE("res/1/large"));
+    world_script(&world, 400, REFUSED_CHUNKS, 1);
+    ask(&world, &held.request);
+    memcpy(messages, held.messages, sizeof held.messages);
+    later[0] = held.answer[0];
+    later[0].signature = NOTE_OF("res/1/large at https://res.example", NEW_ITEM);
+    later[1] = held.answer[1];
+    messages[3] = held.messages[1];
+    messages[3].content = later;
+    messages[4] = held.messages[2];
+    held.request.messages = messages;
+    held.request.message_count = 5;
+    world_script(&world, 500, NULL, 0);
+    int before = world.http.opened;
+    ask(&world, &held.request);
+    CHECK(world.http.opened == before + 1);
+    expect_body(&world, "the turn after a refusal", "SEALED", 0);
+    expect_body(&world, "the turn after a refusal", "FRESH", 1);
+    CHECK(times_in(world.log, "again without its earlier thinking") == 1);
+    world_close(&world);
+}
+
+/** The same endpoint and account at another address is another reader. */
+static void thinking_does_not_follow_the_endpoint_to_another_address(void) {
+    provider_world world;
+    conversation held;
+    open_world(&world);
+    world_set(&world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://moved.example/v1\", "
+                      "\"format\": \"openai-responses\", \"models\": [\"large\"]}]}");
+    CHECK(world_set_secret(&world, "endpoint.res.key.1", (const uint8_t *)"https://moved.example a-key", 27, NULL) ==
+          WEIVEL_STATUS_OK);
+    world_script(&world, 500, NULL, 0);
+    begin_conversation(&held, "res/large", NOTE("res/1/large"));
+    ask(&world, &held.request);
+    CHECK(strstr(world.http.url, "https://moved.example/v1/responses") != NULL);
+    expect_body(&world, "another address", "SEALED", 0);
+    world_close(&world);
+}
+
+static void sampling_is_sent_where_the_setting_says_it_is_taken(void) {
+    static const struct {
+        const char *model;
+        int is_sent;
+    } CASES[] = {{"res/warm", 1}, {"res/cold", 0}};
+    for (size_t index = 0; index < 2; index++) {
+        provider_world world;
+        conversation held;
+        open_world(&world);
+        world_set(&world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", "
+                          "\"format\": \"openai-responses\", \"sampling\": true, "
+                          "\"models\": [\"warm\", {\"id\": \"cold\", \"sampling\": false}]}]}");
+        world_script(&world, 500, NULL, 0);
+        begin_conversation(&held, CASES[index].model, NULL);
+        held.answer[0] = held.answer[1];
+        held.request.has_temperature = 1;
+        held.request.temperature = 0;
+        ask(&world, &held.request);
+        expect_body(&world, CASES[index].model, "\"temperature\":0", CASES[index].is_sent);
+        CHECK((strstr(world.log, "temperature for a model that may think") == NULL) == CASES[index].is_sent);
+        world_close(&world);
+    }
+}
+
 static void no_other_refusal_is_tried_again(void) {
     provider_world world;
     conversation held;
@@ -342,6 +414,9 @@ int main(void) {
     the_next_account_is_not_sent_the_thinking_of_the_one_before();
     refused_thinking_is_left_out_of_one_more_try();
     no_other_refusal_is_tried_again();
+    a_refusal_is_remembered_for_the_turns_after_it();
+    thinking_does_not_follow_the_endpoint_to_another_address();
+    sampling_is_sent_where_the_setting_says_it_is_taken();
     an_effort_reaches_each_format_as_its_model_takes_it();
     what_a_format_has_no_place_for_is_said_once_a_model();
     a_request_of_the_first_shape_is_read_no_further();

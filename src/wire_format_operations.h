@@ -9,16 +9,20 @@
 #define OPERATION(name) JOINED(WIRE_FORMAT, _##name)
 
 static spisor_status OPERATION(encode_request)(const void *service, const forebay_ir_request *request,
-                                               const char *origin, wire_body *body, spisor_refusal *refusal) {
+                                               const wire_asking *asking, wire_body *body,
+                                               spisor_refusal *refusal) {
     const SERVICE_TYPE(definition) *definition = service;
     SERVICE_TYPE(encode_request_argument) argument = SPISOR_INIT(SERVICE_TYPE(encode_request_argument));
     SERVICE_TYPE(body_answer) *answer = &body->answer.WIRE_FORMAT;
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
     argument.request = request;
 #ifdef KEEPS_ORIGIN
-    argument.origin = origin;
+    argument.origin = asking->origin;
+    argument.refused = asking->refused;
+    argument.refused_count = asking->refused_count;
+    argument.takes_sampling = asking->takes_sampling ? 1u : 0u;
 #else
-    (void)origin;
+    (void)asking;
 #endif
     answer->size = (uint32_t)sizeof *answer;
     spisor_status status = definition->encode_request(definition->context, &argument, answer, &given);
@@ -26,7 +30,7 @@ static spisor_status OPERATION(encode_request)(const void *service, const foreba
     body->length = answer->length;
     body->left_out = answer->left_out;
 #ifdef KEEPS_ORIGIN
-    body->gives_back_thinking = answer->gives_back_thinking != 0;
+    body->last_sealed = answer->last_sealed;
 #endif
     return relay_refusal(status, &given, definition->release_refusal, definition->context, refusal);
 }

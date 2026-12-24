@@ -55,6 +55,7 @@ add_library(custom_provider_objects OBJECT
     src/pause.c
     src/provider.c
     src/provider_settings.c
+    src/refused_thinking.c
     src/relay.c
     src/reply_stream.c
     src/response_events.c

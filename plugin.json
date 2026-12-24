@@ -155,7 +155,8 @@
             "dialect": "text",
             "context": "number",
             "output": "number",
-            "efforts": {"list": "text"}
+            "efforts": {"list": "text"},
+            "sampling": "toggle"
           },
           "required": ["id", "baseUrl", "format"]
         }
