@@ -29,6 +29,9 @@ static int fault(schema_fault *found, const char *place, const char *why) {
 static int holds(const cJSON *schema, const cJSON *value, const char *place, schema_fault *found);
 
 static int has_type(const char *type, const cJSON *value) {
+    if (strcmp(type, "boolean") == 0) {
+        return cJSON_IsBool(value);
+    }
     if (strcmp(type, "object") == 0) {
         return cJSON_IsObject(value);
     }
@@ -39,6 +42,15 @@ static int has_type(const char *type, const cJSON *value) {
         return cJSON_IsNumber(value) && value->valuedouble == (double)(long long)value->valuedouble;
     }
     return strcmp(type, "string") == 0 && cJSON_IsString(value);
+}
+
+static int has_one_type(const cJSON *types, const cJSON *value) {
+    const cJSON *type = NULL;
+    int has = cJSON_IsString(types) && has_type(types->valuestring, value);
+    cJSON_ArrayForEach(type, types) {
+        has = has || has_type(type->valuestring, value);
+    }
+    return has;
 }
 
 static int is_one_of(const cJSON *choices, const cJSON *value) {
@@ -113,7 +125,7 @@ static int holds_rule(const cJSON *schema, const cJSON *rule, const cJSON *value
                       schema_fault *found) {
     const char *name = rule->string;
     if (strcmp(name, "type") == 0) {
-        return has_type(rule->valuestring, value) || fault(found, place, rule->valuestring);
+        return has_one_type(rule, value) || fault(found, place, "not of its type");
     }
     if (strcmp(name, "enum") == 0) {
         return is_one_of(rule, value) || fault(found, place, "none of the choices");
@@ -233,7 +245,7 @@ static void every_entry_can_be_served(const cJSON *entries) {
     CHECK(spisor_value_of_json(endpoints, &setting) == SPISOR_OK);
     endpoint_list list;
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    CHECK(endpoint_list_read(world.provider->hooks.http, &setting, &list, &refusal) == SPISOR_OK);
+    CHECK(endpoint_list_read(world.provider->hooks.http, NULL, &setting, &list, &refusal) == SPISOR_OK);
     CHECK(list.count == (size_t)cJSON_GetArraySize(entries));
     for (size_t index = 0; index < list.count; index++) {
         if (list.items[index].problem != NULL) {
@@ -261,6 +273,16 @@ static void the_models_are_asked_for_where_the_key_goes_anyway(const cJSON *entr
     }
 }
 
+static int names(const cJSON *list, const char *text) {
+    const cJSON *item = NULL;
+    cJSON_ArrayForEach(item, list) {
+        if (strcmp(cJSON_GetStringValue(item), text) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void check_entry(const cJSON *entry) {
     const cJSON *models = cJSON_GetObjectItemCaseSensitive(entry, "models");
     const cJSON *model = NULL;
@@ -269,11 +291,10 @@ static void check_entry(const cJSON *entry) {
         marked += cJSON_GetObjectItemCaseSensitive(model, "marked") != NULL;
     }
     CHECK(marked > 0 || cJSON_GetObjectItemCaseSensitive(entry, "modelsAt") != NULL);
-    CHECK(cJSON_GetObjectItemCaseSensitive(entry, "withoutInputs") != NULL || member_text(entry, "keyAt") != NULL);
+    CHECK(names(cJSON_GetObjectItemCaseSensitive(entry, "withoutInputs"), "efforts"));
     const char *rule = member_text(cJSON_GetObjectItemCaseSensitive(entry, "accounts"), "rule");
     int is_told = strcmp(rule, "limited") == 0 || strcmp(rule, "forbidden") == 0;
     CHECK(is_told == (member_text(cJSON_GetObjectItemCaseSensitive(entry, "accounts"), "said") != NULL));
-    CHECK(strcmp(member_text(cJSON_GetObjectItemCaseSensitive(entry, "record"), "service"), member_text(entry, "id")) == 0);
     const cJSON *source = NULL;
     cJSON_ArrayForEach(source, cJSON_GetObjectItemCaseSensitive(entry, "sources")) {
         const char *read = member_text(source, "read");

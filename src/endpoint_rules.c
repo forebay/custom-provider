@@ -13,6 +13,7 @@
 #define PLACE_BYTES 32
 #define IN_TEXT(number) #number
 #define SIZE_RULE(most) " must be a whole number of tokens from 1 to " IN_TEXT(most)
+#define MODELS_RULE "at least one model id is required"
 #define EFFORTS_RULE "efforts must be a list of " EFFORT_NAMES ", those the model takes"
 #define SAMPLING_RULE                                                                                               \
     "sampling must be true or false: whether the model takes temperature and top_p though it may think"
@@ -149,7 +150,7 @@ effort_list endpoint_efforts(const endpoint *served, const char *model) {
 
 static const char *models_problem(const endpoint *item) {
     if (item->model_count == 0) {
-        return "at least one model id is required";
+        return MODELS_RULE;
     }
     const char *problem = NULL;
     for (size_t index = 0; problem == NULL && index < item->model_count; index++) {
@@ -240,6 +241,10 @@ int endpoint_check(const endpoint_list *list, size_t index, char **problem) {
     }
     *problem = spisor_memory_duplicate_text(fixed);
     return *problem != NULL;
+}
+
+int endpoint_lacks_models_alone(const endpoint *item) {
+    return item->problem != NULL && strcmp(item->problem, MODELS_RULE) == 0;
 }
 
 const char *endpoint_warning(const endpoint *item) {

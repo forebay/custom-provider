@@ -22,8 +22,10 @@ typedef struct upstream_target {
     size_t client_header_count;
 } upstream_target;
 
-/** A POST's url, its header lines, and the one line carrying the key, which is sent to the url's origin alone. */
+/** A request's url, its header lines, and the one line carrying the key, which is sent to the url's origin alone. */
 typedef struct upstream_request {
+    /** Static text. */
+    const char *method;
     char *url;
     const char *header_lines[UPSTREAM_HEADERS_MOST];
     size_t header_line_count;
@@ -34,6 +36,9 @@ typedef struct upstream_request {
 
 /** Builds the request, freed with upstream_request_release; 0 out of memory, with `request` empty. */
 int upstream_request_build(const upstream_target *target, upstream_request *request);
+
+/** Builds the question for what `url` lists, sent with the endpoint's key and headers; 0 out of memory, with `request` empty. */
+int upstream_question_build(const endpoint *asked, const char *key, const char *url, upstream_request *request);
 
 /** Frees the request, the key's bytes overwritten first. */
 void upstream_request_release(upstream_request *request);

@@ -106,9 +106,8 @@ static int add_named_headers(const upstream_target *target, upstream_request *re
     return 1;
 }
 
-int upstream_request_build(const upstream_target *target, upstream_request *request) {
-    memset(request, 0, sizeof *request);
-    request->url = url_of(target);
+/** Adds the key and every header to a request whose url is set; 0 out of memory, or without a url, with `request` empty. */
+static int add_headers(const upstream_target *target, upstream_request *request) {
     request->secret_line = text_joined(key_header(target->endpoint->format), target->key, NULL);
     int built = request->url != NULL && request->secret_line != NULL &&
                 (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
@@ -117,6 +116,21 @@ int upstream_request_build(const upstream_target *target, upstream_request *requ
         upstream_request_release(request);
     }
     return built;
+}
+
+int upstream_request_build(const upstream_target *target, upstream_request *request) {
+    memset(request, 0, sizeof *request);
+    request->method = "POST";
+    request->url = url_of(target);
+    return add_headers(target, request);
+}
+
+int upstream_question_build(const endpoint *asked, const char *key, const char *url, upstream_request *request) {
+    const upstream_target target = {asked, NULL, 0, key, NULL, 0};
+    memset(request, 0, sizeof *request);
+    request->method = "GET";
+    request->url = spisor_memory_duplicate_text(url);
+    return add_headers(&target, request);
 }
 
 void upstream_request_release(upstream_request *request) {

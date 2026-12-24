@@ -41,6 +41,7 @@ static const vendor_route ROUTES[] = {
      "\"output_tokens\":2}}",
      0},
     {"/limited/chat/completions", 429, JSON_BODY "Retry-After: 600\r\n", "{\"error\":\"slow down\"}", 0},
+    {"/v1/models", 200, JSON_BODY, "{\"object\":\"list\",\"data\":[{\"id\":\"small\"},{\"id\":\"large\"}]}", 0},
     {"/held/chat/completions", 200, EVENT_STREAM,
      "data: {\"id\":\"r5\",\"model\":\"small-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\","
      "\"content\":\"Only this\"}}]}\n\n",
@@ -311,7 +312,10 @@ static void an_endpoint_the_network_can_read_is_warned_of(host_world *world) {
                "\"models\":[\"small\"],\"warning\":\"plain http to an address in your network");
 }
 
-/** One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused. */
+/**
+ * One action writes the setting the plugin itself may not, checks the key and undoes the endpoint when it is refused or
+ * the user is asked first which of its models to use.
+ */
 static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *world, vendor_server *vendor) {
     char address[64];
     char allowed[64];
@@ -321,9 +325,14 @@ static void an_endpoint_is_added_paused_and_removed_by_its_actions(host_world *w
     const char *const WRONG[] = {"endpoint=wrong", "baseUrl=ftp://a.example", "format=openai", "models=small",
                                  "--allow=ftp://a.example", NULL};
     const char *const UNASKED[] = {"endpoint=quark", address, "format=openai", "models=small", NULL};
+    const char *const WITHOUT_MODELS[] = {"endpoint=quark", address, "format=openai", allowed, NULL};
+    static const char *const NO_SERVICE[] = {"service=nobody", NULL};
     static const char *const QUARK[] = {"endpoint=quark", NULL};
     const char *const TAKEN_OUT[] = {"endpoint=quark", allowed, NULL};
     expect_run_given(world, PROVIDER, "add", UNASKED, 1, 0, "was not allowed");
+    expect_run_given(world, PROVIDER, "add", NO_SERVICE, 1, 0, "there is no service called nobody");
+    expect_run_given(world, PROVIDER, "add", WITHOUT_MODELS, 1, 1,
+                     "\"choices\":[{\"value\":\"small\",\"label\":\"small\"},{\"value\":\"large\",\"label\":\"large\"}]");
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 1, "\"hasKey\":true");
     expect_run(world, PROVIDER, "endpoints", NULL, 1, LISTED_WITH_KEY("quark"));
     expect_run_given(world, PROVIDER, "add", ADDED, 1, 0, "there is already one called quark");

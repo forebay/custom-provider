@@ -10,6 +10,8 @@
 /** Between a stored key and its origin; neither holds a space. */
 #define ORIGIN_END ' '
 #define ORIGIN_END_TEXT " "
+/** Sent to a server that checks none, whose clients must name one all the same. */
+#define NO_KEY "none"
 
 /** Answers a secrets operation's status, its refusal moved into `refusal` as the plugin's own. */
 static spisor_status answered(const weivel_standard_secrets *secrets, weivel_status status,
@@ -120,15 +122,38 @@ static spisor_status store_for_origin(const weivel_standard_secrets *secrets, co
     return answered(secrets, stored, &given, refusal);
 }
 
+static spisor_status check_key(const char *key, spisor_refusal *refusal) {
+    return text_is_visible(key) ? SPISOR_OK
+                                : spisor_refuse(refusal, "the key is empty or holds a character other than visible ASCII",
+                                                "pass the key alone, with no spaces, quotes or line breaks around it");
+}
+
+/** @implNote Plain http is let through to the user's own machine and network alone. */
+static int needs_no_key(const endpoint *asked) {
+    return service_takes_no_key(asked->service) || text_starts_with(asked->base_url, "http://");
+}
+
+spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal) {
+    if (given != NULL && *given != '\0') {
+        *chosen = given;
+        return check_key(given, refusal);
+    }
+    if (!needs_no_key(asked)) {
+        return spisor_refuse(refusal, "the key is missing", "give the key of an account there");
+    }
+    *chosen = NO_KEY;
+    return SPISOR_OK;
+}
+
 spisor_status endpoint_key_store(const weivel_standard_secrets *secrets, const endpoint *asked, const char *account,
                                  const char *key, spisor_refusal *refusal) {
     char *origin = NULL;
-    if (!text_is_visible(key)) {
-        return spisor_refuse(refusal, "the key is empty or holds a character other than visible ASCII",
-                             "pass the key alone, with no spaces, quotes or line breaks around it");
+    spisor_status status = check_key(key, refusal);
+    if (status != SPISOR_OK) {
+        return status;
     }
+    status = SPISOR_OUT_OF_MEMORY;
     char *name = secret_name(asked->id, account);
-    spisor_status status = SPISOR_OUT_OF_MEMORY;
     if (name != NULL && endpoint_origin(asked->base_url, &origin) && origin != NULL) {
         status = store_for_origin(secrets, name, origin, key, refusal);
     }

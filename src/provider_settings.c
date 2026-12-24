@@ -62,7 +62,7 @@ static spisor_status read_endpoints(const setting_source *source, const runtime_
                                     spisor_refusal *refusal) {
     spisor_value_tree tree = SPISOR_INIT(spisor_value_tree);
     spisor_status status = read_setting(source, "endpoints", &tree, refusal);
-    return status == SPISOR_OK ? endpoint_list_read(http, &tree, endpoints, refusal) : status;
+    return status == SPISOR_OK ? endpoint_list_read(http, source->services, &tree, endpoints, refusal) : status;
 }
 
 static spisor_status read_numbers(const setting_source *source, provider_settings *settings,

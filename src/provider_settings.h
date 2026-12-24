@@ -15,6 +15,8 @@ typedef struct setting_source {
      * NONE when the key is neither stored nor defaulted. OK; REFUSED when the settings cannot be read; OUT_OF_MEMORY.
      */
     spisor_status (*read)(void *data, const char *key, spisor_value_tree *tree);
+    /** What the endpoints' services are looked up in, NULL for none. */
+    const service_list *services;
 } setting_source;
 
 /** The configuration, read afresh for every call, so a change holds without a restart. */

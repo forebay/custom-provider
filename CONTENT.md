@@ -51,8 +51,13 @@ alone: no service has code of its own, and `services.schema.json` says what an e
    the day you read it. Leave out what no page says: a size that is missing is told to nobody, a wrong one cuts answers off.
 2. Say in `notes` what a user should know before giving a key: what is free, what the terms ask for, and what is not certain.
 3. Say in `accounts` whether one person may use several. `limited` and `forbidden` are told before a second account is added.
-4. Give `modelsAt` where the service lists its models itself, on the host the key goes to anyway, and mark a few good ones
-   for the case that it does not answer.
+4. Give `modelsAt` where the service lists its models itself, on the host the key goes to anyway, and say where in its answer
+   they are. Mark a few good ones, which are chosen to begin with, and stand in when it does not answer.
+5. Name in `withoutInputs` what `add` is not to ask for, `efforts` always, since the models say theirs.
+
+**A later version of the list corrects sizes and efforts, and nothing else.** An endpoint remembers its entry as `service`, and
+a model without a size or efforts of its own has the entry's. The address and the headers are saved with the endpoint: a key
+goes only where its user sent it. When the list has another address by then, the endpoint says so and what to do.
 
 ## Configuring an endpoint
 
@@ -169,11 +174,11 @@ before its first byte, so a shorter limit is the user's to choose.
 
 | action | inputs | does |
 | --- | --- | --- |
-| `add` | `endpoint`, `baseUrl`, `format`, `models`, `efforts` when given, and `key` as a secret | puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
+| `add` | `service`, one of `services.json`, or `endpoint`, `baseUrl` and `format`; `models`, `efforts` when given, and `key` as a secret, left out for a server that checks none | without `models` asks the server which it has and answers with the question which of them to use, nothing saved; with them puts the endpoint into the `endpoints` setting and stores its key; the setting is as before when the endpoint cannot be used or its key is refused |
 | `endpoints` | | lists each endpoint and the keys no endpoint has |
 | `pause`, `resume` | `endpoint` | nothing is sent to a paused endpoint until it is resumed, also over a new key |
 | `try-again` | `endpoint` | forgets every limit and refusal its accounts rest for, as after one was topped up |
-| `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has |
+| `add-account` | `endpoint`, `name`, and `key` as a secret | adds an account behind the endpoint's others, refused for a key another of them has; at a service whose terms speak against several it asks first, for `agree` |
 | `first-account` | `endpoint`, `account` | has that account asked before the others |
 | `set-key` | `endpoint`, `account`, and `key` as a secret | stores the key of an account of a configured endpoint and forgets its cooldown, with a `warning` when others in the network can read it |
 | `remove-account` | `endpoint`, `account` | deletes the account and its key |

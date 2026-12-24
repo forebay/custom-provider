@@ -14,6 +14,7 @@
 #include "plugin.h"
 #include "plugin_config.h"
 #include "plugin_keys.h"
+#include "services_text.h"
 #include "provider.h"
 #include "spisor/allocation.h"
 #include "spisor/mutex.h"
@@ -129,6 +130,7 @@ static int open_provider(activation *self, const char **why) {
         return 0;
     }
     hooks.accounts.folder = self->accounts_folder;
+    hooks.services = SERVICES_TEXT;
     hooks.now = clock_now;
     hooks.log = log_line;
     hooks.log_data = self->context;

@@ -22,6 +22,8 @@ typedef struct provider_hooks {
     endpoint_accounts accounts;
     const weivel_standard_secrets *secrets;
     setting_source settings;
+    /** The text of services.json, NULL for none; the provider reads it into `settings.services`. */
+    const char *services;
     double (*now)(void);
     void (*log)(void *data, provider_log_level level, const char *line);
     void *log_data;
@@ -40,6 +42,7 @@ typedef struct custom_provider {
     /** The lines said once, whole. */
     said_once *notes;
     refused_thinking *refused;
+    service_list *services;
 } custom_provider;
 
 /** The refusal and the message of every call once the provider was ended. */

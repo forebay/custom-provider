@@ -14,13 +14,24 @@
         "format": "openai"
       },
       "record": {
-        "label": "OpenRouter",
-        "service": "openrouter"
+        "label": "OpenRouter"
       },
-      "keyAt": "https://openrouter.ai/settings/keys",
+      "link": {
+        "label": "Get a key",
+        "url": "https://openrouter.ai/settings/keys"
+      },
       "modelsAt": {
         "url": "https://openrouter.ai/api/v1/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id",
+        "name": "name",
+        "context": "context_length",
+        "output": "top_provider.max_completion_tokens",
+        "efforts": "reasoning.supported_efforts",
+        "only": {
+          "path": "supported_parameters",
+          "holds": "tools"
+        }
       },
       "models": [
         {
@@ -104,6 +115,9 @@
           "read": "2026-12-24",
           "says": "section 7: no multiple accounts to get round limits"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -119,13 +133,16 @@
         "format": "anthropic"
       },
       "record": {
-        "label": "DeepSeek",
-        "service": "deepseek"
+        "label": "DeepSeek"
       },
-      "keyAt": "https://platform.deepseek.com/api_keys",
+      "link": {
+        "label": "Get a key",
+        "url": "https://platform.deepseek.com/api_keys"
+      },
       "modelsAt": {
         "url": "https://api.deepseek.com/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id"
       },
       "models": [
         {
@@ -170,6 +187,9 @@
           "read": "2026-12-24",
           "says": "the efforts"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -186,13 +206,21 @@
       },
       "record": {
         "label": "Mistral",
-        "service": "mistral",
         "dialect": "older"
       },
-      "keyAt": "https://console.mistral.ai/api-keys",
+      "link": {
+        "label": "Get a key",
+        "url": "https://console.mistral.ai/api-keys"
+      },
       "modelsAt": {
         "url": "https://api.mistral.ai/v1/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id",
+        "context": "max_context_length",
+        "only": {
+          "path": "capabilities.function_calling",
+          "holds": true
+        }
       },
       "models": [
         {
@@ -232,6 +260,9 @@
           "read": "2026-12-24",
           "says": "which plans include use by key, one free organization"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -247,13 +278,20 @@
         "format": "openai-responses"
       },
       "record": {
-        "label": "OpenAI",
-        "service": "openai"
+        "label": "OpenAI"
       },
-      "keyAt": "https://platform.openai.com/api-keys",
+      "link": {
+        "label": "Get a key",
+        "url": "https://platform.openai.com/api-keys"
+      },
       "modelsAt": {
         "url": "https://api.openai.com/v1/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id",
+        "next": {
+          "path": "last_id",
+          "parameter": "after"
+        }
       },
       "models": [
         {
@@ -323,6 +361,9 @@
           "read": "2026-12-24",
           "says": "address, the list of models"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -339,13 +380,28 @@
         "format": "gemini"
       },
       "record": {
-        "label": "Google Gemini",
-        "service": "gemini"
+        "label": "Google Gemini"
       },
-      "keyAt": "https://aistudio.google.com/apikey",
+      "link": {
+        "label": "Get a key",
+        "url": "https://aistudio.google.com/apikey"
+      },
       "modelsAt": {
         "url": "https://generativelanguage.googleapis.com/v1beta/models",
-        "as": "gemini"
+        "list": "models",
+        "id": "name",
+        "strip": "models/",
+        "name": "displayName",
+        "context": "inputTokenLimit",
+        "output": "outputTokenLimit",
+        "only": {
+          "path": "supportedGenerationMethods",
+          "holds": "generateContent"
+        },
+        "next": {
+          "path": "nextPageToken",
+          "parameter": "pageToken"
+        }
       },
       "models": [
         {
@@ -423,6 +479,9 @@
           "read": "2026-12-24",
           "says": "only paid services for users in Europe, effective 2026-03-23"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -439,15 +498,20 @@
         "format": "openai"
       },
       "record": {
-        "label": "Ollama on this PC",
-        "service": "ollama"
+        "label": "Ollama on this PC"
       },
       "withoutInputs": [
-        "key"
+        "key",
+        "efforts"
       ],
+      "link": {
+        "label": "Get Ollama",
+        "url": "https://ollama.com/download"
+      },
       "modelsAt": {
         "url": "http://localhost:11434/v1/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id"
       },
       "models": [],
       "accounts": {
@@ -485,7 +549,6 @@
       },
       "record": {
         "label": "OpenCode Go",
-        "service": "opencode-go",
         "headers": [
           {
             "name": "user-agent",
@@ -500,10 +563,22 @@
           }
         ]
       },
-      "keyAt": "https://opencode.ai/console",
+      "link": {
+        "label": "Get a key",
+        "url": "https://opencode.ai/console"
+      },
       "modelsAt": {
         "url": "https://opencode.ai/inference/go/v1/models",
-        "as": "openai"
+        "list": "data",
+        "id": "id",
+        "name": "name",
+        "context": "limit.context",
+        "output": "limit.output",
+        "efforts": "capabilities.reasoning.effort",
+        "only": {
+          "path": "type",
+          "holds": "chat"
+        }
       },
       "models": [
         {
@@ -573,6 +648,9 @@
           "read": "2026-12-24",
           "says": "the session header Claude Code sends"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -588,10 +666,12 @@
         "format": "anthropic"
       },
       "record": {
-        "label": "MiniMax",
-        "service": "minimax"
+        "label": "MiniMax"
       },
-      "keyAt": "https://platform.minimax.io/console/plan",
+      "link": {
+        "label": "Get a key",
+        "url": "https://platform.minimax.io/console/plan"
+      },
       "interactiveOnly": true,
       "models": [
         {
@@ -637,6 +717,9 @@
           "read": "2026-12-24",
           "says": "individual, interactive use"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     },
     {
@@ -654,7 +737,6 @@
       },
       "record": {
         "label": "Kimi Code",
-        "service": "kimi",
         "headers": [
           {
             "name": "user-agent",
@@ -662,7 +744,10 @@
           }
         ]
       },
-      "keyAt": "https://www.kimi.ai/code/console",
+      "link": {
+        "label": "Get a key",
+        "url": "https://www.kimi.ai/code/console"
+      },
       "interactiveOnly": true,
       "models": [
         {
@@ -708,6 +793,9 @@
           "read": "2026-12-24",
           "says": "interactive use only"
         }
+      ],
+      "withoutInputs": [
+        "efforts"
       ]
     }
   ]

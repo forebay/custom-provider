@@ -31,6 +31,7 @@ custom_provider_test(services_test spisor_allocator)
 target_compile_definitions(services_test PRIVATE CUSTOM_PROVIDER_SERVICES_PATH="${PROJECT_SOURCE_DIR}/services.json"
     CUSTOM_PROVIDER_SERVICES_SCHEMA_PATH="${PROJECT_SOURCE_DIR}/services.schema.json")
 custom_provider_test(stream_test spisor_allocator)
+custom_provider_test(models_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 custom_provider_test(keys_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 custom_provider_test(accounts_test spisor_allocator ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
 custom_provider_test(out_of_memory_test spisor_allocator_counting ${PROJECT_SOURCE_DIR}/src/plugin_keys.c)
