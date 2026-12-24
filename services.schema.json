@@ -78,9 +78,6 @@
                 "minLength": 1,
                 "pattern": "^[^\\u2013\\u2014]*$"
               },
-              "service": {
-                "type": "string"
-              },
               "dialect": {
                 "enum": [
                   "older"
@@ -137,8 +134,7 @@
               }
             },
             "required": [
-              "label",
-              "service"
+              "label"
             ],
             "description": "Further members of the endpoint, saved with it and never changed by a later file."
           },
@@ -146,15 +142,31 @@
             "type": "array",
             "items": {
               "enum": [
-                "key"
+                "key",
+                "efforts"
               ]
             },
-            "description": "Inputs the service has no use for."
+            "description": "Inputs the user is not asked for: `efforts` always, since the models say theirs, and `key` for a service that checks none."
           },
-          "keyAt": {
-            "type": "string",
-            "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$",
-            "description": "The page a key is made on."
+          "link": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ],
+            "description": "The page a key is made on, or that gets the user started."
           },
           "interactiveOnly": {
             "const": true,
@@ -168,18 +180,89 @@
                 "type": "string",
                 "pattern": "^(https://[^@?#\\s]+|http://localhost(:[0-9]+)?(/[^@?#\\s]*)?)$"
               },
-              "as": {
-                "enum": [
-                  "openai",
-                  "gemini"
-                ]
+              "list": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "strip": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\u2013\\u2014]*$"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "context": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "output": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "efforts": {
+                "type": "string",
+                "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                "description": "Where it is in the answer, a dot between the names of a member inside another."
+              },
+              "only": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+(\\.[A-Za-z_]+)*$",
+                    "description": "Where it is in the answer, a dot between the names of a member inside another."
+                  },
+                  "holds": {
+                    "type": [
+                      "string",
+                      "boolean"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "holds"
+                ],
+                "description": "Only the models whose member at `path` is `holds`, or a list with it."
+              },
+              "next": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+$"
+                  },
+                  "parameter": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_]+$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "parameter"
+                ],
+                "description": "The member that names the next page, and the query parameter it is asked for with."
               }
             },
             "required": [
               "url",
-              "as"
+              "list",
+              "id"
             ],
-            "description": "Where the service lists its models. On the host of `baseUrl`, since the key goes there."
+            "description": "Where the service lists its models, on the host of `baseUrl` since the key goes there, and where in its answer they are; left out for a service that lists none. `strip` is what an id begins with there and in no request."
           },
           "models": {
             "type": "array",
@@ -285,8 +368,10 @@
           "label",
           "said",
           "notes",
+          "link",
           "input",
           "record",
+          "withoutInputs",
           "models",
           "accounts",
           "sources"

@@ -32,27 +32,6 @@ static const char *text_member(const spisor_value *record, const char *key) {
     return text_of(spisor_value_member(record, key, strlen(key)));
 }
 
-/** The size `record` names under `key`, 0 when it names none, `wrong_member` kept when it is no size. */
-static uint64_t read_size(const spisor_value *record, const char *key, const char **wrong_member) {
-    const spisor_value *size = spisor_value_member(record, key, strlen(key));
-    if (size == NULL) {
-        return 0;
-    }
-    if (size->kind == SPISOR_VALUE_NUMBER && size->number >= 1 && size->number <= ENDPOINT_MOST_TOKENS &&
-        size->number == (double)(uint64_t)size->number) {
-        return (uint64_t)size->number;
-    }
-    *wrong_member = *wrong_member == NULL ? key : *wrong_member;
-    return 0;
-}
-
-static endpoint_sizes read_sizes(const spisor_value *record) {
-    endpoint_sizes sizes = {0, 0, NULL};
-    sizes.context = read_size(record, "context", &sizes.wrong_member);
-    sizes.output = read_size(record, "output", &sizes.wrong_member);
-    return sizes;
-}
-
 static effort_list read_efforts(const spisor_value *record) {
     return effort_list_read(spisor_value_member(record, "efforts", strlen("efforts")));
 }
@@ -68,14 +47,20 @@ static sampling_word read_sampling(const spisor_value *record, sampling_word fal
     return word;
 }
 
-/** Reads a model written as its id alone or as a record of its id and what counts for it, the endpoint's else. */
+/** Reads a model written as its id alone or as a record of its id and what counts for it, else the endpoint's, else its service's. */
 static endpoint_model read_model(const spisor_value *value, const endpoint *item) {
     endpoint_model model = {value->kind == SPISOR_VALUE_TEXT ? value->text : text_member(value, "id"),
-                            read_sizes(value), read_efforts(value),
+                            endpoint_sizes_read(value), read_efforts(value),
                             read_sampling(value, item->sampling), unknown_member_of(value, MODEL_MEMBERS)};
     model.sizes.context = model.sizes.context == 0 ? item->sizes.context : model.sizes.context;
     model.sizes.output = model.sizes.output == 0 ? item->sizes.output : model.sizes.output;
     model.efforts = model.efforts.is_stated ? model.efforts : item->efforts;
+    service_model known;
+    if (service_model_named(item->service, model.id, &known)) {
+        model.sizes.context = model.sizes.context == 0 ? known.sizes.context : model.sizes.context;
+        model.sizes.output = model.sizes.output == 0 ? known.sizes.output : model.sizes.output;
+        model.efforts = model.efforts.is_stated ? model.efforts : known.efforts;
+    }
     return model;
 }
 
@@ -105,16 +90,17 @@ static spisor_status read_clear_note(const runtime_http *http, endpoint *item, s
     return spisor_refuse(refusal, "the host cannot tell which endpoints are reached in clear", NULL);
 }
 
-static int read_endpoint(const spisor_value *value, endpoint *item) {
+static int read_endpoint(const service_list *services, const spisor_value *value, endpoint *item) {
     item->id = text_member(value, "id");
     item->label = text_member(value, "label");
     item->base_url = text_member(value, "baseUrl");
     item->format_name = text_member(value, "format");
     item->format = wire_format_named(item->format_name);
     item->dialect = text_member(value, "dialect");
-    item->service = text_member(value, "service");
+    item->service_id = text_member(value, "service");
+    item->service = service_named(services, item->service_id);
     item->headers = spisor_value_member(value, "headers", strlen("headers"));
-    item->sizes = read_sizes(value);
+    item->sizes = endpoint_sizes_read(value);
     item->efforts = read_efforts(value);
     item->efforts.is_stated = item->efforts.levels != 0;
     item->sampling = read_sampling(value, item->sampling);
@@ -122,8 +108,8 @@ static int read_endpoint(const spisor_value *value, endpoint *item) {
     return read_models(spisor_value_member(value, "models", strlen("models")), item);
 }
 
-static spisor_status read_items(const runtime_http *http, const spisor_value *values, endpoint_list *list,
-                                spisor_refusal *refusal) {
+static spisor_status read_items(const runtime_http *http, const service_list *services, const spisor_value *values,
+                                endpoint_list *list, spisor_refusal *refusal) {
     if (values->count == 0) {
         return SPISOR_OK;
     }
@@ -135,7 +121,7 @@ static spisor_status read_items(const runtime_http *http, const spisor_value *va
     spisor_status status = SPISOR_OK;
     for (size_t index = 0; status == SPISOR_OK && index < list->count; index++) {
         endpoint *item = &list->items[index];
-        status = read_endpoint(&values->items[index], item) ? read_clear_note(http, item, refusal)
+        status = read_endpoint(services, &values->items[index], item) ? read_clear_note(http, item, refusal)
                                                             : SPISOR_OUT_OF_MEMORY;
         if (status == SPISOR_OK && !endpoint_check(list, index, &item->problem)) {
             status = SPISOR_OUT_OF_MEMORY;
@@ -144,8 +130,8 @@ static spisor_status read_items(const runtime_http *http, const spisor_value *va
     return status;
 }
 
-spisor_status endpoint_list_read(const runtime_http *http, spisor_value_tree *setting, endpoint_list *list,
-                                 spisor_refusal *refusal) {
+spisor_status endpoint_list_read(const runtime_http *http, const service_list *services, spisor_value_tree *setting,
+                                 endpoint_list *list, spisor_refusal *refusal) {
     memset(list, 0, sizeof *list);
     list->setting = *setting;
     memset(setting, 0, sizeof *setting);
@@ -154,7 +140,7 @@ spisor_status endpoint_list_read(const runtime_http *http, spisor_value_tree *se
         status = spisor_refuse(refusal, "the endpoints setting of custom-provider must be a list",
                                "set it to a list of {id, label, baseUrl, format, models}, or to an empty list");
     } else {
-        status = read_items(http, &list->setting.root, list, refusal);
+        status = read_items(http, services, &list->setting.root, list, refusal);
     }
     if (status != SPISOR_OK) {
         endpoint_list_release(list);

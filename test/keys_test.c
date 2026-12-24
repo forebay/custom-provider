@@ -526,7 +526,7 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     expect_failed(called(&keys, "set", "ghost", "typed-key", &answer), &answer, "holds no endpoint called ghost");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "at least one model id");
     expect_failed(called(&keys, "set", "broken", "typed-key", &answer), &answer, "repair the endpoints setting");
-    expect_failed(called_with(&keys, "set", "broken", "https://open.example", "typed-key", &answer), &answer,
+    expect_failed(called_with(&keys, "set", "ghost", "https://open.example", "typed-key", &answer), &answer,
                   "correct it and send it again, since nothing was saved");
     expect_failed(called(&keys, "set", "open", "typed key", &answer), &answer, "other than visible ASCII");
     expect_failed(called(&keys, "set", "open", "typed\r\nx: 1", &answer), &answer, "other than visible ASCII");

@@ -288,7 +288,11 @@ static spisor_status set_chosen(const account_action *action, cJSON *answer, spi
 spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal) {
     account_action action;
-    spisor_status status = begin_action(&action, provider, request, refusal);
+    account_request chosen = *request;
+    spisor_status status = begin_action(&action, provider, &chosen, refusal);
+    if (status == SPISOR_OK && request->is_endpoint_new) {
+        status = endpoint_key_choose(action.item, request->key, &chosen.key, refusal);
+    }
     if (status == SPISOR_OK) {
         status = set_chosen(&action, answer, refusal);
     }
@@ -373,10 +377,30 @@ static spisor_status add_with_key(const account_action *action, cJSON *answer, s
                                                                        : say_key_is_set(action->item, answer);
 }
 
+/** Why the user is asked before the account is added, NULL when nothing speaks against it or they agreed. */
+static const char *warning_of(const account_action *action) {
+    return action->request->is_agreed || keyed_accounts_count(&action->accounts) == 0
+               ? NULL
+               : service_accounts_warning(action->item->service);
+}
+
+static spisor_status ask_to_agree(const char *warning, cJSON *answer) {
+    char *words = text_joined(warning, " Add another one all the same?", NULL);
+    cJSON *ask = words == NULL ? NULL : cJSON_AddObjectToObject(answer, "ask");
+    int whole = ask != NULL && cJSON_AddStringToObject(ask, "input", "agree") != NULL &&
+                cJSON_AddStringToObject(ask, "say", words) != NULL;
+    spisor_memory_release(words);
+    return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
+}
+
 static spisor_status add_checked(const account_action *action, cJSON *answer, spisor_refusal *refusal) {
     spisor_status status = check_name(&action->accounts.list, action->request, refusal);
     if (status == SPISOR_OK) {
         status = check_key_is_new(action, NULL, refusal);
+    }
+    const char *warning = warning_of(action);
+    if (status == SPISOR_OK && warning != NULL) {
+        return ask_to_agree(warning, answer);
     }
     return status == SPISOR_OK ? add_with_key(action, answer, refusal) : status;
 }

@@ -38,6 +38,9 @@
     "\"models\": [\"small\", \"large\"]}, "                                                                         \
     "{\"id\": \"ant\", \"baseUrl\": \"https://ant.example/v1\", \"format\": \"anthropic\", \"models\": [\"opus\"]}]}"
 
+/** The text of services.json the next world is opened with, NULL for none. */
+static const char *world_services = NULL;
+
 static double world_clock = 1700000000000.0;
 
 static inline double world_now(void) {
@@ -256,6 +259,7 @@ static inline void world_open(provider_world *world) {
     world->hooks.secrets = &world->secrets_definition;
     world->hooks.settings.data = world;
     world->hooks.settings.read = world_read_setting;
+    world->hooks.services = world_services;
     world->hooks.now = world_now;
     world->hooks.log = world_log;
     world->hooks.log_data = world;

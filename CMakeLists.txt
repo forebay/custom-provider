@@ -26,7 +26,17 @@ endforeach()
 
 find_package(Threads REQUIRED)
 
+# The connector holds the list as text, so it reads the same one its host shows and needs no path to it.
+set(custom_provider_services ${CMAKE_CURRENT_SOURCE_DIR}/services.json)
+set(custom_provider_generated ${CMAKE_CURRENT_BINARY_DIR}/generated)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${custom_provider_services})
+file(READ ${custom_provider_services} custom_provider_services_bytes HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," custom_provider_services_bytes "${custom_provider_services_bytes}")
+file(CONFIGURE OUTPUT ${custom_provider_generated}/services_text.c
+    CONTENT "#include \"services_text.h\"\n\nconst char SERVICES_TEXT[] = {@custom_provider_services_bytes@0x00};\n" @ONLY)
+
 add_library(custom_provider_objects OBJECT
+    ${custom_provider_generated}/services_text.c
     src/account_actions.c
     src/account_notes.c
     src/account_record.c
@@ -43,9 +53,12 @@ add_library(custom_provider_objects OBJECT
     src/endpoint_origin.c
     src/endpoint_pause.c
     src/endpoint_rules.c
+    src/endpoint_sizes.c
     src/failure.c
     src/keyed_accounts.c
     src/listed_accounts.c
+    src/listed_models.c
+    src/model_question.c
     src/named_headers.c
     src/named_wait.c
     src/model_rests.c
@@ -63,6 +76,7 @@ add_library(custom_provider_objects OBJECT
     src/said_once.c
     src/secret_text.c
     src/serve.c
+    src/service_list.c
     src/serving.c
     src/several_accounts.c
     src/text.c

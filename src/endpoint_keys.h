@@ -20,6 +20,13 @@ spisor_status endpoint_key_find(const weivel_standard_secrets *secrets, const ch
 void endpoint_key_release(char *key);
 
 /**
+ * The key to send to an endpoint being added, into `*chosen`, borrowed: the one given, or a stand-in where it was left out
+ * and the endpoint has no use for one, as its service says or as is usual on the user's own machine and network. REFUSED,
+ * never naming the key, for one no header can carry and where one is needed.
+ */
+spisor_status endpoint_key_choose(const endpoint *asked, const char *given, const char **chosen, spisor_refusal *refusal);
+
+/**
  * Stores the key for the origin of the endpoint's base url. OK; REFUSED for a key no header can carry, never naming it,
  * or when the secrets cannot be written; OUT_OF_MEMORY.
  */

@@ -22,6 +22,9 @@ typedef struct endpoint_resolution {
  */
 int endpoint_check(const endpoint_list *list, size_t index, char **problem);
 
+/** Whether the endpoint could be served if it had a model. */
+int endpoint_lacks_models_alone(const endpoint *item);
+
 /** What the user should know of an endpoint that is served, `http`'s own text, NULL when there is nothing. */
 const char *endpoint_warning(const endpoint *item);
 

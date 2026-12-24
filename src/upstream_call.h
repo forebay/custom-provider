@@ -20,6 +20,7 @@ typedef struct upstream_call {
 
 /** What a request is sent with beside its url and headers. */
 typedef struct upstream_sending {
+    /** NULL for a request without one. */
     const wire_body *body;
     uint32_t idle_milliseconds;
     uint32_t deadline_milliseconds;
