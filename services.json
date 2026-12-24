@@ -1,0 +1,714 @@
+{
+  "$schema": "./services.schema.json",
+  "ready": [
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "said": "many models by one key, some of them free",
+      "notes": [
+        "Models whose name ends in :free cost nothing: 50 requests a day, or 1,000 once you bought 10 credits. All others are paid by use."
+      ],
+      "input": {
+        "endpoint": "openrouter",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "format": "openai"
+      },
+      "record": {
+        "label": "OpenRouter",
+        "service": "openrouter"
+      },
+      "keyAt": "https://openrouter.ai/settings/keys",
+      "modelsAt": {
+        "url": "https://openrouter.ai/api/v1/models",
+        "as": "openai"
+      },
+      "models": [
+        {
+          "id": "z-ai/glm-5.3:free",
+          "context": 1048576,
+          "output": 943718,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "context": 1000000,
+          "output": 65536,
+          "efforts": [
+            "none",
+            "medium",
+            "high"
+          ],
+          "marked": true
+        },
+        {
+          "id": "deepseek/deepseek-v4.1-flash",
+          "context": 1048576,
+          "output": 943718,
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ]
+        },
+        {
+          "id": "openai/gpt-6.2-sol",
+          "context": 1050000,
+          "output": 128000,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "forbidden",
+        "said": "OpenRouter's terms forbid several accounts made to get round its limits, and it says that further accounts or keys do not raise them."
+      },
+      "sources": [
+        {
+          "page": "https://openrouter.ai/docs/api/reference/overview",
+          "read": "2026-12-24",
+          "says": "address, format"
+        },
+        {
+          "page": "https://openrouter.ai/openapi.json",
+          "read": "2026-12-24",
+          "says": "max_completion_tokens, stream_options and reasoning_effort in a chat request"
+        },
+        {
+          "page": "https://openrouter.ai/api/v1/models",
+          "read": "2026-12-24",
+          "says": "the models, their sizes and efforts"
+        },
+        {
+          "page": "https://openrouter.ai/docs/faq",
+          "read": "2026-12-24",
+          "says": "50 and 1,000 free requests a day"
+        },
+        {
+          "page": "https://openrouter.ai/docs/api_reference/limits.md",
+          "read": "2026-12-24",
+          "says": "further accounts or keys do not change the limits"
+        },
+        {
+          "page": "https://openrouter.ai/terms",
+          "read": "2026-12-24",
+          "says": "section 7: no multiple accounts to get round limits"
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "said": "paid by use, cheap",
+      "notes": [
+        "Nothing is free. The price doubles on workdays from 01:00 to 04:00 and from 06:00 to 10:00 UTC."
+      ],
+      "input": {
+        "endpoint": "deepseek",
+        "baseUrl": "https://api.deepseek.com/anthropic/v1",
+        "format": "anthropic"
+      },
+      "record": {
+        "label": "DeepSeek",
+        "service": "deepseek"
+      },
+      "keyAt": "https://platform.deepseek.com/api_keys",
+      "modelsAt": {
+        "url": "https://api.deepseek.com/models",
+        "as": "openai"
+      },
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "context": 1000000,
+          "output": 384000,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "context": 1000000,
+          "output": 384000,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        }
+      ],
+      "accounts": {
+        "rule": "not stated"
+      },
+      "sources": [
+        {
+          "page": "https://api-docs.deepseek.com/quick_start/pricing/",
+          "read": "2026-12-24",
+          "says": "the models, their sizes and prices"
+        },
+        {
+          "page": "https://api-docs.deepseek.com/guides/anthropic_api/",
+          "read": "2026-12-24",
+          "says": "address, format, x-api-key"
+        },
+        {
+          "page": "https://api-docs.deepseek.com/guides/thinking_mode",
+          "read": "2026-12-24",
+          "says": "the efforts"
+        }
+      ]
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "said": "paid by use, or with a Pro or Max plan",
+      "notes": [
+        "The Pro and Max plans include a monthly allowance for use by key in other tools. How large it is, Mistral does not say. The free plan includes none."
+      ],
+      "input": {
+        "endpoint": "mistral",
+        "baseUrl": "https://api.mistral.ai/v1",
+        "format": "openai"
+      },
+      "record": {
+        "label": "Mistral",
+        "service": "mistral",
+        "dialect": "older"
+      },
+      "keyAt": "https://console.mistral.ai/api-keys",
+      "modelsAt": {
+        "url": "https://api.mistral.ai/v1/models",
+        "as": "openai"
+      },
+      "models": [
+        {
+          "id": "mistral-5-flash",
+          "context": 1000000,
+          "output": 256000,
+          "marked": true
+        },
+        {
+          "id": "mistral-large-4-0",
+          "context": 1000000,
+          "marked": true
+        }
+      ],
+      "accounts": {
+        "rule": "limited",
+        "said": "Mistral gives one free organization to a person. Any further one needs a plan or is paid by use."
+      },
+      "sources": [
+        {
+          "page": "https://docs.mistral.ai/openapi.yaml",
+          "read": "2026-12-24",
+          "says": "address, format, max_tokens and no further member, the list of models"
+        },
+        {
+          "page": "https://docs.mistral.ai/models/mistral-5-flash",
+          "read": "2026-12-24",
+          "says": "its sizes"
+        },
+        {
+          "page": "https://docs.mistral.ai/models/mistral-large-4",
+          "read": "2026-12-24",
+          "says": "its window"
+        },
+        {
+          "page": "https://docs.mistral.ai/admin/billing-usage/subscriptions",
+          "read": "2026-12-24",
+          "says": "which plans include use by key, one free organization"
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "said": "paid by use, not part of a ChatGPT plan",
+      "notes": [
+        "A key is paid by use. A ChatGPT plan does not pay for it."
+      ],
+      "input": {
+        "endpoint": "openai",
+        "baseUrl": "https://api.openai.com/v1",
+        "format": "openai-responses"
+      },
+      "record": {
+        "label": "OpenAI",
+        "service": "openai"
+      },
+      "keyAt": "https://platform.openai.com/api-keys",
+      "modelsAt": {
+        "url": "https://api.openai.com/v1/models",
+        "as": "openai"
+      },
+      "models": [
+        {
+          "id": "gpt-6.2-sol",
+          "context": 1050000,
+          "output": 128000,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "gpt-6-luna",
+          "context": 1050000,
+          "output": 128000,
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "gpt-6.3-astra",
+          "context": 1050000,
+          "output": 128000,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "context": 1050000,
+          "output": 128000,
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "not stated"
+      },
+      "sources": [
+        {
+          "page": "https://developers.openai.com/api/docs/models",
+          "read": "2026-12-24",
+          "says": "the models, their sizes and efforts, the Responses format"
+        },
+        {
+          "page": "https://developers.openai.com/api/reference/resources/models/methods/list",
+          "read": "2026-12-24",
+          "says": "address, the list of models"
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "said": "several models free, outside Europe",
+      "notes": [
+        "In the European Economic Area, Switzerland and the United Kingdom, Google's terms allow only paid use in a program such as this one. Whether your own free key counts is not said, so use a paid one there.",
+        "On the free plan Google uses what you send to improve its products."
+      ],
+      "input": {
+        "endpoint": "gemini",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+        "format": "gemini"
+      },
+      "record": {
+        "label": "Google Gemini",
+        "service": "gemini"
+      },
+      "keyAt": "https://aistudio.google.com/apikey",
+      "modelsAt": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models",
+        "as": "gemini"
+      },
+      "models": [
+        {
+          "id": "gemini-helium",
+          "context": 1048576,
+          "output": 65536,
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "marked": true
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "context": 1048576,
+          "output": 65536,
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "marked": true
+        },
+        {
+          "id": "gemini-3.5-flash-lite"
+        },
+        {
+          "id": "gemini-4-carbon",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "not stated"
+      },
+      "sources": [
+        {
+          "page": "https://aistudio.google.com/docs/openai",
+          "read": "2026-12-24",
+          "says": "address, the efforts"
+        },
+        {
+          "page": "https://aistudio.google.com/api-reference/models",
+          "read": "2026-12-24",
+          "says": "the list of models"
+        },
+        {
+          "page": "https://aistudio.google.com/docs/models",
+          "read": "2026-12-24",
+          "says": "the models"
+        },
+        {
+          "page": "https://aistudio.google.com/docs/models/gemini-helium",
+          "read": "2026-12-24",
+          "says": "its sizes and efforts"
+        },
+        {
+          "page": "https://aistudio.google.com/docs/models/gemini-3.8-flash",
+          "read": "2026-12-24",
+          "says": "its sizes and efforts"
+        },
+        {
+          "page": "https://aistudio.google.com/docs/pricing",
+          "read": "2026-12-24",
+          "says": "which models are free, and what Google does with the content"
+        },
+        {
+          "page": "https://aistudio.google.com/docs/terms",
+          "read": "2026-12-24",
+          "says": "only paid services for users in Europe, effective 2026-03-23"
+        }
+      ]
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama on this PC",
+      "said": "free, on your own hardware",
+      "notes": [
+        "Ollama has to run on this PC and to have a model. A model that runs in Ollama's cloud can be used through it too: what you send to such a one leaves the PC.",
+        "On a graphics card with less than 24 GB, Ollama gives a model a window of 4,000 tokens, too little to write code with. Set at least 64,000 in Ollama's settings, if the card has room for it."
+      ],
+      "input": {
+        "endpoint": "ollama",
+        "baseUrl": "http://localhost:11434/v1",
+        "format": "openai"
+      },
+      "record": {
+        "label": "Ollama on this PC",
+        "service": "ollama"
+      },
+      "withoutInputs": [
+        "key"
+      ],
+      "modelsAt": {
+        "url": "http://localhost:11434/v1/models",
+        "as": "openai"
+      },
+      "models": [],
+      "accounts": {
+        "rule": "none"
+      },
+      "sources": [
+        {
+          "page": "https://docs.ollama.com/api/openai-compatibility",
+          "read": "2026-12-24",
+          "says": "address, format, that the key is ignored, the list of models"
+        },
+        {
+          "page": "https://docs.ollama.com/context-length",
+          "read": "2026-12-24",
+          "says": "the window it gives a model, 64,000 for coding tools"
+        },
+        {
+          "page": "https://docs.ollama.com/cloud",
+          "read": "2026-12-24",
+          "says": "cloud models through the local address"
+        }
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "label": "OpenCode Go (plan)",
+      "said": "a monthly plan for open models",
+      "notes": [
+        "Made for coding agents such as Claude Code and OpenCode. Limits hold for five hours, a week and a month."
+      ],
+      "input": {
+        "endpoint": "opencode-go",
+        "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+        "format": "openai"
+      },
+      "record": {
+        "label": "OpenCode Go",
+        "service": "opencode-go",
+        "headers": [
+          {
+            "name": "user-agent",
+            "value": "forebay"
+          },
+          {
+            "name": "x-opencode-session",
+            "from": [
+              "x-opencode-session",
+              "x-claude-code-session-id"
+            ]
+          }
+        ]
+      },
+      "keyAt": "https://opencode.ai/console",
+      "modelsAt": {
+        "url": "https://opencode.ai/inference/go/v1/models",
+        "as": "openai"
+      },
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "context": 1000000,
+          "output": 384000,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "glm-5.4",
+          "context": 1000000,
+          "output": 131072,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "kimi-k3.2-flash",
+          "context": 1048576,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "forbidden",
+        "said": "OpenCode's terms forbid several accounts that get round its limits."
+      },
+      "sources": [
+        {
+          "page": "https://opencode.ai/docs/console/go/",
+          "read": "2026-12-24",
+          "says": "who it is for, the limits, the user agent and the session header"
+        },
+        {
+          "page": "https://opencode.ai/docs/console/harnesses/",
+          "read": "2026-12-24",
+          "says": "address, format"
+        },
+        {
+          "page": "https://opencode.ai/docs/console/api/",
+          "read": "2026-12-24",
+          "says": "the key as a bearer token"
+        },
+        {
+          "page": "https://opencode.ai/inference/go/v1/models",
+          "read": "2026-12-24",
+          "says": "the models, their sizes and efforts"
+        },
+        {
+          "page": "https://opencode.ai/legal/terms-of-service",
+          "read": "2026-12-24",
+          "says": "no multiple accounts to get round limits, effective 2026-11-25"
+        },
+        {
+          "page": "https://code.claude.com/docs/en/llm-gateway-protocol.md",
+          "read": "2026-12-24",
+          "says": "the session header Claude Code sends"
+        }
+      ]
+    },
+    {
+      "id": "minimax",
+      "label": "MiniMax (M Plan)",
+      "said": "a monthly plan for MiniMax models",
+      "notes": [
+        "The key of the M Plan is another one than that for paying by use. It is made for one person who works with a tool, not for jobs that run by themselves."
+      ],
+      "input": {
+        "endpoint": "minimax",
+        "baseUrl": "https://api.minimax.io/anthropic/v1",
+        "format": "anthropic"
+      },
+      "record": {
+        "label": "MiniMax",
+        "service": "minimax"
+      },
+      "keyAt": "https://platform.minimax.io/console/plan",
+      "interactiveOnly": true,
+      "models": [
+        {
+          "id": "MiniMax-M4",
+          "context": 1000000,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "MiniMax-M3.1-Flash",
+          "context": 1000000,
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "not stated"
+      },
+      "sources": [
+        {
+          "page": "https://platform.minimax.io/docs/m-plan/other-tools",
+          "read": "2026-12-24",
+          "says": "address, key"
+        },
+        {
+          "page": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+          "read": "2026-12-24",
+          "says": "format, the models, their window and efforts"
+        },
+        {
+          "page": "https://platform.minimax.io/docs/token-plan/faq",
+          "read": "2026-12-24",
+          "says": "individual, interactive use"
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "label": "Kimi Code (plan)",
+      "said": "a monthly plan for Kimi models",
+      "notes": [
+        "Kimi allows it for interactive use only, not for jobs that run by themselves.",
+        "The window of a million tokens needs the Pro plan for k3.1-pro. k3.2-flash has it on every paid plan."
+      ],
+      "input": {
+        "endpoint": "kimi",
+        "baseUrl": "https://api.kimi.ai/coding/v1",
+        "format": "anthropic"
+      },
+      "record": {
+        "label": "Kimi Code",
+        "service": "kimi",
+        "headers": [
+          {
+            "name": "user-agent",
+            "value": "forebay"
+          }
+        ]
+      },
+      "keyAt": "https://www.kimi.ai/code/console",
+      "interactiveOnly": true,
+      "models": [
+        {
+          "id": "k3.2-flash",
+          "context": 1048576,
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "marked": true
+        },
+        {
+          "id": "k3.1-pro",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ]
+        }
+      ],
+      "accounts": {
+        "rule": "not stated"
+      },
+      "sources": [
+        {
+          "page": "https://www.kimi.com/code/docs/en/",
+          "read": "2026-12-24",
+          "says": "address, the models, that the user agent must be true"
+        },
+        {
+          "page": "https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html",
+          "read": "2026-12-24",
+          "says": "format, how the key is sent"
+        },
+        {
+          "page": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+          "read": "2026-12-24",
+          "says": "their windows and efforts"
+        },
+        {
+          "page": "https://www.kimi.com/code/docs/en/kimi-code/community-guidelines.html",
+          "read": "2026-12-24",
+          "says": "interactive use only"
+        }
+      ]
+    }
+  ]
+}
