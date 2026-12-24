@@ -13,7 +13,7 @@
 
 #define PLACE_BYTES 56
 #define HANDLE_ARGUMENT_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_handle_argument, account)
-#define REQUEST_SHAPE SPISOR_SHAPE_THROUGH(forebay_ir_request, extensions)
+#define REQUEST_SHAPE SPISOR_SHAPE_THROUGH(forebay_ir_request, shows_thinking)
 #define HANDLE_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_handle_answer, account)
 #define NEXT_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_next_answer, failure)
 #define MODELS_ANSWER_SHAPE SPISOR_SHAPE_THROUGH(forebay_connector_models_answer, storage)

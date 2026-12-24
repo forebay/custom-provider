@@ -291,7 +291,8 @@ Under 2023-06-01 they are taken by the models up to Claude 4.6 without thinking;
 `temperature` of 1 and a `top_p` of 0.99 and no `top_k`, and every model refuses `temperature` and `top_p` together.
 Such a request goes out as the client sent it and the API's 400 comes back.
 
-Every `anthropic-beta` header of the client goes on, joined into one; no other header of the client does but
+Every `anthropic-beta` header of the client goes on, joined into one, which the connector's models answer asks a proxy for
+while a provider of that format is there; no other header of the client does but
 those the provider's `headers` take. The provider's id is the request's route key, so a route plugin such as `proxy-pool`
 can keep one proxy per provider.
 

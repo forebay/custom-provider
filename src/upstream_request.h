@@ -11,6 +11,9 @@
 /** Why a request in `format` cannot name `model`, a static text, NULL when it can or the format is NULL. */
 const char *upstream_model_problem(const wire_format *format, const char *model);
 
+/** The client's header a request to the provider goes on with by its format, in lower case, NULL for none. */
+const char *upstream_client_header(const provider *asked);
+
 /** What decides an upstream request's url and headers. Every member is borrowed until the request is built. */
 typedef struct upstream_target {
     const provider *provider;

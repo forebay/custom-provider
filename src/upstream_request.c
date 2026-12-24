@@ -26,6 +26,10 @@ const char *upstream_model_problem(const wire_format *format, const char *model)
                : NULL;
 }
 
+const char *upstream_client_header(const provider *asked) {
+    return is_format(asked->format, ANTHROPIC) ? ANTHROPIC_BETA : NULL;
+}
+
 /** The provider's base url without the slashes it ends with, freed by the caller; NULL out of memory. */
 static char *base_of(const provider *served) {
     char *base = spisor_memory_duplicate_text(served->base_url);

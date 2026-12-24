@@ -58,7 +58,8 @@ static void asks_for_the_headers_its_providers_take_from_the_client(void) {
     connector_world world;
     forebay_connector_models_answer answer = SPISOR_INIT(forebay_connector_models_answer);
     world_open(&world);
-    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK && answer.asked_header_count == 0);
+    CHECK(world.definition->models(world.definition->context, &answer, NULL) == SPISOR_OK);
+    CHECK(answer.asked_header_count == 1 && strcmp(answer.asked_headers[0], "anthropic-beta") == 0);
     world.definition->release_models_answer(world.definition->context, &answer);
     world_set(&world, "{\"providers\": ["
                       "{\"id\": \"quark\", \"baseUrl\": \"https://quark.example/v1\", \"format\": \"openai\", \"models\": [\"a\"], "

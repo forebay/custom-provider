@@ -5,6 +5,7 @@
 #include "named_headers.h"
 #include "spisor/allocation.h"
 #include "text.h"
+#include "upstream_request.h"
 
 static size_t usable_model_count(const provider_list *providers) {
     size_t count = 0;
@@ -56,11 +57,11 @@ static void free_asked_headers(const char *const *names, size_t count) {
     spisor_memory_release((void *)names);
 }
 
-static size_t asked_header_count(const provider_list *providers) {
+static size_t most_asked_headers(const provider_list *providers) {
     size_t count = 0;
     for (size_t index = 0; index < providers->count; index++) {
         const provider *item = &providers->items[index];
-        count += item->problem == NULL ? named_headers_asked_count(item->headers) : 0;
+        count += item->problem == NULL ? 1 + named_headers_asked_count(item->headers) : 0;
     }
     return count;
 }
@@ -74,26 +75,36 @@ static int is_listed(const char *const *names, size_t count, const char *name) {
     return 0;
 }
 
-/** Adds each header the provider's requests take from the client that is not listed yet; 0 out of memory. */
-static int add_asked_headers(const provider *item, const char **names, size_t *count) {
-    size_t asked = item->problem == NULL ? named_headers_asked_count(item->headers) : 0;
-    for (size_t index = 0; index < asked; index++) {
-        const char *name = named_headers_asked(item->headers, index);
-        if (is_listed(names, *count, name)) {
-            continue;
-        }
-        char *copy = text_joined(name, NULL);
-        if (copy == NULL) {
-            return 0;
-        }
-        text_make_lower_case(copy);
-        names[(*count)++] = copy;
+/** Adds the name in lower case unless it is listed; 0 out of memory. */
+static int add_asked_header(const char *name, const char **names, size_t *count) {
+    if (is_listed(names, *count, name)) {
+        return 1;
     }
+    char *copy = text_joined(name, NULL);
+    if (copy == NULL) {
+        return 0;
+    }
+    text_make_lower_case(copy);
+    names[(*count)++] = copy;
     return 1;
 }
 
+/** Adds each header the provider's requests take from the client, by its format or its setting; 0 out of memory. */
+static int add_asked_headers(const provider *item, const char **names, size_t *count) {
+    if (item->problem != NULL) {
+        return 1;
+    }
+    const char *format_asks = upstream_client_header(item);
+    int is_added = format_asks == NULL || add_asked_header(format_asks, names, count);
+    size_t asked = named_headers_asked_count(item->headers);
+    for (size_t index = 0; is_added && index < asked; index++) {
+        is_added = add_asked_header(named_headers_asked(item->headers, index), names, count);
+    }
+    return is_added;
+}
+
 static int fill_asked_headers(const provider_list *providers, forebay_connector_models_answer *answer) {
-    size_t most = asked_header_count(providers);
+    size_t most = most_asked_headers(providers);
     size_t count = 0;
     const char **names = most == 0 ? NULL : spisor_memory_allocate_zeroed(most, sizeof *names);
     int is_filled = most == 0 || names != NULL;
