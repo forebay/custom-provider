@@ -1,7 +1,7 @@
-#ifndef CUSTOM_PROVIDER_ACCOUNT_RECORD_H
-#define CUSTOM_PROVIDER_ACCOUNT_RECORD_H
+#ifndef CUSTOM_CONNECTOR_ACCOUNT_RECORD_H
+#define CUSTOM_CONNECTOR_ACCOUNT_RECORD_H
 
-/** @file One account as an endpoint's store keeps it: the members this plugin reads and writes, some the accounts service's own. */
+/** @file One account as a provider's store keeps it: the members this plugin reads and writes, some the accounts service's own. */
 
 #include "account_store.h"
 
@@ -31,14 +31,14 @@ typedef struct account_changes {
 } account_changes;
 
 /** Lays the changes over the account, adding it when the store has none. */
-spisor_status account_record_write(const endpoint_accounts *accounts, const char *store, const char *account,
+spisor_status account_record_write(const provider_accounts *accounts, const char *store, const char *account,
                                    const account_changes *changes, spisor_refusal *refusal);
 
 /** Lists the store; the answer is released with account_records_release whatever is answered. */
-spisor_status account_records_list(const endpoint_accounts *accounts, const char *store, forebay_accounts_list_answer *listed,
+spisor_status account_records_list(const provider_accounts *accounts, const char *store, forebay_accounts_list_answer *listed,
                                    spisor_refusal *refusal);
 
-void account_records_release(const endpoint_accounts *accounts, forebay_accounts_list_answer *listed);
+void account_records_release(const provider_accounts *accounts, forebay_accounts_list_answer *listed);
 
 /** The record's id, NULL for none. */
 const char *account_record_id(const spisor_value *record);

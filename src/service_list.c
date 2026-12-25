@@ -74,7 +74,7 @@ int service_model_named(const spisor_value *service, const char *model, service_
     if (listed == NULL) {
         return 0;
     }
-    known->sizes = endpoint_sizes_read(listed);
+    known->sizes = provider_sizes_read(listed);
     known->efforts = effort_list_read(member(listed, "efforts"));
     return 1;
 }

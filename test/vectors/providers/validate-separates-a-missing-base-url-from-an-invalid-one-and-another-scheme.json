@@ -1,0 +1,40 @@
+{
+  "source": "EndpointRulesTest.separatesAMissingBaseUrlFromAnUnparseableOneAndAWrongScheme",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      {
+        "id": "a",
+        "label": "Groq",
+        "baseUrl": "",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "b",
+        "label": "Groq",
+        "baseUrl": "api.groq.com",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "c",
+        "label": "Groq",
+        "baseUrl": "ftp://api.groq.com",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    "base URL is required",
+    "base URL is not a valid URL",
+    "base URL must be http or https"
+  ]
+}

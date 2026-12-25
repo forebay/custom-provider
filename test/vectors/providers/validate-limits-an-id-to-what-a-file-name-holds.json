@@ -1,0 +1,30 @@
+{
+  "source": "new",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      },
+      {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ]
+  },
+  "result": [
+    null,
+    "provider id may have at most 128 characters"
+  ]
+}

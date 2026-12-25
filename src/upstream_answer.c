@@ -29,7 +29,7 @@ void upstream_answer_release_response(const forebay_ir_response *response) {
 
 static spisor_status answer_unusable(serving *request, const char *why) {
     own_failure failure = {BAD_ANSWER_STATUS, FOREBAY_REPLY_PROVIDER_FAILURE, NULL, {0, 0}};
-    return serving_answer_about_endpoint(request, failure, "custom-provider: the answer of provider ", why);
+    return serving_answer_about_provider(request, failure, "custom-connector: the answer of provider ", why);
 }
 
 static reply_source source_of(serving *request) {
@@ -39,10 +39,10 @@ static reply_source source_of(serving *request) {
 }
 
 /** Answers with the stream when it opened, else saying why it did not. */
-static spisor_status answer_opened(serving *request, spisor_status opened, forebay_provider_stream *stream,
+static spisor_status answer_opened(serving *request, spisor_status opened, forebay_connector_stream *stream,
                                    const char *why) {
     if (opened == SPISOR_OK) {
-        request->answer->kind = FOREBAY_PROVIDER_HANDLE_STREAM;
+        request->answer->kind = FOREBAY_CONNECTOR_HANDLE_STREAM;
         request->answer->stream = stream;
     }
     return serving_is_refusal(opened) ? serving_answer_thrown(request, why) : opened;
@@ -50,7 +50,7 @@ static spisor_status answer_opened(serving *request, spisor_status opened, foreb
 
 static spisor_status answer_stream(serving *request) {
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    forebay_provider_stream *stream = NULL;
+    forebay_connector_stream *stream = NULL;
     const reply_source source = source_of(request);
     spisor_status status = reply_stream_open(&source, &stream, &refusal);
     status = answer_opened(request, status, stream, refusal.detail);
@@ -72,16 +72,16 @@ static size_t sent_headers(const runtime_http_response *response, forebay_pair *
 
 /** Hands on the failure, whose body it takes. */
 static spisor_status answer_failure(serving *request, upstream_failure *failure) {
-    endpoint_report verdict;
-    double now = request->provider->hooks.now();
-    if (failure_verdict(&request->provider->hooks.formats, failure, now, &verdict) != SPISOR_OK) {
+    provider_report verdict;
+    double now = request->connector->hooks.now();
+    if (failure_verdict(&request->connector->hooks.formats, failure, now, &verdict) != SPISOR_OK) {
         spisor_memory_release(failure->body);
         return SPISOR_OUT_OF_MEMORY;
     }
     verdict.model = request->resolution.model;
     serving_report(request, &verdict);
     failure->status = failure_status_told(&verdict);
-    request->answer->kind = FOREBAY_PROVIDER_HANDLE_FAILURE;
+    request->answer->kind = FOREBAY_CONNECTOR_HANDLE_FAILURE;
     request->answer->failure =
         failure_of_upstream(failure, serving_retry_until(verdict.has_reset_at, verdict.reset_at, now), request->key);
     return request->answer->failure == NULL ? SPISOR_OUT_OF_MEMORY : SPISOR_OK;
@@ -96,14 +96,14 @@ static spisor_status answer_response(serving *request, wire_response *decoded) {
     served->decoded = *decoded;
     memset(decoded, 0, sizeof *decoded);
     served->response = *served->decoded.response;
-    request->answer->kind = FOREBAY_PROVIDER_HANDLE_RESPONSE;
+    request->answer->kind = FOREBAY_CONNECTOR_HANDLE_RESPONSE;
     request->answer->response = &served->response;
     return SPISOR_OK;
 }
 
 /** @implNote Events, since a proxy writes a RESPONSE as plain JSON, which a client waiting for a stream cannot read. */
 static spisor_status answer_as_stream(serving *request, wire_response *decoded) {
-    forebay_provider_stream *stream = NULL;
+    forebay_connector_stream *stream = NULL;
     const reply_source source = source_of(request);
     spisor_status status = reply_stream_of_answer(&source, decoded, &stream);
     return answer_opened(request, status, stream, "its whole answer cannot be told as a stream");
@@ -184,7 +184,7 @@ static spisor_status answer_whole(serving *request) {
 }
 
 /**
- * Whether the endpoint refused the request for thinking given back to it.
+ * Whether the provider refused the request for thinking given back to it.
  *
  * @implNote OpenAI answers with the code `invalid_encrypted_content`, xAI with a message naming `encrypted_content`.
  */
@@ -194,7 +194,7 @@ static int refuses_thinking(const serving *request, const upstream_body *body) {
            strstr(body->bytes, SEALED_THINKING) != NULL;
 }
 
-/** Hands on the refusal, unless it is of thinking the endpoint could not read, which is left for another try. */
+/** Hands on the refusal, unless it is of thinking the provider could not read, which is left for another try. */
 static spisor_status take_refusal(serving *request, upstream_body *body) {
     if (refuses_thinking(request, body)) {
         request->is_thinking_refused = 1;

@@ -6,16 +6,16 @@
 #include "account_record.h"
 #include "spisor/allocation.h"
 
-/** Named apart from every endpoint's own store, `endpoint.<id>.json`. */
+/** Named apart from every provider's own store, `provider.<id>.json`. */
 #define NOTES "keys.json"
 #define ACCOUNTS_MEMBER "accounts"
 
 int is_account_id(const char *id) {
     size_t length = id == NULL ? 0 : strlen(id);
-    return length > 0 && length < ENDPOINT_ACCOUNT_BYTES - 2 && id[0] != '0' && strspn(id, "0123456789") == length;
+    return length > 0 && length < PROVIDER_ACCOUNT_BYTES - 2 && id[0] != '0' && strspn(id, "0123456789") == length;
 }
 
-char *account_notes_path(const endpoint_accounts *accounts) {
+char *account_notes_path(const provider_accounts *accounts) {
     return account_store_named(accounts, NOTES);
 }
 
@@ -41,7 +41,7 @@ static int read_ids(const spisor_value *note, noted_accounts *noted) {
     for (size_t index = 0; noted->ids != NULL && index < count; index++) {
         const spisor_value *id = &listed->items[index];
         if (id->kind == SPISOR_VALUE_TEXT && is_account_id(id->text) && !noted_accounts_hold(noted, id->text)) {
-            snprintf(noted->ids[noted->count++], ENDPOINT_ACCOUNT_BYTES, "%s", id->text);
+            snprintf(noted->ids[noted->count++], PROVIDER_ACCOUNT_BYTES, "%s", id->text);
         }
     }
     return noted->ids != NULL;
@@ -57,7 +57,7 @@ static const spisor_value *note_of(const forebay_accounts_list_answer *notes, co
     return NULL;
 }
 
-spisor_status account_notes_read(const endpoint_accounts *accounts, const char *id, noted_accounts *noted,
+spisor_status account_notes_read(const provider_accounts *accounts, const char *id, noted_accounts *noted,
                                  spisor_refusal *refusal) {
     static const spisor_value NOTHING = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, NULL, 0};
     forebay_accounts_list_answer notes;
@@ -76,7 +76,7 @@ spisor_status account_notes_read(const endpoint_accounts *accounts, const char *
     return status;
 }
 
-static spisor_status write_note(const endpoint_accounts *accounts, const char *id, const noted_accounts *noted,
+static spisor_status write_note(const provider_accounts *accounts, const char *id, const noted_accounts *noted,
                                 spisor_refusal *refusal) {
     const spisor_value name = {SPISOR_VALUE_TEXT, 0, 0, id, strlen(id), NULL, NULL, 0};
     spisor_value *ids = spisor_memory_allocate_zeroed(noted->count + 1, sizeof *ids);
@@ -100,19 +100,19 @@ static spisor_status write_note(const endpoint_accounts *accounts, const char *i
     return status;
 }
 
-spisor_status account_notes_add(const endpoint_accounts *accounts, const char *id, const char *account,
+spisor_status account_notes_add(const provider_accounts *accounts, const char *id, const char *account,
                                 spisor_refusal *refusal) {
     noted_accounts noted;
     spisor_status status = account_notes_read(accounts, id, &noted, refusal);
     if (status == SPISOR_OK && !noted_accounts_hold(&noted, account)) {
-        snprintf(noted.ids[noted.count++], ENDPOINT_ACCOUNT_BYTES, "%s", account);
+        snprintf(noted.ids[noted.count++], PROVIDER_ACCOUNT_BYTES, "%s", account);
         status = write_note(accounts, id, &noted, refusal);
     }
     noted_accounts_free(&noted);
     return status;
 }
 
-spisor_status account_notes_drop(const endpoint_accounts *accounts, const char *id, const char *account,
+spisor_status account_notes_drop(const provider_accounts *accounts, const char *id, const char *account,
                                  spisor_refusal *refusal) {
     noted_accounts noted;
     size_t kept = 0;

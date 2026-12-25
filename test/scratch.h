@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_TEST_SCRATCH_H
-#define CUSTOM_PROVIDER_TEST_SCRATCH_H
+#ifndef CUSTOM_CONNECTOR_TEST_SCRATCH_H
+#define CUSTOM_CONNECTOR_TEST_SCRATCH_H
 
 #include <stdio.h>
 #include <time.h>
@@ -17,7 +17,7 @@
 /** A fresh folder per call, under one unique to this run, so a re-run never sees old state. */
 static inline void scratch_folder(char *folder, size_t capacity) {
     static int made = 0;
-    snprintf(folder, capacity, "%s/run-%ld-%d/case-%d", CUSTOM_PROVIDER_SCRATCH_PATH, (long)time(NULL),
+    snprintf(folder, capacity, "%s/run-%ld-%d/case-%d", CUSTOM_CONNECTOR_SCRATCH_PATH, (long)time(NULL),
              (int)scratch_process_id(), ++made);
     spisor_make_directories(folder);
 }

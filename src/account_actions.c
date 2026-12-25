@@ -3,14 +3,14 @@
 #include <string.h>
 
 #include "account_terms.h"
-#include "endpoint_keys.h"
-#include "endpoint_rules.h"
+#include "provider_keys.h"
+#include "provider_rules.h"
 #include "keyed_accounts.h"
 #include "spisor/allocation.h"
 #include "text.h"
 
-#define REPAIR_FIX "repair the endpoints setting, then set the key again"
-/** For an endpoint being added, which nothing keeps once this refuses it. */
+#define REPAIR_FIX "repair the providers setting, then set the key again"
+/** For a provider being added, which nothing keeps once this refuses it. */
 #define CORRECT_FIX "correct it and send it again, since nothing was saved"
 #define REPLACED_KEY "It replaces the key that was kept from before."
 #define UNCHECKED_KEY "The key is not checked yet: the first prompt will show whether it is right."
@@ -20,12 +20,12 @@
 #define DIGITS "0123456789"
 #define LETTERS "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-/** One action under way: the endpoint it is on, its settings, its accounts with their keys, and the lock it holds. */
+/** One action under way: the provider it is on, its settings, its accounts with their keys, and the lock it holds. */
 typedef struct account_action {
-    const custom_provider *provider;
+    const custom_connector *connector;
     const account_request *request;
-    provider_settings settings;
-    const endpoint *item;
+    connector_settings settings;
+    const provider *item;
     keyed_accounts accounts;
     patient_lock *lock;
 } account_action;
@@ -36,23 +36,23 @@ static spisor_status refuse_with(spisor_refusal *refusal, char *detail, const ch
     return status;
 }
 
-static spisor_status refuse_endpoint(const account_request *request, const endpoint *found, spisor_refusal *refusal) {
+static spisor_status refuse_provider(const account_request *request, const provider *found, spisor_refusal *refusal) {
     char *detail = found == NULL
-                       ? text_joined("the endpoints setting holds no provider called ", request->endpoint, NULL)
-                       : text_joined("the provider ", request->endpoint, " cannot be used: ", found->problem, NULL);
+                       ? text_joined("the providers setting holds no provider called ", request->provider, NULL)
+                       : text_joined("the provider ", request->provider, " cannot be used: ", found->problem, NULL);
     return refuse_with(refusal, detail, request->base_url != NULL ? CORRECT_FIX : REPAIR_FIX);
 }
 
-/** What is done to an account while its endpoint's lock is held. */
-typedef spisor_status (*locked_change)(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+/** What is done to an account while its provider's lock is held. */
+typedef spisor_status (*locked_change)(const provider_accounts *accounts, const char *id, const char *account, double now,
                                        spisor_refusal *refusal);
 
-static spisor_status change_locked(const custom_provider *provider, const char *id, const char *account,
+static spisor_status change_locked(const custom_connector *connector, const char *id, const char *account,
                                    locked_change change, spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
-    const lock_waiter waiter = custom_provider_waiter(provider);
+    const connector_hooks *hooks = &connector->hooks;
+    const lock_waiter waiter = custom_connector_waiter(connector);
     patient_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
+    spisor_status status = provider_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
         status = change(&hooks->accounts, id, account, hooks->now(), refusal);
     }
@@ -60,67 +60,67 @@ static spisor_status change_locked(const custom_provider *provider, const char *
     return status;
 }
 
-static spisor_status mend(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+static spisor_status mend(const provider_accounts *accounts, const char *id, const char *account, double now,
                           spisor_refusal *refusal) {
     (void)account;
     (void)now;
-    return endpoint_accounts_mend(accounts, id, refusal);
+    return provider_accounts_mend(accounts, id, refusal);
 }
 
-/** How long an action waits for another one: until the provider ends or its user would think that nothing happens. */
+/** How long an action waits for another one: until the connector ends or its user would think that nothing happens. */
 typedef struct action_wait {
-    const custom_provider *provider;
+    const custom_connector *connector;
     double began;
 } action_wait;
 
 static int is_over(const void *data) {
     const action_wait *wait = data;
-    const lock_waiter ending = custom_provider_waiter(wait->provider);
-    return ending.is_over(ending.data) || wait->provider->hooks.now() - wait->began >= PATIENCE_MILLISECONDS;
+    const lock_waiter ending = custom_connector_waiter(wait->connector);
+    return ending.is_over(ending.data) || wait->connector->hooks.now() - wait->began >= PATIENCE_MILLISECONDS;
 }
 
 /**
- * Has every other action on the endpoint wait, and mends its accounts' list when it is damaged, which nothing else can.
+ * Has every other action on the provider wait, and mends its accounts' list when it is damaged, which nothing else can.
  *
  * @implNote The other one may wait for its user to unlock the secrets, so this one says after a while what it waits for.
  */
-static spisor_status lock_actions(const custom_provider *provider, const char *id, patient_lock **lock, spisor_refusal *refusal) {
-    const action_wait wait = {provider, provider->hooks.now()};
+static spisor_status lock_actions(const custom_connector *connector, const char *id, patient_lock **lock, spisor_refusal *refusal) {
+    const action_wait wait = {connector, connector->hooks.now()};
     const lock_waiter waiter = {is_over, &wait};
-    spisor_status status = endpoint_actions_lock(&provider->hooks.accounts, id, &waiter, lock, refusal);
-    return status == SPISOR_OK ? change_locked(provider, id, NULL, mend, refusal) : status;
+    spisor_status status = provider_actions_lock(&connector->hooks.accounts, id, &waiter, lock, refusal);
+    return status == SPISOR_OK ? change_locked(connector, id, NULL, mend, refusal) : status;
 }
 
-/** Reads the usable endpoint the request names and, no other action on it meanwhile, its accounts; ended with end_action whatever it answers. */
-static spisor_status begin_action(account_action *action, const custom_provider *provider, const account_request *request,
+/** Reads the usable provider the request names and, no other action on it meanwhile, its accounts; ended with end_action whatever it answers. */
+static spisor_status begin_action(account_action *action, const custom_connector *connector, const account_request *request,
                                   spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
+    const connector_hooks *hooks = &connector->hooks;
     memset(action, 0, sizeof *action);
-    action->provider = provider;
+    action->connector = connector;
     action->request = request;
-    spisor_status status = provider_settings_read(&hooks->settings, hooks->http, &action->settings, refusal);
+    spisor_status status = connector_settings_read(&hooks->settings, hooks->http, &action->settings, refusal);
     if (status != SPISOR_OK) {
         return status;
     }
-    action->item = endpoint_named(&action->settings.endpoints, action->request->endpoint);
+    action->item = provider_named(&action->settings.providers, action->request->provider);
     if (action->item == NULL || action->item->problem != NULL) {
-        return refuse_endpoint(action->request, action->item, refusal);
+        return refuse_provider(action->request, action->item, refusal);
     }
-    status = lock_actions(provider, action->item->id, &action->lock, refusal);
+    status = lock_actions(connector, action->item->id, &action->lock, refusal);
     return status == SPISOR_OK ? keyed_accounts_of(hooks, action->item, &action->accounts, refusal) : status;
 }
 
 static void end_action(account_action *action) {
     patient_lock_release(action->lock);
     keyed_accounts_free(&action->accounts);
-    provider_settings_release(&action->settings);
+    connector_settings_release(&action->settings);
 }
 
 /** `1 (main), 2 (work)`, freed by the caller; NULL out of memory. */
-static char *all_told(const endpoint_account_list *list) {
+static char *all_told(const provider_account_list *list) {
     char *told = spisor_memory_duplicate_text("");
     for (size_t index = 0; told != NULL && index < list->count; index++) {
-        const endpoint_account *account = &list->items[index];
+        const provider_account *account = &list->items[index];
         const char *between = index == 0 ? "" : ", ";
         char *longer = account->name == NULL
                            ? text_joined(told, between, account->id, NULL)
@@ -131,7 +131,7 @@ static char *all_told(const endpoint_account_list *list) {
     return told;
 }
 
-static spisor_status ask_which(const endpoint_account_list *list, cJSON *answer) {
+static spisor_status ask_which(const provider_account_list *list, cJSON *answer) {
     char *told = all_told(list);
     char *say = told == NULL ? NULL : text_joined("Which account? Type its number: ", told, NULL);
     cJSON *ask = say == NULL ? NULL : cJSON_AddObjectToObject(answer, "ask");
@@ -142,7 +142,7 @@ static spisor_status ask_which(const endpoint_account_list *list, cJSON *answer)
     return asked ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-static spisor_status refuse_unknown_account(const endpoint_account_list *list, const char *account, spisor_refusal *refusal) {
+static spisor_status refuse_unknown_account(const provider_account_list *list, const char *account, spisor_refusal *refusal) {
     char *told = all_told(list);
     char *detail = told == NULL ? NULL
                                 : text_joined("the provider has no account ", account, ", its accounts are ", told, NULL);
@@ -150,8 +150,8 @@ static spisor_status refuse_unknown_account(const endpoint_account_list *list, c
     return refuse_with(refusal, detail, "name one of them by its number or its name");
 }
 
-static const endpoint_account *account_called(const endpoint_account_list *list, const char *called) {
-    const endpoint_account *found = endpoint_accounts_find(list, called);
+static const provider_account *account_called(const provider_account_list *list, const char *called) {
+    const provider_account *found = provider_accounts_find(list, called);
     for (size_t index = 0; found == NULL && index < list->count; index++) {
         const char *name = list->items[index].name;
         found = name != NULL && text_equals_ignoring_case(name, called) ? &list->items[index] : NULL;
@@ -183,7 +183,7 @@ static int looks_like_key(const char *text, const char *key) {
 }
 
 /** The account the request is on, into `*chosen`, left NULL with the question in `answer` when it may be any of several. */
-static spisor_status choose(const account_request *request, const endpoint_account_list *list, const endpoint_account **chosen,
+static spisor_status choose(const account_request *request, const provider_account_list *list, const provider_account **chosen,
                             cJSON *answer, spisor_refusal *refusal) {
     *chosen = NULL;
     if (request->account != NULL && request->account[0] != '\0') {
@@ -201,14 +201,14 @@ static spisor_status choose(const account_request *request, const endpoint_accou
 }
 
 /** Forgets the account and the note of its key. */
-static spisor_status drop_account(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+static spisor_status drop_account(const provider_accounts *accounts, const char *id, const char *account, double now,
                                   spisor_refusal *refusal) {
     (void)now;
     spisor_status status = account_notes_drop(accounts, id, account, refusal);
-    return status == SPISOR_OK ? endpoint_accounts_remove(accounts, id, account, refusal) : status;
+    return status == SPISOR_OK ? provider_accounts_remove(accounts, id, account, refusal) : status;
 }
 
-static spisor_status note_key(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+static spisor_status note_key(const provider_accounts *accounts, const char *id, const char *account, double now,
                               spisor_refusal *refusal) {
     (void)now;
     return account_notes_add(accounts, id, account, refusal);
@@ -221,16 +221,16 @@ static spisor_status note_key(const endpoint_accounts *accounts, const char *id,
  * told apart by the time the renewal marks.
  */
 static spisor_status replace_key(const account_action *action, const char *account, spisor_refusal *refusal) {
-    const custom_provider *provider = action->provider;
+    const custom_connector *connector = action->connector;
     const char *id = action->item->id;
-    spisor_status status = change_locked(provider, id, account, endpoint_accounts_renew, refusal);
+    spisor_status status = change_locked(connector, id, account, provider_accounts_renew, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_key_store(provider->hooks.secrets, action->item, account, action->request->key, refusal);
+        status = provider_key_store(connector->hooks.secrets, action->item, account, action->request->key, refusal);
     }
-    return status == SPISOR_OK ? change_locked(provider, id, account, endpoint_accounts_renew, refusal) : status;
+    return status == SPISOR_OK ? change_locked(connector, id, account, provider_accounts_renew, refusal) : status;
 }
 
-static spisor_status refuse_known_key(const endpoint_account *holder, spisor_refusal *refusal) {
+static spisor_status refuse_known_key(const provider_account *holder, spisor_refusal *refusal) {
     char *told = account_told(holder);
     char *detail = told == NULL ? NULL : text_joined("this is the key ", told, " already has, so nothing was saved", NULL);
     spisor_memory_release(told);
@@ -238,33 +238,33 @@ static spisor_status refuse_known_key(const endpoint_account *holder, spisor_ref
 }
 
 /** Refuses the request's key when an account other than `meant`, NULL for a new one, has it. */
-static spisor_status check_key_is_new(const account_action *action, const endpoint_account *meant, spisor_refusal *refusal) {
-    const endpoint_account_list *list = &action->accounts.list;
+static spisor_status check_key_is_new(const account_action *action, const provider_account *meant, spisor_refusal *refusal) {
+    const provider_account_list *list = &action->accounts.list;
     spisor_status status = SPISOR_OK;
     for (size_t index = 0; status == SPISOR_OK && index < list->count; index++) {
         char *key = NULL;
         if (&list->items[index] == meant || !action->accounts.has_key[index]) {
             continue;
         }
-        status = endpoint_key_read(action->provider->hooks.secrets, action->item, list->items[index].id, &key, refusal);
+        status = provider_key_read(action->connector->hooks.secrets, action->item, list->items[index].id, &key, refusal);
         if (status == SPISOR_OK && strcmp(key, action->request->key) == 0) {
             status = refuse_known_key(&list->items[index], refusal);
         }
-        endpoint_key_release(key);
+        provider_key_release(key);
         status = status == SPISOR_NONE ? SPISOR_OK : status;
     }
     return status;
 }
 
 static spisor_status say_has_key(cJSON *answer, const char *id, int has_key) {
-    return cJSON_AddStringToObject(answer, "endpoint", id) != NULL &&
+    return cJSON_AddStringToObject(answer, "provider", id) != NULL &&
                    cJSON_AddBoolToObject(answer, "hasKey", has_key) != NULL
                ? SPISOR_OK
                : SPISOR_OUT_OF_MEMORY;
 }
 
-static spisor_status say_key_is_set(const endpoint *item, cJSON *answer) {
-    const char *warning = endpoint_warning(item);
+static spisor_status say_key_is_set(const provider *item, cJSON *answer) {
+    const char *warning = provider_warning(item);
     spisor_status status = say_has_key(answer, item->id, 1);
     return status == SPISOR_OK && warning != NULL && cJSON_AddStringToObject(answer, "warning", warning) == NULL
                ? SPISOR_OUT_OF_MEMORY
@@ -273,14 +273,14 @@ static spisor_status say_key_is_set(const endpoint *item, cJSON *answer) {
 
 /** Stores the key of the account the user chose, noted first; asks when it may be any of several. */
 static spisor_status set_chosen(const account_action *action, cJSON *answer, spisor_refusal *refusal) {
-    const endpoint_account *chosen = NULL;
+    const provider_account *chosen = NULL;
     spisor_status status = choose(action->request, &action->accounts.list, &chosen, answer, refusal);
     if (status != SPISOR_OK || chosen == NULL) {
         return status;
     }
     status = check_key_is_new(action, chosen, refusal);
     if (status == SPISOR_OK) {
-        status = change_locked(action->provider, action->item->id, chosen->id, note_key, refusal);
+        status = change_locked(action->connector, action->item->id, chosen->id, note_key, refusal);
     }
     if (status == SPISOR_OK) {
         status = replace_key(action, chosen->id, refusal);
@@ -288,16 +288,16 @@ static spisor_status set_chosen(const account_action *action, cJSON *answer, spi
     return status == SPISOR_OK ? say_key_is_set(action->item, answer) : status;
 }
 
-spisor_status account_check_address(const account_request *request, const endpoint *found, spisor_refusal *refusal) {
+spisor_status account_check_address(const account_request *request, const provider *found, spisor_refusal *refusal) {
     if (request->base_url == NULL || strcmp(request->base_url, found->base_url) == 0) {
         return SPISOR_OK;
     }
-    char *detail = text_joined(request->endpoint, " stands for another address by now, so the key was sent nowhere", NULL);
+    char *detail = text_joined(request->provider, " stands for another address by now, so the key was sent nowhere", NULL);
     return refuse_with(refusal, detail, "another window may be adding one of that name, so try again in a moment");
 }
 
 /** Says of a key just stored that it replaced one, and that nobody told yet whether it is right unless its service did. */
-static spisor_status say_of_first(const endpoint *item, const char *given, int replaces, cJSON *answer) {
+static spisor_status say_of_first(const provider *item, const char *given, int replaces, cJSON *answer) {
     int is_known = given == NULL || *given == '\0' || service_checks_keys(item->service);
     if (is_known && !replaces) {
         return SPISOR_OK;
@@ -308,12 +308,12 @@ static spisor_status say_of_first(const endpoint *item, const char *given, int r
     return whole ? SPISOR_OK : SPISOR_OUT_OF_MEMORY;
 }
 
-/** Whether the first account of that name and address, the one a new endpoint's key becomes, has kept a key. */
+/** Whether the first account of that name and address, the one a new provider's key becomes, has kept a key. */
 static int has_kept_key(const keyed_accounts *accounts) {
     return accounts->list.count > 0 && accounts->has_key[0] == KEY_THERE;
 }
 
-/** Sets the first key of an endpoint added just now, once its user agreed to what the terms say of one more. */
+/** Sets the first key of a provider added just now, once its user agreed to what the terms say of one more. */
 static spisor_status set_first(const account_action *action, account_request *chosen, cJSON *answer,
                                spisor_refusal *refusal) {
     const char *given = chosen->key;
@@ -321,10 +321,10 @@ static spisor_status set_first(const account_action *action, account_request *ch
     int asks = 0;
     spisor_status status = account_check_address(chosen, action->item, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_key_choose(action->item, given, &chosen->key, refusal);
+        status = provider_key_choose(action->item, given, &chosen->key, refusal);
     }
     if (status == SPISOR_OK && !chosen->is_agreed && !replaces) {
-        status = account_terms_ask(action->provider, &action->settings.endpoints, action->item, answer, &asks, refusal);
+        status = account_terms_ask(action->connector, &action->settings.providers, action->item, answer, &asks, refusal);
     }
     if (status != SPISOR_OK || asks) {
         return status;
@@ -333,11 +333,11 @@ static spisor_status set_first(const account_action *action, account_request *ch
     return status == SPISOR_OK ? say_of_first(action->item, given, replaces, answer) : status;
 }
 
-spisor_status account_set_key(const custom_provider *provider, const account_request *request, cJSON *answer,
+spisor_status account_set_key(const custom_connector *connector, const account_request *request, cJSON *answer,
                               spisor_refusal *refusal) {
     account_action action;
     account_request chosen = *request;
-    spisor_status status = begin_action(&action, provider, &chosen, refusal);
+    spisor_status status = begin_action(&action, connector, &chosen, refusal);
     if (status == SPISOR_OK) {
         status = request->base_url != NULL ? set_first(&action, &chosen, answer, refusal)
                                           : set_chosen(&action, answer, refusal);
@@ -356,7 +356,7 @@ static int holds_control(const char *text) {
 }
 
 /** Refuses a name no list could show, that reads as an account's number or that another account has; none is fine. */
-static spisor_status check_name(const endpoint_account_list *list, const account_request *request, spisor_refusal *refusal) {
+static spisor_status check_name(const provider_account_list *list, const account_request *request, spisor_refusal *refusal) {
     const char *name = request->name;
     if (name == NULL || name[0] == '\0') {
         return SPISOR_OK;
@@ -378,17 +378,17 @@ static spisor_status check_name(const endpoint_account_list *list, const account
                : spisor_refuse(refusal, "another account of this provider has that name", "give it a name of its own");
 }
 
-static spisor_status add_record(const account_action *action, char account[ENDPOINT_ACCOUNT_BYTES], spisor_refusal *refusal) {
-    const provider_hooks *hooks = &action->provider->hooks;
+static spisor_status add_record(const account_action *action, char account[PROVIDER_ACCOUNT_BYTES], spisor_refusal *refusal) {
+    const connector_hooks *hooks = &action->connector->hooks;
     const char *id = action->item->id;
-    const endpoint_account_list *list = &action->accounts.list;
-    const lock_waiter waiter = custom_provider_waiter(action->provider);
+    const provider_account_list *list = &action->accounts.list;
+    const lock_waiter waiter = custom_connector_waiter(action->connector);
     int is_first_free = list->count == 1 && !action->accounts.has_key[0] &&
-                        strcmp(list->items[0].id, ENDPOINT_FIRST_ACCOUNT) == 0;
+                        strcmp(list->items[0].id, PROVIDER_FIRST_ACCOUNT) == 0;
     patient_lock *lock = NULL;
-    spisor_status status = endpoint_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
+    spisor_status status = provider_accounts_lock(&hooks->accounts, id, &waiter, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_accounts_add(&hooks->accounts, id, action->request->name, is_first_free, hooks->now(), account,
+        status = provider_accounts_add(&hooks->accounts, id, action->request->name, is_first_free, hooks->now(), account,
                                        refusal);
     }
     if (status == SPISOR_OK) {
@@ -399,21 +399,21 @@ static spisor_status add_record(const account_action *action, char account[ENDPO
 }
 
 /** Deletes the key before the account, so a key the secrets would not give up is still listed. */
-static spisor_status remove_one(const custom_provider *provider, const char *id, const char *account, spisor_refusal *refusal) {
-    spisor_status status = endpoint_key_remove(provider->hooks.secrets, id, account, refusal);
-    return status == SPISOR_OK ? change_locked(provider, id, account, drop_account, refusal) : status;
+static spisor_status remove_one(const custom_connector *connector, const char *id, const char *account, spisor_refusal *refusal) {
+    spisor_status status = provider_key_remove(connector->hooks.secrets, id, account, refusal);
+    return status == SPISOR_OK ? change_locked(connector, id, account, drop_account, refusal) : status;
 }
 
 /** Adds the account with its key, taking both back when either cannot be kept, whose refusal is the one that is told. */
 static spisor_status add_with_key(const account_action *action, cJSON *answer, spisor_refusal *refusal) {
-    char account[ENDPOINT_ACCOUNT_BYTES] = "";
+    char account[PROVIDER_ACCOUNT_BYTES] = "";
     spisor_status status = add_record(action, account, refusal);
     if (status == SPISOR_OK) {
         status = replace_key(action, account, refusal);
     }
     if (status != SPISOR_OK && account[0] != '\0') {
         spisor_refusal unheard = SPISOR_INIT(spisor_refusal);
-        remove_one(action->provider, action->item->id, account, &unheard);
+        remove_one(action->connector, action->item->id, account, &unheard);
         spisor_refusal_release(&unheard);
     }
     if (status != SPISOR_OK) {
@@ -430,15 +430,15 @@ static spisor_status add_checked(const account_action *action, cJSON *answer, sp
     }
     int asks = 0;
     if (status == SPISOR_OK && !action->request->is_agreed) {
-        status = account_terms_ask(action->provider, &action->settings.endpoints, action->item, answer, &asks, refusal);
+        status = account_terms_ask(action->connector, &action->settings.providers, action->item, answer, &asks, refusal);
     }
     return status == SPISOR_OK && !asks ? add_with_key(action, answer, refusal) : status;
 }
 
-spisor_status account_add(const custom_provider *provider, const account_request *request, cJSON *answer,
+spisor_status account_add(const custom_connector *connector, const account_request *request, cJSON *answer,
                           spisor_refusal *refusal) {
     account_action action;
-    spisor_status status = begin_action(&action, provider, request, refusal);
+    spisor_status status = begin_action(&action, connector, request, refusal);
     if (status == SPISOR_OK) {
         status = add_checked(&action, answer, refusal);
     }
@@ -446,50 +446,50 @@ spisor_status account_add(const custom_provider *provider, const account_request
     return status;
 }
 
-static spisor_status remove_chosen(const custom_provider *provider, const account_request *request,
+static spisor_status remove_chosen(const custom_connector *connector, const account_request *request,
                                    const keyed_accounts *accounts, cJSON *answer, spisor_refusal *refusal) {
-    const endpoint_account *chosen = NULL;
+    const provider_account *chosen = NULL;
     spisor_status status = choose(request, &accounts->list, &chosen, answer, refusal);
     if (status != SPISOR_OK || chosen == NULL) {
         return status;
     }
     size_t left = keyed_accounts_count(accounts) - (accounts->has_key[chosen - accounts->list.items] ? 1 : 0);
-    status = remove_one(provider, request->endpoint, chosen->id, refusal);
-    return status == SPISOR_OK ? say_has_key(answer, request->endpoint, left > 0) : status;
+    status = remove_one(connector, request->provider, chosen->id, refusal);
+    return status == SPISOR_OK ? say_has_key(answer, request->provider, left > 0) : status;
 }
 
-spisor_status account_remove(const custom_provider *provider, const account_request *request, cJSON *answer,
+spisor_status account_remove(const custom_connector *connector, const account_request *request, cJSON *answer,
                              spisor_refusal *refusal) {
     keyed_accounts accounts;
     patient_lock *lock = NULL;
-    spisor_status status = lock_actions(provider, request->endpoint, &lock, refusal);
+    spisor_status status = lock_actions(connector, request->provider, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = keyed_accounts_kept(&provider->hooks, request->endpoint, &accounts, refusal);
+        status = keyed_accounts_kept(&connector->hooks, request->provider, &accounts, refusal);
     }
     if (status == SPISOR_OK) {
-        status = remove_chosen(provider, request, &accounts, answer, refusal);
+        status = remove_chosen(connector, request, &accounts, answer, refusal);
         keyed_accounts_free(&accounts);
     }
     patient_lock_release(lock);
     return status;
 }
 
-static spisor_status put_first(const endpoint_accounts *accounts, const char *id, const char *account, double now,
+static spisor_status put_first(const provider_accounts *accounts, const char *id, const char *account, double now,
                                spisor_refusal *refusal) {
-    return endpoint_accounts_put_first(accounts, id, account, now, refusal);
+    return provider_accounts_put_first(accounts, id, account, now, refusal);
 }
 
-spisor_status account_put_first(const custom_provider *provider, const account_request *request, cJSON *answer,
+spisor_status account_put_first(const custom_connector *connector, const account_request *request, cJSON *answer,
                                 spisor_refusal *refusal) {
     account_action action;
-    const endpoint_account *chosen = NULL;
-    spisor_status status = begin_action(&action, provider, request, refusal);
+    const provider_account *chosen = NULL;
+    spisor_status status = begin_action(&action, connector, request, refusal);
     if (status == SPISOR_OK) {
         status = choose(request, &action.accounts.list, &chosen, answer, refusal);
     }
     if (status == SPISOR_OK && chosen != NULL) {
-        status = change_locked(provider, request->endpoint, chosen->id, put_first, refusal);
-        if (status == SPISOR_OK && cJSON_AddStringToObject(answer, "endpoint", request->endpoint) == NULL) {
+        status = change_locked(connector, request->provider, chosen->id, put_first, refusal);
+        if (status == SPISOR_OK && cJSON_AddStringToObject(answer, "provider", request->provider) == NULL) {
             status = SPISOR_OUT_OF_MEMORY;
         }
     }
@@ -497,38 +497,38 @@ spisor_status account_put_first(const custom_provider *provider, const account_r
     return status;
 }
 
-/** Does `each` to every account of the endpoint, or to those its store holds alone, no other action on it meanwhile. */
-static spisor_status for_every_account(const custom_provider *provider, const char *id, int stored_only,
-                                       spisor_status (*each)(const custom_provider *provider, const char *id,
+/** Does `each` to every account of the provider, or to those its store holds alone, no other action on it meanwhile. */
+static spisor_status for_every_account(const custom_connector *connector, const char *id, int stored_only,
+                                       spisor_status (*each)(const custom_connector *connector, const char *id,
                                                              const char *account, spisor_refusal *refusal),
                                        spisor_refusal *refusal) {
-    const provider_hooks *hooks = &provider->hooks;
-    endpoint_account_list list = {NULL, 0};
+    const connector_hooks *hooks = &connector->hooks;
+    provider_account_list list = {NULL, 0};
     patient_lock *lock = NULL;
-    spisor_status status = lock_actions(provider, id, &lock, refusal);
+    spisor_status status = lock_actions(connector, id, &lock, refusal);
     if (status == SPISOR_OK) {
-        status = endpoint_accounts_list(&hooks->accounts, id, hooks->now(), &list, refusal);
+        status = provider_accounts_list(&hooks->accounts, id, hooks->now(), &list, refusal);
     }
     for (size_t index = 0; status == SPISOR_OK && index < list.count; index++) {
         if (!stored_only || list.items[index].is_stored) {
-            status = each(provider, id, list.items[index].id, refusal);
+            status = each(connector, id, list.items[index].id, refusal);
         }
     }
-    endpoint_accounts_free(&list);
+    provider_accounts_free(&list);
     patient_lock_release(lock);
     return status;
 }
 
-spisor_status account_remove_all(const custom_provider *provider, const char *endpoint, cJSON *answer,
+spisor_status account_remove_all(const custom_connector *connector, const char *provider, cJSON *answer,
                                  spisor_refusal *refusal) {
-    spisor_status status = for_every_account(provider, endpoint, 0, remove_one, refusal);
-    return status == SPISOR_OK ? say_has_key(answer, endpoint, 0) : status;
+    spisor_status status = for_every_account(connector, provider, 0, remove_one, refusal);
+    return status == SPISOR_OK ? say_has_key(answer, provider, 0) : status;
 }
 
-static spisor_status renew_one(const custom_provider *provider, const char *id, const char *account, spisor_refusal *refusal) {
-    return change_locked(provider, id, account, endpoint_accounts_renew, refusal);
+static spisor_status renew_one(const custom_connector *connector, const char *id, const char *account, spisor_refusal *refusal) {
+    return change_locked(connector, id, account, provider_accounts_renew, refusal);
 }
 
-spisor_status account_try_again(const custom_provider *provider, const char *endpoint, spisor_refusal *refusal) {
-    return for_every_account(provider, endpoint, 1, renew_one, refusal);
+spisor_status account_try_again(const custom_connector *connector, const char *provider, spisor_refusal *refusal) {
+    return for_every_account(connector, provider, 1, renew_one, refusal);
 }

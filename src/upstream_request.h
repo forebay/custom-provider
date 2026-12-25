@@ -1,23 +1,26 @@
-#ifndef CUSTOM_PROVIDER_UPSTREAM_REQUEST_H
-#define CUSTOM_PROVIDER_UPSTREAM_REQUEST_H
+#ifndef CUSTOM_CONNECTOR_UPSTREAM_REQUEST_H
+#define CUSTOM_CONNECTOR_UPSTREAM_REQUEST_H
 
-#include "endpoint_list.h"
+#include "provider_list.h"
 #include "forebay/pair.h"
 #include "named_headers.h"
 
-/** Those of the endpoint, and the two of the anthropic format. */
+/** Those of the provider, and the two of the anthropic format. */
 #define UPSTREAM_HEADERS_MOST (NAMED_HEADERS_MOST + 2)
 
 /** Why a request in `format` cannot name `model`, a static text, NULL when it can or the format is NULL. */
 const char *upstream_model_problem(const wire_format *format, const char *model);
 
+/** The client's header a request to the provider goes on with by its format, in lower case, NULL for none. */
+const char *upstream_client_header(const provider *asked);
+
 /** What decides an upstream request's url and headers. Every member is borrowed until the request is built. */
 typedef struct upstream_target {
-    const endpoint *endpoint;
+    const provider *provider;
     const char *model;
     int stream;
     const char *key;
-    /** The client's headers, of which only those the endpoint's format takes and those its `headers` name go on. */
+    /** The client's headers, of which only those the provider's format takes and those its `headers` name go on. */
     const forebay_pair *client_headers;
     size_t client_header_count;
 } upstream_target;
@@ -38,10 +41,10 @@ typedef struct upstream_request {
 int upstream_request_build(const upstream_target *target, upstream_request *request);
 
 /**
- * Builds the question for what `url` lists, sent with the endpoint's headers and its key, as `key_as` says, "bearer",
+ * Builds the question for what `url` lists, sent with the provider's headers and its key, as `key_as` says, "bearer",
  * "x-api-key" or "x-goog-api-key", or for NULL as its format does; 0 out of memory, with `request` empty.
  */
-int upstream_question_build(const endpoint *asked, const char *key, const char *key_as, const char *url,
+int upstream_question_build(const provider *asked, const char *key, const char *key_as, const char *url,
                             upstream_request *request);
 
 /** Frees the request, the key's bytes overwritten first. */

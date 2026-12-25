@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_RELAY_H
-#define CUSTOM_PROVIDER_RELAY_H
+#ifndef CUSTOM_CONNECTOR_RELAY_H
+#define CUSTOM_CONNECTOR_RELAY_H
 
 #include "spisor/status.h"
 

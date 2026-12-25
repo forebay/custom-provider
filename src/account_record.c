@@ -53,7 +53,7 @@ static void add_text(spisor_entry *members, spisor_value *record, const char *ke
     }
 }
 
-spisor_status account_record_write(const endpoint_accounts *accounts, const char *store, const char *account,
+spisor_status account_record_write(const provider_accounts *accounts, const char *store, const char *account,
                                    const account_changes *changes, spisor_refusal *refusal) {
     spisor_entry members[MOST_MEMBERS];
     spisor_value record = {SPISOR_VALUE_RECORD, 0, 0, NULL, 0, NULL, members, 0};
@@ -72,7 +72,7 @@ spisor_status account_record_write(const endpoint_accounts *accounts, const char
     return account_store_write(accounts, store, &record, refusal);
 }
 
-spisor_status account_records_list(const endpoint_accounts *accounts, const char *store, forebay_accounts_list_answer *listed,
+spisor_status account_records_list(const provider_accounts *accounts, const char *store, forebay_accounts_list_answer *listed,
                                    spisor_refusal *refusal) {
     forebay_accounts_list_argument argument = SPISOR_INIT(forebay_accounts_list_argument);
     forebay_accounts_list_answer empty = SPISOR_INIT(forebay_accounts_list_answer);
@@ -83,7 +83,7 @@ spisor_status account_records_list(const endpoint_accounts *accounts, const char
     return account_store_relayed(accounts, status, &given, refusal);
 }
 
-void account_records_release(const endpoint_accounts *accounts, forebay_accounts_list_answer *listed) {
+void account_records_release(const provider_accounts *accounts, forebay_accounts_list_answer *listed) {
     accounts->service->release_list_answer(accounts->service->context, listed);
 }
 

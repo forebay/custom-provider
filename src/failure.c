@@ -75,7 +75,7 @@ static int needs_the_code(int64_t status) {
  * keys", aistudio.google.com/docs/troubleshooting, read 2026-12-24), and OpenAI an account without credit with a 429. Some servers
  * give that code to a limit per minute too, which a wait they name tells apart.
  */
-static spisor_status judge(const upstream_failure *failure, endpoint_report *verdict) {
+static spisor_status judge(const upstream_failure *failure, provider_report *verdict) {
     account_fault fault = ACCOUNT_FAULT_NONE;
     if (needs_the_code(failure->status) && !answer_names_fault(failure->body, &fault)) {
         return SPISOR_OUT_OF_MEMORY;
@@ -95,12 +95,12 @@ static spisor_status judge(const upstream_failure *failure, endpoint_report *ver
     return SPISOR_OK;
 }
 
-int64_t failure_status_told(const endpoint_report *verdict) {
+int64_t failure_status_told(const provider_report *verdict) {
     return verdict->is_key_refused ? UNAUTHORIZED_STATUS : verdict->status;
 }
 
 spisor_status failure_verdict(const wire_services *formats, const upstream_failure *failure,
-                              double now, endpoint_report *verdict) {
+                              double now, provider_report *verdict) {
     const wait_source source = {failure->status, failure->headers, failure->header_count, failure->body};
     memset(verdict, 0, sizeof *verdict);
     verdict->now = now;

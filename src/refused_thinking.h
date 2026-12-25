@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_REFUSED_THINKING_H
-#define CUSTOM_PROVIDER_REFUSED_THINKING_H
+#ifndef CUSTOM_CONNECTOR_REFUSED_THINKING_H
+#define CUSTOM_CONNECTOR_REFUSED_THINKING_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -7,7 +7,7 @@
 /** The most marks kept, the oldest given up first; a conversation whose mark is gone is refused once more. */
 #define REFUSED_THINKING_MOST 256
 
-/** The marks of the sealed thinking an endpoint refused to read, kept while the provider runs, asked from any thread. */
+/** The marks of the sealed thinking a provider refused to read, kept while the connector runs, asked from any thread. */
 typedef struct refused_thinking refused_thinking;
 
 /** An empty one; NULL out of memory. */

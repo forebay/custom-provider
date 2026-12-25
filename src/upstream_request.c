@@ -26,8 +26,12 @@ const char *upstream_model_problem(const wire_format *format, const char *model)
                : NULL;
 }
 
-/** The endpoint's base url without the slashes it ends with, freed by the caller; NULL out of memory. */
-static char *base_of(const endpoint *served) {
+const char *upstream_client_header(const provider *asked) {
+    return is_format(asked->format, ANTHROPIC) ? ANTHROPIC_BETA : NULL;
+}
+
+/** The provider's base url without the slashes it ends with, freed by the caller; NULL out of memory. */
+static char *base_of(const provider *served) {
     char *base = spisor_memory_duplicate_text(served->base_url);
     size_t length = base == NULL ? 0 : strlen(base);
     while (length > 0 && base[length - 1] == '/') {
@@ -37,17 +41,17 @@ static char *base_of(const endpoint *served) {
 }
 
 static char *url_of(const upstream_target *target) {
-    char *base = base_of(target->endpoint);
+    char *base = base_of(target->provider);
     char *url = NULL;
     if (base == NULL) {
         return NULL;
     }
-    if (is_format(target->endpoint->format, GEMINI)) {
+    if (is_format(target->provider->format, GEMINI)) {
         const char *method = target->stream ? ":streamGenerateContent?alt=sse" : ":generateContent";
         url = text_joined(base, "/models/", target->model, method, NULL);
-    } else if (is_format(target->endpoint->format, ANTHROPIC)) {
+    } else if (is_format(target->provider->format, ANTHROPIC)) {
         url = text_joined(base, "/messages", NULL);
-    } else if (is_format(target->endpoint->format, RESPONSES)) {
+    } else if (is_format(target->provider->format, RESPONSES)) {
         url = text_joined(base, "/responses", NULL);
     } else {
         url = text_joined(base, "/chat/completions", NULL);
@@ -104,7 +108,7 @@ static int add_anthropic_headers(const upstream_target *target, upstream_request
 }
 
 static int add_named_headers(const upstream_target *target, upstream_request *request) {
-    if (!named_headers_build(target->endpoint->headers, target->client_headers, target->client_header_count,
+    if (!named_headers_build(target->provider->headers, target->client_headers, target->client_header_count,
                              &request->named)) {
         return 0;
     }
@@ -118,7 +122,7 @@ static int add_named_headers(const upstream_target *target, upstream_request *re
 static int add_headers(const upstream_target *target, const char *line, upstream_request *request) {
     request->secret_line = text_joined(line, target->key, NULL);
     int built = request->url != NULL && request->secret_line != NULL &&
-                (!is_format(target->endpoint->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
+                (!is_format(target->provider->format, ANTHROPIC) || add_anthropic_headers(target, request)) &&
                 add_named_headers(target, request);
     if (!built) {
         upstream_request_release(request);
@@ -130,10 +134,10 @@ int upstream_request_build(const upstream_target *target, upstream_request *requ
     memset(request, 0, sizeof *request);
     request->method = "POST";
     request->url = url_of(target);
-    return add_headers(target, key_line(target->endpoint->format), request);
+    return add_headers(target, key_line(target->provider->format), request);
 }
 
-int upstream_question_build(const endpoint *asked, const char *key, const char *key_as, const char *url,
+int upstream_question_build(const provider *asked, const char *key, const char *key_as, const char *url,
                             upstream_request *request) {
     const upstream_target target = {asked, NULL, 0, key, NULL, 0};
     memset(request, 0, sizeof *request);

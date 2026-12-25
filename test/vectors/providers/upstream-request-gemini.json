@@ -1,0 +1,25 @@
+{
+  "source": "ai.google.dev/api/generate-content, POST /v1beta/{model=models/*}:generateContent and :streamGenerateContent; ai.google.dev/api, x-goog-api-key",
+  "function": "upstream_request",
+  "argument": {
+    "providers": [
+      {
+        "id": "g",
+        "label": "Groq",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+        "format": "gemini",
+        "models": [
+          "gemini-2.5-pro"
+        ]
+      }
+    ],
+    "model": "gemini-2.5-pro",
+    "stream": false,
+    "key": "placeholder-key"
+  },
+  "result": {
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+    "headers": [],
+    "secret": "x-goog-api-key: placeholder-key"
+  }
+}

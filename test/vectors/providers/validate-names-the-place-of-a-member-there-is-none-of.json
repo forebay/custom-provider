@@ -1,0 +1,85 @@
+{
+  "source": "custom-connector's own rule",
+  "function": "validate",
+  "argument": {
+    "providers": [
+      {
+        "id": "model",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m",
+          {
+            "id": "n",
+            "contxt": 1
+          }
+        ]
+      },
+      {
+        "id": "both",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          {
+            "id": "n",
+            "context": 0,
+            "max": 1
+          }
+        ]
+      },
+      {
+        "id": "provider",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "outputs": 1,
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "key",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "apiKey": "secret-value",
+        "models": [
+          "m"
+        ]
+      },
+      {
+        "id": "empty",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          {
+            "id": "n",
+            "": 1
+          }
+        ]
+      },
+      {
+        "id": "every",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "label": "l",
+        "dialect": "older",
+        "context": 1,
+        "output": 1,
+        "models": [
+          {
+            "id": "n",
+            "context": 1,
+            "output": 1
+          }
+        ]
+      }
+    ]
+  },
+  "result": [
+    "models[1]: member number 2 is none of a model's, which are id, context, output, efforts and sampling",
+    "models[0]: member number 3 is none of a model's, which are id, context, output, efforts and sampling",
+    "member number 4 is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "member number 4 is none of a provider's, which are id, label, baseUrl, format, dialect, service, headers, context, output, efforts, sampling and models",
+    "models[0]: member number 2 is none of a model's, which are id, context, output, efforts and sampling",
+    null
+  ]
+}

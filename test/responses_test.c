@@ -1,14 +1,15 @@
 /**
  * @file
- * An endpoint of the openai-responses format, and an effort in each format: what is sent, whose thinking goes back to
- * whom, what happens when the endpoint refuses it, and what the log says was left out.
+ * A provider of the openai-responses format, and an effort in each format: what is sent, whose thinking goes back to
+ * whom, what happens when the provider refuses it, and what the log says was left out.
  */
 
+#include "connector_call.h"
 #include "answers.h"
 #include "spisor/definition.h"
 
 #define SETTINGS                                                                                                    \
-    "{\"endpoints\": ["                                                                                             \
+    "{\"providers\": ["                                                                                             \
     "{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", \"format\": \"openai-responses\", "                 \
     "\"efforts\": [\"low\", \"high\"], \"models\": [\"large\", \"other\", {\"id\": \"bare\", \"efforts\": []}]}, " \
     "{\"id\": \"open\", \"baseUrl\": \"https://open.example/v1\", \"format\": \"openai\", "                         \
@@ -29,7 +30,7 @@
     "\"param\":null,\"code\":\"invalid_encrypted_content\"}}"
 #define ANOTHER_REFUSAL "{\"error\":{\"message\":\"Unknown parameter\",\"type\":\"invalid_request_error\"}}"
 
-static void open_world(provider_world *world) {
+static void open_world(connector_world *world) {
     world_open(world);
     world_set(world, SETTINGS);
     world_give_key(world, "res", WORLD_KEY);
@@ -64,16 +65,16 @@ static void begin_conversation(conversation *held, const char *model, const char
     held->request.message_count = 3;
 }
 
-static void handle(provider_world *world, const forebay_ir_request *request, forebay_provider_handle_answer *answer) {
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
-    forebay_provider_handle_answer empty = SPISOR_INIT(forebay_provider_handle_answer);
+static void handle(connector_world *world, const forebay_ir_request *request, forebay_connector_handle_answer *answer) {
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer empty = SPISOR_INIT(forebay_connector_handle_answer);
     *answer = empty;
     argument.request = request;
     CHECK(world->definition->handle(world->definition->context, &argument, answer, NULL) == SPISOR_OK);
 }
 
-static void ask(provider_world *world, const forebay_ir_request *request) {
-    forebay_provider_handle_answer answer;
+static void ask(connector_world *world, const forebay_ir_request *request) {
+    forebay_connector_handle_answer answer;
     handle(world, request, &answer);
     world_release(world, &answer);
 }
@@ -86,20 +87,20 @@ static int times_in(const char *text, const char *part) {
     return times;
 }
 
-static void expect_body(const provider_world *world, const char *label, const char *part, int is_there) {
+static void expect_body(const connector_world *world, const char *label, const char *part, int is_there) {
     if ((strstr(world->http.body, part) != NULL) != is_there) {
         check_fail(label, "sent %s, %s %s", world->http.body, is_there ? "without" : "with", part);
     }
 }
 
 static void is_asked_by_its_own_path_and_stores_nothing(void) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {RESPONSES_WHOLE};
     open_world(&world);
     world_script(&world, 200, chunks, 1);
     CHECK(world_handle(&world, "res/large", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, "Hi there") == 0);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE && strcmp(answer.response->content[0].text, "Hi there") == 0);
     CHECK(strcmp(world.http.url, "POST https://res.example/v1/responses") == 0);
     CHECK(strcmp(world.http.secret_line, "Authorization: Bearer " WORLD_KEY) == 0);
     expect_body(&world, "a request", "\"store\":false", 1);
@@ -109,13 +110,13 @@ static void is_asked_by_its_own_path_and_stores_nothing(void) {
 }
 
 static void its_thinking_names_the_account_and_the_model_and_no_key(void) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {ANSWER_WITH_THINKING};
     open_world(&world);
     world_script(&world, 200, chunks, 1);
     CHECK(world_handle(&world, "res/large", 0, 1, &answer) == SPISOR_OK);
-    const char *signature = answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE ? answer.response->content[0].signature : NULL;
+    const char *signature = answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE ? answer.response->content[0].signature : NULL;
     if (signature == NULL || strcmp(signature, NOTE("res/1/large")) != 0) {
         check_fail("a signature", "is %s", signature == NULL ? "(none)" : signature);
     }
@@ -124,19 +125,19 @@ static void its_thinking_names_the_account_and_the_model_and_no_key(void) {
 }
 
 static void a_stream_s_thinking_names_them_too(void) {
-    provider_world world;
+    connector_world world;
     const char *chunks[] = {"event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\","
                             "\"output_index\":0,\"item\":" ITEM "}\n\n",
                             "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"};
     int signatures = 0;
     open_world(&world);
     world_script(&world, 200, chunks, 2);
-    forebay_provider_stream *stream = open_stream(&world, "res/large", 1);
-    for (uint32_t kind = FOREBAY_PROVIDER_NEXT_EVENT; kind == FOREBAY_PROVIDER_NEXT_EVENT;) {
-        forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
-        CHECK(world.definition->next(world.definition->context, stream, &next) == SPISOR_OK);
+    forebay_connector_stream *stream = open_stream(&world, "res/large", 1);
+    for (uint32_t kind = FOREBAY_CONNECTOR_NEXT_EVENT; kind == FOREBAY_CONNECTOR_NEXT_EVENT;) {
+        forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
+        CHECK(connector_next(world.definition, stream, &next) == SPISOR_OK);
         kind = next.kind;
-        if (kind == FOREBAY_PROVIDER_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_THINKING_SIGNATURE) {
+        if (kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_THINKING_SIGNATURE) {
             signatures += strcmp(next.event->signature, NOTE("res/1/large")) == 0;
         }
     }
@@ -157,7 +158,7 @@ static void thinking_goes_back_to_its_own_account_and_model_alone(void) {
         {"gem/flash", NOTE("res/1/large"), 0},
     };
     for (size_t index = 0; index < sizeof CASES / sizeof CASES[0]; index++) {
-        provider_world world;
+        connector_world world;
         conversation held;
         open_world(&world);
         world_script(&world, 500, NULL, 0);
@@ -169,30 +170,30 @@ static void thinking_goes_back_to_its_own_account_and_model_alone(void) {
     }
 }
 
-/** Gives the endpoint a second account, its store made by the request before. */
-static void add_second_account(provider_world *world) {
+/** Gives the provider a second account, its store made by the request before. */
+static void add_second_account(connector_world *world) {
     static const char KEY[] = "https://res.example two-key";
     char store[WORLD_PATH_BYTES + 64];
-    snprintf(store, sizeof store, "%s/endpoint.res.json", world->accounts_folder);
+    snprintf(store, sizeof store, "%s/provider.res.json", world->accounts_folder);
     world_write(store, "{\"accounts\": [{\"id\": \"1\"}, {\"id\": \"2\", \"rank\": 1}]}");
-    CHECK(world_set_secret(world, "endpoint.res.key.2", (const uint8_t *)KEY, sizeof KEY - 1, NULL) ==
+    CHECK(world_set_secret(world, "provider.res.key.2", (const uint8_t *)KEY, sizeof KEY - 1, NULL) ==
           WEIVEL_STATUS_OK);
 }
 
 /** As when the first account reached its limit: the second is asked the same request without the first one's thinking. */
 static void the_next_account_is_not_sent_the_thinking_of_the_one_before(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
     open_world(&world);
     world_script(&world, 500, NULL, 0);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
     ask(&world, &held.request);
     add_second_account(&world);
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
     argument.request = &held.request;
     argument.account = "2";
     for (int is_own = 0; is_own < 2; is_own++) {
-        forebay_provider_handle_answer answer = SPISOR_INIT(forebay_provider_handle_answer);
+        forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
         held.answer[0].signature = is_own ? NOTE("res/2/large") : NOTE("res/1/large");
         CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_OK);
         CHECK(strcmp(world.http.secret_line, "Authorization: Bearer two-key") == 0);
@@ -204,7 +205,7 @@ static void the_next_account_is_not_sent_the_thinking_of_the_one_before(void) {
 
 /** What the first of several requests held. */
 typedef struct first_try {
-    const provider_world *world;
+    const connector_world *world;
     int has_thinking;
 } first_try;
 
@@ -218,16 +219,16 @@ static const char *const OTHER_CHUNKS[] = {ANOTHER_REFUSAL};
 static const char *const ANSWER_CHUNKS[] = {RESPONSES_WHOLE};
 
 /** Refuses the thinking of the first request, and answers whatever comes after it. */
-static void script_one_refusal(provider_world *world) {
+static void script_one_refusal(connector_world *world) {
     static const fake_script ANSWER = {.status = 200, .chunks = ANSWER_CHUNKS, .chunk_count = 1};
     world_script(world, 400, REFUSED_CHUNKS, 1);
     world->http.script.then = &ANSWER;
 }
 
 static void refused_thinking_is_left_out_of_one_more_try(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     first_try first = {&world, 0};
     open_world(&world);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
@@ -238,8 +239,8 @@ static void refused_thinking_is_left_out_of_one_more_try(void) {
     CHECK(first.has_thinking && world.http.opened == 2);
     expect_body(&world, "the second try", "SEALED", 0);
     expect_body(&world, "the second try", "\"content\":\"Hi\"", 1);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_FAILURE && answer.failure->status == 400);
-    CHECK(strstr(world.log, "warn custom-provider asks res/large again without its earlier thinking, which the "
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_FAILURE && answer.failure->status == 400);
+    CHECK(strstr(world.log, "warn custom-connector asks res/large again without its earlier thinking, which the "
                             "provider could not read") != NULL);
     world_release(&world, &answer);
     world_close(&world);
@@ -247,7 +248,7 @@ static void refused_thinking_is_left_out_of_one_more_try(void) {
 
 /** The turns after a refusal are sent once: what was refused stays out, what the model thought since goes back. */
 static void a_refusal_is_remembered_for_the_turns_after_it(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
     forebay_ir_block later[2];
     forebay_ir_message messages[5];
@@ -276,7 +277,7 @@ static void a_refusal_is_remembered_for_the_turns_after_it(void) {
 
 /** A second try that is refused too shows that the thinking was not why, so the next turn gives it back. */
 static void thinking_is_blamed_only_once_a_try_without_it_works(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
     open_world(&world);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
@@ -289,14 +290,14 @@ static void thinking_is_blamed_only_once_a_try_without_it_works(void) {
     world_close(&world);
 }
 
-/** The same endpoint and account at another address is another reader. */
-static void thinking_does_not_follow_the_endpoint_to_another_address(void) {
-    provider_world world;
+/** The same provider and account at another address is another reader. */
+static void thinking_does_not_follow_the_provider_to_another_address(void) {
+    connector_world world;
     conversation held;
     open_world(&world);
-    world_set(&world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://moved.example/v1\", "
+    world_set(&world, "{\"providers\": [{\"id\": \"res\", \"baseUrl\": \"https://moved.example/v1\", "
                       "\"format\": \"openai-responses\", \"models\": [\"large\"]}]}");
-    CHECK(world_set_secret(&world, "endpoint.res.key.1", (const uint8_t *)"https://moved.example a-key", 27, NULL) ==
+    CHECK(world_set_secret(&world, "provider.res.key.1", (const uint8_t *)"https://moved.example a-key", 27, NULL) ==
           WEIVEL_STATUS_OK);
     world_script(&world, 500, NULL, 0);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
@@ -312,10 +313,10 @@ static void sampling_is_sent_where_the_setting_says_it_is_taken(void) {
         int is_sent;
     } CASES[] = {{"res/warm", 1}, {"res/cold", 0}};
     for (size_t index = 0; index < 2; index++) {
-        provider_world world;
+        connector_world world;
         conversation held;
         open_world(&world);
-        world_set(&world, "{\"endpoints\": [{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", "
+        world_set(&world, "{\"providers\": [{\"id\": \"res\", \"baseUrl\": \"https://res.example/v1\", "
                           "\"format\": \"openai-responses\", \"sampling\": true, "
                           "\"models\": [\"warm\", {\"id\": \"cold\", \"sampling\": false}]}]}");
         world_script(&world, 500, NULL, 0);
@@ -331,7 +332,7 @@ static void sampling_is_sent_where_the_setting_says_it_is_taken(void) {
 }
 
 static void no_other_refusal_is_tried_again(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
     open_world(&world);
     begin_conversation(&held, "res/large", NOTE("res/1/large"));
@@ -364,7 +365,7 @@ static const effort_case EFFORT_CASES[] = {
     {"ant/opus", "max", "\"output_config\":{\"effort\":\"max\"}", NULL},
 };
 
-static void ask_with_effort(provider_world *world, const char *model, const char *effort) {
+static void ask_with_effort(connector_world *world, const char *model, const char *effort) {
     conversation held;
     begin_conversation(&held, model, NULL);
     held.answer[0] = held.answer[1];
@@ -373,7 +374,7 @@ static void ask_with_effort(provider_world *world, const char *model, const char
 }
 
 static void an_effort_reaches_each_format_as_its_model_takes_it(void) {
-    provider_world world;
+    connector_world world;
     open_world(&world);
     world_script(&world, 500, NULL, 0);
     for (size_t index = 0; index < sizeof EFFORT_CASES / sizeof EFFORT_CASES[0]; index++) {
@@ -388,13 +389,13 @@ static void an_effort_reaches_each_format_as_its_model_takes_it(void) {
     }
     CHECK(times_in(world.log, "an effort") == 1);
     ask_with_effort(&world, "open/small", "low");
-    CHECK(times_in(world.log, "info custom-provider does not send open/small an effort: name the ones it takes as "
-                              "efforts in the endpoints setting") == 1);
+    CHECK(times_in(world.log, "info custom-connector does not send open/small an effort: name the ones it takes as "
+                              "efforts in the providers setting") == 1);
     world_close(&world);
 }
 
 static void what_a_format_has_no_place_for_is_said_once_a_model(void) {
-    provider_world world;
+    connector_world world;
     conversation held;
     open_world(&world);
     world_script(&world, 500, NULL, 0);
@@ -405,7 +406,7 @@ static void what_a_format_has_no_place_for_is_said_once_a_model(void) {
         held.request.top_k = 5;
         ask(&world, &held.request);
     }
-    CHECK(times_in(world.log, "info custom-provider asks res/large without what the openai-responses format has no "
+    CHECK(times_in(world.log, "info custom-connector asks res/large without what the openai-responses format has no "
                               "place for or cannot use: top_k") == 1);
     held.request.model = "ant/opus";
     ask(&world, &held.request);
@@ -413,18 +414,18 @@ static void what_a_format_has_no_place_for_is_said_once_a_model(void) {
     world_close(&world);
 }
 
-/** A caller built against the request's first shape: nothing past it is read. */
-static void a_request_of_the_first_shape_is_read_no_further(void) {
-    provider_world world;
+/** The request's first shape ends at `shows_thinking`, so a shorter one is of no version and nothing is asked. */
+static void a_request_below_the_first_shape_is_refused(void) {
+    connector_world world;
     conversation held;
     open_world(&world);
-    world_script(&world, 500, NULL, 0);
     begin_conversation(&held, "res/large", NULL);
-    held.answer[0] = held.answer[1];
-    held.request.effort = "high";
     held.request.size = (uint32_t)SPISOR_SHAPE_THROUGH(forebay_ir_request, extensions);
-    ask(&world, &held.request);
-    expect_body(&world, "a request of the first shape", "effort", 0);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
+    argument.request = &held.request;
+    CHECK(world.definition->handle(world.definition->context, &argument, &answer, NULL) == SPISOR_MALFORMED);
+    CHECK(world.http.opened == 0);
     world_close(&world);
 }
 
@@ -439,10 +440,10 @@ int main(void) {
     no_other_refusal_is_tried_again();
     a_refusal_is_remembered_for_the_turns_after_it();
     thinking_is_blamed_only_once_a_try_without_it_works();
-    thinking_does_not_follow_the_endpoint_to_another_address();
+    thinking_does_not_follow_the_provider_to_another_address();
     sampling_is_sent_where_the_setting_says_it_is_taken();
     an_effort_reaches_each_format_as_its_model_takes_it();
     what_a_format_has_no_place_for_is_said_once_a_model();
-    a_request_of_the_first_shape_is_read_no_further();
+    a_request_below_the_first_shape_is_refused();
     return check_summary("responses_test");
 }

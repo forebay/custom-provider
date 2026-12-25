@@ -1,0 +1,22 @@
+{
+  "source": "CustomEndpointResolverTest.fallsBackToNamespacedSplitWhenProviderMatchesNoEndpoint",
+  "function": "resolve",
+  "argument": {
+    "providers": [
+      {
+        "id": "groq",
+        "label": "Groq",
+        "baseUrl": "https://api.groq.com/openai/v1",
+        "format": "openai",
+        "models": [
+          "llama-3.1-70b"
+        ]
+      }
+    ],
+    "model": "groq/other"
+  },
+  "result": {
+    "provider": "groq",
+    "model": "other"
+  }
+}

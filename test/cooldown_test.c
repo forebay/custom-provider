@@ -1,6 +1,6 @@
 /**
  * @file
- * How long an endpoint's key cools: every way a vendor names a wait, the most one may last, what a restart, a clock
+ * How long a provider's key cools: every way a vendor names a wait, the most one may last, what a restart, a clock
  * set back and a success that comes late do to it, and what a refused key answers meanwhile.
  */
 
@@ -72,8 +72,8 @@ static const named_wait UNNAMED[] = {
     {"another detail", "gem/flash", {NULL}, "{\"error\":{\"details\":[{\"retryDelay\":45},7]}}", 0},
 };
 
-static void limit_with(provider_world *world, const named_wait *named, int64_t status,
-                       forebay_provider_handle_answer *answer) {
+static void limit_with(connector_world *world, const named_wait *named, int64_t status,
+                       forebay_connector_handle_answer *answer) {
     static const char *chunks[1];
     chunks[0] = named->body;
     world_script(world, status, chunks, 1);
@@ -84,11 +84,11 @@ static void limit_with(provider_world *world, const named_wait *named, int64_t s
     CHECK(world_handle(world, named->model, 0, 1, answer) == SPISOR_OK);
 }
 
-/** A limit may be raised long before the time it names, so the endpoint is asked again after a day. */
+/** A limit may be raised long before the time it names, so the provider is asked again after a day. */
 static void a_named_wait_is_told_and_kept_for_a_day_at_most(void) {
     for (size_t index = 0; index < sizeof NAMED / sizeof NAMED[0]; index++) {
-        provider_world world;
-        forebay_provider_handle_answer answer;
+        connector_world world;
+        forebay_connector_handle_answer answer;
         int failures = check_failures;
         world_open(&world);
         limit_with(&world, &NAMED[index], 429, &answer);
@@ -104,8 +104,8 @@ static void a_named_wait_is_told_and_kept_for_a_day_at_most(void) {
 
 static void what_names_no_wait_cools_briefly(void) {
     for (size_t index = 0; index < sizeof UNNAMED / sizeof UNNAMED[0]; index++) {
-        provider_world world;
-        forebay_provider_handle_answer answer;
+        connector_world world;
+        forebay_connector_handle_answer answer;
         world_open(&world);
         limit_with(&world, &UNNAMED[index], 429, &answer);
         if (answer.failure == NULL || answer.failure->has_retry_after) {
@@ -119,8 +119,8 @@ static void what_names_no_wait_cools_briefly(void) {
 
 /** A 429 that says what is left of two limits, `requests_left` until 6m0s and `tokens_left` until 4s from now. */
 static void expect_wait_with_left(const char *requests_left, const char *tokens_left, double wait) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world_script(&world, 429, NULL, 0);
     fake_script *script = &world.http.script;
@@ -150,8 +150,8 @@ static void a_limit_s_reset_is_no_wait_of_another_failure(void) {
     static const named_wait OVERLOADED = {"", "open/small", {"x-ratelimit-reset-requests", "6m0s"}, "{}", 0};
     static const named_wait DATED = {
         "", "open/small", {"retry-after", "Tue, 14 Nov 2023 23:13:20 GMT"}, "{}", 0};
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     limit_with(&world, &OVERLOADED, 503, &answer);
     CHECK(answer.failure != NULL && answer.failure->has_retry_after == 0);
@@ -163,24 +163,24 @@ static void a_limit_s_reset_is_no_wait_of_another_failure(void) {
     world_close(&world);
 }
 
-static void limit_for_a_minute(provider_world *world) {
+static void limit_for_a_minute(connector_world *world) {
     static const named_wait MINUTE = {"", "open/small", {"retry-after", "60"}, "{}", 60000};
-    forebay_provider_handle_answer answer;
+    forebay_connector_handle_answer answer;
     limit_with(world, &MINUTE, 429, &answer);
     expect_wait(&answer, 60000);
     world_release(world, &answer);
 }
 
 /** Another process over the same folder, as after a restart. */
-static void restart(provider_world *world) {
-    custom_provider_close(world->provider);
-    world->provider = custom_provider_open(&world->hooks);
-    CHECK(world->provider != NULL);
-    world->definition = &world->provider->definition;
+static void restart(connector_world *world) {
+    custom_connector_close(world->connector);
+    world->connector = custom_connector_open(&world->hooks);
+    CHECK(world->connector != NULL);
+    world->definition = &world->connector->definition;
 }
 
 static void a_clock_set_back_neither_lengthens_nor_clears_a_cooldown(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     world_open(&world);
     limit_for_a_minute(&world);
@@ -201,7 +201,7 @@ static void a_clock_set_back_neither_lengthens_nor_clears_a_cooldown(void) {
 }
 
 static void a_clock_set_back_revives_no_cooldown_that_ended(void) {
-    provider_world world;
+    connector_world world;
     double began = world_clock;
     world_open(&world);
     limit_for_a_minute(&world);
@@ -220,23 +220,23 @@ static void be_limited_meanwhile(void *data) {
 }
 
 static void a_success_that_began_before_the_limit_does_not_clear_it(void) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     const char *chunks[] = {OPENAI_WHOLE};
     world_open(&world);
     world_script(&world, 200, chunks, 1);
     world.http.script.meanwhile = be_limited_meanwhile;
     world.http.script.meanwhile_data = &world;
     CHECK(world_handle(&world, "open/small", 0, 1, &answer) == SPISOR_OK);
-    CHECK(answer.kind == FOREBAY_PROVIDER_HANDLE_RESPONSE);
+    CHECK(answer.kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE);
     world_release(&world, &answer);
     expect_cooling(&world, "open/small", 60000);
     world_close(&world);
 }
 
 static void a_refused_key_answers_401_whatever_the_vendor_did(uint32_t status) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     double began = world_clock;
     world_open(&world);
     const char *chunks[] = {"{\"error\":{\"code\":\"invalid_api_key\"}}"};
@@ -259,8 +259,8 @@ static void a_refused_key_answers_401_whatever_the_vendor_did(uint32_t status) {
 }
 
 static void a_limit_during_a_refusal_s_cooldown_answers_as_a_limit(void) {
-    provider_world world;
-    forebay_provider_handle_answer answer;
+    connector_world world;
+    forebay_connector_handle_answer answer;
     world_open(&world);
     world_script(&world, 401, NULL, 0);
     world.http.script.meanwhile = be_limited_meanwhile;

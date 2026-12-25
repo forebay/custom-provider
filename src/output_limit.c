@@ -1,5 +1,7 @@
 #include "output_limit.h"
 
+#include <string.h>
+
 /** The least `budget_tokens` Anthropic takes, which must also be under `max_tokens`. */
 #define LEAST_BUDGET 1024
 /** What a request naming a budget and no maximum is taken to want past it, as forebay-library's anthropic gives it. */
@@ -24,7 +26,10 @@ static void lower_budget(forebay_ir_request *request, uint64_t asked, const wire
     uint64_t least = budget < LEAST_BUDGET ? budget : LEAST_BUDGET;
     uint64_t lowered = (uint64_t)((double)budget / (double)asked * (double)request->max_tokens);
     lowered = lowered < least && least < request->max_tokens ? least : lowered;
-    *thinking = *request->thinking;
+    memset(thinking, 0, sizeof *thinking);
+    thinking->size = (uint32_t)sizeof *thinking;
+    thinking->enabled = request->thinking->enabled;
+    thinking->has_budget_tokens = request->thinking->has_budget_tokens;
     thinking->budget_tokens = lowered;
     request->thinking = lowered < LEAST_BUDGET && format == wire_format_named("anthropic") ? NULL : thinking;
 }

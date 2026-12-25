@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_RESPONSE_EVENTS_H
-#define CUSTOM_PROVIDER_RESPONSE_EVENTS_H
+#ifndef CUSTOM_CONNECTOR_RESPONSE_EVENTS_H
+#define CUSTOM_CONNECTOR_RESPONSE_EVENTS_H
 
 /** @file A whole response as the events a stream of it would have been, for a server that ignores `stream`. */
 

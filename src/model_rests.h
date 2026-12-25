@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_MODEL_RESTS_H
-#define CUSTOM_PROVIDER_MODEL_RESTS_H
+#ifndef CUSTOM_CONNECTOR_MODEL_RESTS_H
+#define CUSTOM_CONNECTOR_MODEL_RESTS_H
 
 #include <stddef.h>
 
@@ -7,12 +7,12 @@
 
 /**
  * @file
- * For which of an endpoint's models an account rests, and until when. Vendors count their limits by model, free plans above
+ * For which of a provider's models an account rests, and until when. Vendors count their limits by model, free plans above
  * all, so a limit rests an account for the model asked alone. A model the vendor refused the account is asked on it last.
  */
 
 typedef struct model_rest {
-    /** The model's name at the endpoint. */
+    /** The model's name at the provider. */
     char *model;
     double until;
     /** Whether the vendor refused the model rather than limited it. */

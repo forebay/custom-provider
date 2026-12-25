@@ -1,10 +1,13 @@
 /**
  * @file
- * A test-only C plugin consuming `forebay.provider`, as a proxy does, so the proof calls the provider across the real
+ * A test-only C plugin consuming `forebay.connector`, as a proxy does, so the proof calls the connector across the real
  * host. Each service its manifest provides is registered as methods whose answers are one line of text: `models` the
  * first implementation's catalog, `handle` one request for the text argument `model` (`stream` "yes" to ask for a
  * stream) summarised, and `cancel` the same with its token cancelled from another thread while the answer, or the stream
  * it was answered with, is waited for. `handle` takes an `account` to serve on, and `accounts` lists those of a `model`.
+ *
+ * One activated while `<activations>.read` holds a model takes that file away and reads a stream of that model on a thread
+ * of its own until its process is killed, noting `caller reads` in the activations once the first text arrived.
  */
 
 #if !defined(_WIN32)
@@ -19,7 +22,8 @@
 #include <weivel/c/context/operations.h>
 #include <weivel/c/host/entry.h>
 
-#include "forebay/provider.h"
+#include "connector_call.h"
+#include "forebay/connector.h"
 #include "threads.h"
 
 #if defined(_WIN32)
@@ -34,7 +38,7 @@ static void pause_milliseconds(long milliseconds) {
 }
 #endif
 
-#define CAPABILITY "forebay.provider"
+#define CAPABILITY "forebay.connector"
 #define OPERATION_COUNT 4
 #define MOST_ACTIVATIONS 8
 #define LINE_BYTES 8192
@@ -81,105 +85,105 @@ static const char *text_argument(const weivel_standard_value *arguments, const c
     return "";
 }
 
-/** The first verified provider, into `*provider` with `list` holding it until released; 0 when there is none. */
-static int first_provider(const activation *self, weivel_c_implementations *list,
-                          const forebay_provider_definition **provider) {
+/** The first verified connector, into `*connector` with `list` holding it until released; 0 when there is none. */
+static int first_connector(const activation *self, weivel_c_implementations *list,
+                          const forebay_connector_definition **connector) {
     weivel_c_implementations empty = WEIVEL_INIT(weivel_c_implementations);
     *list = empty;
     if (weivel_c_context_all_capabilities(self->context, CAPABILITY, list, NULL) != WEIVEL_C_STATUS_OK ||
         list->count == 0) {
         return 0;
     }
-    *provider = list->items[0];
+    *connector = list->items[0];
     return 1;
 }
 
 static weivel_c_status models(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
     (void)arguments;
     weivel_c_implementations list;
-    const forebay_provider_definition *provider = NULL;
-    if (!first_provider(data, &list, &provider)) {
+    const forebay_connector_definition *connector = NULL;
+    if (!first_connector(data, &list, &connector)) {
         weivel_c_implementations_release(&list);
         return fail(answer, "no provider is verified");
     }
-    forebay_provider_models_answer catalog = SPISOR_INIT(forebay_provider_models_answer);
+    forebay_connector_models_answer catalog = SPISOR_INIT(forebay_connector_models_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     char *text = malloc(LINE_BYTES);
-    if (provider->models(provider->context, &catalog, &refusal) == SPISOR_OK) {
-        snprintf(text, LINE_BYTES, "%s:", catalog.provider.provider);
-        for (size_t index = 0; index < catalog.provider.model_count; index++) {
-            const forebay_catalog_model *model = &catalog.provider.models[index];
+    if (connector->models(connector->context, &catalog, &refusal) == SPISOR_OK) {
+        snprintf(text, LINE_BYTES, "%s:", catalog.provider);
+        for (size_t index = 0; index < catalog.model_count; index++) {
+            const forebay_catalog_model *model = &catalog.models[index];
             snprintf(text + strlen(text), LINE_BYTES - strlen(text), " %s", model->id);
             if (model->has_context) {
                 snprintf(text + strlen(text), LINE_BYTES - strlen(text), "[%.0f]", (double)model->context);
             }
         }
-        provider->release_models_answer(provider->context, &catalog);
+        connector->release_models_answer(connector->context, &catalog);
     } else {
         snprintf(text, LINE_BYTES, "refused: %s", refusal.detail == NULL ? "-" : refusal.detail);
     }
-    provider->release_refusal(provider->context, &refusal);
+    connector->release_refusal(connector->context, &refusal);
     weivel_c_implementations_release(&list);
     return answer_text(answer, text);
 }
 
 /** The accounts of the text argument `model`, each `<id> free`, `<id> limited` or `<id> refused`. */
-static void summarise_accounts(const forebay_provider_definition *provider, const char *model, char *text) {
-    forebay_provider_accounts_argument argument = SPISOR_INIT(forebay_provider_accounts_argument);
-    forebay_provider_accounts_answer listed = SPISOR_INIT(forebay_provider_accounts_answer);
+static void summarise_accounts(const forebay_connector_definition *connector, const char *model, char *text) {
+    forebay_connector_accounts_argument argument = SPISOR_INIT(forebay_connector_accounts_argument);
+    forebay_connector_accounts_answer listed = SPISOR_INIT(forebay_connector_accounts_answer);
     argument.model = model;
-    spisor_status status = provider->accounts(provider->context, &argument, &listed, NULL);
+    spisor_status status = connector->accounts(connector->context, &argument, &listed, NULL);
     snprintf(text, LINE_BYTES, "accounts, status %d:", (int)status);
     for (size_t index = 0; index < listed.count; index++) {
         const forebay_provider_account *account = &listed.accounts[index];
         snprintf(text + strlen(text), LINE_BYTES - strlen(text), " %s %s", account->id,
                  account->available ? "free" : account->knows_available_at ? "limited" : "refused");
     }
-    provider->release_accounts_answer(provider->context, &listed);
+    connector->release_accounts_answer(connector->context, &listed);
 }
 
 static weivel_c_status accounts(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
     weivel_c_implementations list;
-    const forebay_provider_definition *provider = NULL;
-    if (!first_provider(data, &list, &provider)) {
+    const forebay_connector_definition *connector = NULL;
+    if (!first_connector(data, &list, &connector)) {
         weivel_c_implementations_release(&list);
         return fail(answer, "no provider is verified");
     }
     char *text = malloc(LINE_BYTES);
-    summarise_accounts(provider, text_argument(arguments, "model"), text);
+    summarise_accounts(connector, text_argument(arguments, "model"), text);
     weivel_c_implementations_release(&list);
     return answer_text(answer, text);
 }
 
-static void summarise_stream(const forebay_provider_definition *provider, forebay_provider_stream *stream,
+static void summarise_stream(const forebay_connector_definition *connector, forebay_connector_stream *stream,
                              char *text) {
     char said[SAID_BYTES] = "";
     char ended[SAID_BYTES] = "ended";
-    forebay_provider_next_answer next = SPISOR_INIT(forebay_provider_next_answer);
-    while (provider->next(provider->context, stream, &next) == SPISOR_OK && next.kind == FOREBAY_PROVIDER_NEXT_EVENT) {
+    forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
+    while (connector_next(connector, stream, &next) == SPISOR_OK && next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
         if (next.event->text != NULL) {
             snprintf(said + strlen(said), sizeof said - strlen(said), "%s", next.event->text);
         }
     }
-    if (next.kind == FOREBAY_PROVIDER_NEXT_FAILURE) {
+    if (next.kind == FOREBAY_CONNECTOR_NEXT_FAILURE) {
         snprintf(ended, sizeof ended, "failed: %s", next.failure);
     }
-    provider->release_stream(provider->context, stream);
+    connector->release_stream(connector->context, stream);
     snprintf(text, LINE_BYTES, "stream: %.2000s, %.2000s", said, ended);
 }
 
-static void summarise(const forebay_provider_definition *provider, spisor_status status,
-                      forebay_provider_handle_answer *served, char *text) {
+static void summarise(const forebay_connector_definition *connector, spisor_status status,
+                      forebay_connector_handle_answer *served, char *text) {
     if (status != SPISOR_OK) {
         snprintf(text, LINE_BYTES, "status %d", (int)status);
-    } else if (served->kind == FOREBAY_PROVIDER_HANDLE_RESPONSE) {
+    } else if (served->kind == FOREBAY_CONNECTOR_HANDLE_RESPONSE) {
         snprintf(text, LINE_BYTES, "response: %s", served->response->content[0].text);
-    } else if (served->kind == FOREBAY_PROVIDER_HANDLE_FAILURE) {
+    } else if (served->kind == FOREBAY_CONNECTOR_HANDLE_FAILURE) {
         const forebay_ir_failure *failure = served->failure;
         snprintf(text, LINE_BYTES, "failure %u retry %s %.0f: %s", failure->status,
                  failure->has_retry_after ? "after" : "unknown", failure->retry_after_milliseconds, failure->body);
-    } else if (served->kind == FOREBAY_PROVIDER_HANDLE_STREAM) {
-        summarise_stream(provider, served->stream, text);
+    } else if (served->kind == FOREBAY_CONNECTOR_HANDLE_STREAM) {
+        summarise_stream(connector, served->stream, text);
     } else {
         snprintf(text, LINE_BYTES, "thrown: %s", served->message == NULL ? "-" : served->message);
     }
@@ -210,47 +214,47 @@ static void ask_for(asked_request *asked, const char *model, uint32_t stream) {
 
 /** Cancels CANCELLED_TOKEN a while after it starts, so what it ends is being waited for by then. */
 static void cancel_on_thread(void *data) {
-    const forebay_provider_definition *provider = data;
-    forebay_provider_cancel_argument cancel = SPISOR_INIT(forebay_provider_cancel_argument);
+    const forebay_connector_definition *connector = data;
+    forebay_connector_cancel_argument cancel = SPISOR_INIT(forebay_connector_cancel_argument);
     cancel.token = CANCELLED_TOKEN;
     pause_milliseconds(CANCEL_AFTER_MILLISECONDS);
-    provider->cancel(provider->context, &cancel, NULL);
+    connector->cancel(connector->context, &cancel, NULL);
 }
 
 /** One request for the arguments' model, summarised into `text`; a cancelled stream is cancelled once it was answered. */
-static void request_once(const forebay_provider_definition *provider, const weivel_standard_value *arguments,
+static void request_once(const forebay_connector_definition *connector, const weivel_standard_value *arguments,
                          int cancelled, char *text) {
     asked_request asked;
     test_thread thread;
     int streams = strcmp(text_argument(arguments, "stream"), "yes") == 0;
     ask_for(&asked, text_argument(arguments, "model"), (uint32_t)streams);
-    forebay_provider_handle_argument argument = SPISOR_INIT(forebay_provider_handle_argument);
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
     argument.request = &asked.request;
     argument.token = CANCELLED_TOKEN;
     argument.account = text_argument(arguments, "account")[0] == '\0' ? NULL : text_argument(arguments, "account");
-    forebay_provider_handle_answer served = SPISOR_INIT(forebay_provider_handle_answer);
+    forebay_connector_handle_answer served = SPISOR_INIT(forebay_connector_handle_answer);
     spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
-    int cancelling = cancelled && !streams && start_test_thread(&thread, cancel_on_thread, (void *)provider);
-    spisor_status status = provider->handle(provider->context, &argument, &served, &refusal);
-    cancelling = cancelling || (cancelled && start_test_thread(&thread, cancel_on_thread, (void *)provider));
-    summarise(provider, status, &served, text);
+    int cancelling = cancelled && !streams && start_test_thread(&thread, cancel_on_thread, (void *)connector);
+    spisor_status status = connector->handle(connector->context, &argument, &served, &refusal);
+    cancelling = cancelling || (cancelled && start_test_thread(&thread, cancel_on_thread, (void *)connector));
+    summarise(connector, status, &served, text);
     if (cancelling) {
         join_test_thread(&thread);
     }
-    provider->release_handle_answer(provider->context, &served);
-    provider->release_refusal(provider->context, &refusal);
+    connector->release_handle_answer(connector->context, &served);
+    connector->release_refusal(connector->context, &refusal);
 }
 
 static weivel_c_status answer_request(void *data, const weivel_standard_value *arguments, int cancelled,
                                       weivel_c_operation_answer *answer) {
     weivel_c_implementations list;
-    const forebay_provider_definition *provider = NULL;
-    if (!first_provider(data, &list, &provider)) {
+    const forebay_connector_definition *connector = NULL;
+    if (!first_connector(data, &list, &connector)) {
         weivel_c_implementations_release(&list);
         return fail(answer, "no provider is verified");
     }
     char *text = malloc(LINE_BYTES);
-    request_once(provider, arguments, cancelled, text);
+    request_once(connector, arguments, cancelled, text);
     weivel_c_implementations_release(&list);
     return answer_text(answer, text);
 }
@@ -261,6 +265,66 @@ static weivel_c_status handle(void *data, const weivel_standard_value *arguments
 
 static weivel_c_status cancel(void *data, const weivel_standard_value *arguments, weivel_c_operation_answer *answer) {
     return answer_request(data, arguments, 1, answer);
+}
+
+/** The model the file beside the activations asks to read, taken from it; 0 for none. */
+static int take_model_to_read(char *model, size_t capacity) {
+    const char *activations_path = getenv("SPISOR_FIXTURE_ACTIVATIONS");
+    char path[1024];
+    snprintf(path, sizeof path, "%s.read", activations_path == NULL ? "" : activations_path);
+    FILE *file = fopen(path, "r");
+    if (file == NULL) {
+        return 0;
+    }
+    model[fread(model, 1, capacity - 1, file)] = '\0';
+    fclose(file);
+    return remove(path) == 0;
+}
+
+static void note(const char *line) {
+    FILE *file = fopen(getenv("SPISOR_FIXTURE_ACTIVATIONS"), "a");
+    if (file != NULL) {
+        fprintf(file, "%s\n", line);
+        fclose(file);
+    }
+}
+
+static void read_and_note(const forebay_connector_definition *connector, forebay_connector_stream *stream) {
+    forebay_connector_next_argument argument = SPISOR_INIT(forebay_connector_next_argument);
+    forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
+    argument.token = CANCELLED_TOKEN;
+    while (connector->next(connector->context, stream, &argument, &next) == SPISOR_OK && next.kind == FOREBAY_CONNECTOR_NEXT_EVENT) {
+        if (next.event->text != NULL) {
+            note("caller reads");
+        }
+    }
+    note("caller was answered to the end");
+}
+
+/** Waits for the connector of the other layer, which joins after this plugin was activated. */
+static void read_on_thread(void *data) {
+    static char model[SAID_BYTES];
+    const activation *self = data;
+    const forebay_connector_definition *connector = NULL;
+    weivel_c_implementations list;
+    if (!take_model_to_read(model, sizeof model)) {
+        return;
+    }
+    while (!first_connector(self, &list, &connector)) {
+        weivel_c_implementations_release(&list);
+        pause_milliseconds(CANCEL_AFTER_MILLISECONDS);
+    }
+    asked_request asked;
+    forebay_connector_handle_argument argument = SPISOR_INIT(forebay_connector_handle_argument);
+    forebay_connector_handle_answer answer = SPISOR_INIT(forebay_connector_handle_answer);
+    ask_for(&asked, model, 1);
+    argument.request = &asked.request;
+    argument.token = CANCELLED_TOKEN;
+    if (connector->handle(connector->context, &argument, &answer, NULL) == SPISOR_OK && answer.stream != NULL) {
+        read_and_note(connector, answer.stream);
+    } else {
+        note("caller got no stream");
+    }
 }
 
 static void describe_methods(activation *self) {
@@ -307,6 +371,8 @@ static uint32_t activate(void *data, weivel_c_context *context, weivel_c_complet
             return WEIVEL_C_ENTRY_FAILED;
         }
     }
+    static test_thread reading;
+    start_test_thread(&reading, read_on_thread, self);
     return WEIVEL_C_ENTRY_DONE;
 }
 

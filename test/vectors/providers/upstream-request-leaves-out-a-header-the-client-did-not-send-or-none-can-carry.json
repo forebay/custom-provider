@@ -1,0 +1,43 @@
+{
+  "source": "custom-connector's own rule",
+  "function": "upstream_request",
+  "argument": {
+    "providers": [
+      {
+        "id": "quark",
+        "baseUrl": "https://a.example/v1",
+        "format": "openai",
+        "models": [
+          "m"
+        ],
+        "headers": [
+          {
+            "name": "user-agent",
+            "value": "quark-tool"
+          },
+          {
+            "name": "x-quark-session",
+            "from": [
+              "x-quark-session",
+              "x-claude-code-session-id"
+            ]
+          }
+        ]
+      }
+    ],
+    "model": "m",
+    "stream": true,
+    "key": "placeholder-key",
+    "clientHeaders": {
+      "x-claude-code-session-id": "s\r\nx-api-key: a",
+      "other": "b"
+    }
+  },
+  "result": {
+    "url": "https://a.example/v1/chat/completions",
+    "headers": [
+      "user-agent: quark-tool"
+    ],
+    "secret": "Authorization: Bearer placeholder-key"
+  }
+}

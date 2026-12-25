@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_SAID_ONCE_H
-#define CUSTOM_PROVIDER_SAID_ONCE_H
+#ifndef CUSTOM_CONNECTOR_SAID_ONCE_H
+#define CUSTOM_CONNECTOR_SAID_ONCE_H
 
 /** The names something was already said of, asked from any thread. */
 typedef struct said_once said_once;

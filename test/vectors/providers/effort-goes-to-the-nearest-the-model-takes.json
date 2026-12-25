@@ -1,0 +1,184 @@
+{
+  "source": "custom-connector's own rule",
+  "function": "effort",
+  "argument": {
+    "asked": [
+      {
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "wanted": "medium"
+      },
+      {
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "wanted": "max"
+      },
+      {
+        "efforts": [
+          "low",
+          "high",
+          "max"
+        ],
+        "wanted": "medium"
+      },
+      {
+        "efforts": [
+          "low",
+          "high",
+          "max"
+        ],
+        "wanted": "xhigh"
+      },
+      {
+        "efforts": [
+          "medium",
+          "high"
+        ],
+        "wanted": "low"
+      },
+      {
+        "efforts": [
+          "none",
+          "low"
+        ],
+        "wanted": null
+      },
+      {
+        "efforts": [
+          "none",
+          "low"
+        ],
+        "wanted": "high",
+        "thinkingIsOff": true
+      },
+      {
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "wanted": "high",
+        "thinkingIsOff": true
+      },
+      {
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "wanted": null,
+        "thinkingIsOff": true
+      },
+      {
+        "efforts": [
+          "none",
+          "low"
+        ],
+        "wanted": "high",
+        "thinkingIsOff": true,
+        "format": "anthropic"
+      },
+      {
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "wanted": "max",
+        "format": "anthropic"
+      },
+      {
+        "efforts": null,
+        "wanted": "max",
+        "format": "anthropic"
+      },
+      {
+        "efforts": null,
+        "wanted": "high"
+      },
+      {
+        "efforts": null,
+        "wanted": null
+      },
+      {
+        "efforts": [],
+        "wanted": "high"
+      },
+      {
+        "efforts": [
+          "low"
+        ],
+        "wanted": "extreme"
+      }
+    ]
+  },
+  "result": [
+    {
+      "effort": "medium",
+      "isUntold": 0
+    },
+    {
+      "effort": "high",
+      "isUntold": 0
+    },
+    {
+      "effort": "low",
+      "isUntold": 0
+    },
+    {
+      "effort": "high",
+      "isUntold": 0
+    },
+    {
+      "effort": "medium",
+      "isUntold": 0
+    },
+    {
+      "effort": null,
+      "isUntold": 0
+    },
+    {
+      "effort": "none",
+      "isUntold": 0
+    },
+    {
+      "effort": "low",
+      "isUntold": 0
+    },
+    {
+      "effort": "low",
+      "isUntold": 0
+    },
+    {
+      "effort": "low",
+      "isUntold": 0
+    },
+    {
+      "effort": "high",
+      "isUntold": 0
+    },
+    {
+      "effort": "max",
+      "isUntold": 0
+    },
+    {
+      "effort": null,
+      "isUntold": 1
+    },
+    {
+      "effort": null,
+      "isUntold": 0
+    },
+    {
+      "effort": null,
+      "isUntold": 0
+    },
+    {
+      "effort": null,
+      "isUntold": 1
+    }
+  ]
+}

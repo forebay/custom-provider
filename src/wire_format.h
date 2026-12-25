@@ -1,10 +1,10 @@
-#ifndef CUSTOM_PROVIDER_WIRE_FORMAT_H
-#define CUSTOM_PROVIDER_WIRE_FORMAT_H
+#ifndef CUSTOM_CONNECTOR_WIRE_FORMAT_H
+#define CUSTOM_CONNECTOR_WIRE_FORMAT_H
 
 /**
  * @file
  * forebay-library's `openai`, `responses`, `gemini` and `anthropic` services behind one shape, so a request path reads
- * the same whatever format its endpoint speaks. Every refusal filled here is the plugin's own, freed with
+ * the same whatever format its provider speaks. Every refusal filled here is the plugin's own, freed with
  * spisor_refusal_release; every answer is the service's until the release for its kind.
  */
 
@@ -28,7 +28,7 @@ typedef struct wire_body {
     size_t length;
     /** What the request held and the format has no place for, NULL for nothing. */
     const char *left_out;
-    /** The mark of the last sealed thinking of an earlier answer it gives back, which the endpoint may refuse; 0 for none. */
+    /** The mark of the last sealed thinking of an earlier answer it gives back, which the provider may refuse; 0 for none. */
     uint64_t last_sealed;
     union {
         forebay_openai_body_answer openai;
@@ -78,7 +78,7 @@ typedef struct wire_piece {
 } wire_piece;
 
 /**
- * One format's name, as an endpoint's `format` spells it, the id of its service, and operations; `service` is the
+ * One format's name, as a provider's `format` spells it, the id of its service, and operations; `service` is the
  * definition they belong to. An `origin` is who answers, which a format whose thinking only the one who wrote it can read
  * keeps beside it, and gives it back to no other; NULL keeps none. A release of a zeroed answer does
  * nothing.

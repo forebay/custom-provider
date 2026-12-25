@@ -9,7 +9,7 @@
         "Models whose name ends in :free cost nothing: 50 requests a day, or 1,000 once you bought 10 credits. All others are paid by use."
       ],
       "input": {
-        "endpoint": "openrouter",
+        "provider": "openrouter",
         "baseUrl": "https://openrouter.ai/api/v1",
         "format": "openai"
       },
@@ -128,7 +128,7 @@
         "Nothing is free. The price doubles on workdays from 01:00 to 04:00 and from 06:00 to 10:00 UTC."
       ],
       "input": {
-        "endpoint": "deepseek",
+        "provider": "deepseek",
         "baseUrl": "https://api.deepseek.com/anthropic/v1",
         "format": "anthropic"
       },
@@ -206,7 +206,7 @@
         "The Pro and Max plans include a monthly allowance for use by key in other tools. How large it is, Mistral does not say. The free plan includes none."
       ],
       "input": {
-        "endpoint": "mistral",
+        "provider": "mistral",
         "baseUrl": "https://api.mistral.ai/v1",
         "format": "openai"
       },
@@ -280,7 +280,7 @@
         "A key is paid by use. A ChatGPT plan does not pay for it."
       ],
       "input": {
-        "endpoint": "openai",
+        "provider": "openai",
         "baseUrl": "https://api.openai.com/v1",
         "format": "openai-responses"
       },
@@ -383,7 +383,7 @@
         "On the free plan Google uses what you send to improve its products."
       ],
       "input": {
-        "endpoint": "gemini",
+        "provider": "gemini",
         "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
         "format": "gemini"
       },
@@ -502,7 +502,7 @@
         "On a graphics card with less than 24 GB, Ollama gives a model a window of 4,000 tokens, too little to write code with. Set at least 64,000 in Ollama's settings, if the card has room for it."
       ],
       "input": {
-        "endpoint": "ollama",
+        "provider": "ollama",
         "baseUrl": "http://localhost:11434/v1",
         "format": "openai"
       },
@@ -553,7 +553,7 @@
         "Made for coding agents such as Claude Code and OpenCode. Limits hold for five hours, a week and a month."
       ],
       "input": {
-        "endpoint": "opencode-go",
+        "provider": "opencode-go",
         "baseUrl": "https://opencode.ai/inference/go/openai/v1",
         "format": "openai"
       },
@@ -671,7 +671,7 @@
         "The key of the M Plan is another one than that for paying by use. It is made for one person who works with a tool, not for jobs that run by themselves."
       ],
       "input": {
-        "endpoint": "minimax",
+        "provider": "minimax",
         "baseUrl": "https://api.minimax.io/anthropic/v1",
         "format": "anthropic"
       },
@@ -741,7 +741,7 @@
         "The window of a million tokens needs the Pro plan for k3.1-pro. k3.2-flash has it on every paid plan."
       ],
       "input": {
-        "endpoint": "kimi",
+        "provider": "kimi",
         "baseUrl": "https://api.kimi.ai/coding/v1",
         "format": "anthropic"
       },

@@ -1,10 +1,10 @@
-#ifndef CUSTOM_PROVIDER_SERVICE_LIST_H
-#define CUSTOM_PROVIDER_SERVICE_LIST_H
+#ifndef CUSTOM_CONNECTOR_SERVICE_LIST_H
+#define CUSTOM_CONNECTOR_SERVICE_LIST_H
 
 /** @file The entries of services.json as the connector reads them; services.schema.json says what each may hold. */
 
 #include "effort.h"
-#include "endpoint_sizes.h"
+#include "provider_sizes.h"
 #include "spisor/status.h"
 #include "spisor/value.h"
 
@@ -12,7 +12,7 @@ typedef struct service_list service_list;
 
 /** What is known of one model: 0 and not stated for what is not. */
 typedef struct service_model {
-    endpoint_sizes sizes;
+    provider_sizes sizes;
     effort_list efforts;
 } service_model;
 

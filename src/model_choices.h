@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_MODEL_CHOICES_H
-#define CUSTOM_PROVIDER_MODEL_CHOICES_H
+#ifndef CUSTOM_CONNECTOR_MODEL_CHOICES_H
+#define CUSTOM_CONNECTOR_MODEL_CHOICES_H
 
 /** @file The choices a user picks models from, each `{"value", "label", "said"?, "marked"?}`, found by the model's id. */
 

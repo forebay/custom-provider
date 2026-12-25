@@ -1,5 +1,5 @@
-#ifndef CUSTOM_PROVIDER_TEXT_H
-#define CUSTOM_PROVIDER_TEXT_H
+#ifndef CUSTOM_CONNECTOR_TEXT_H
+#define CUSTOM_CONNECTOR_TEXT_H
 
 #include <stddef.h>
 

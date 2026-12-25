@@ -18,7 +18,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9.-]*$",
-            "description": "Never changed: an endpoint added from the entry remembers it."
+            "description": "Never changed: a provider added from the entry remembers it."
           },
           "label": {
             "type": "string",
@@ -45,7 +45,7 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "endpoint": {
+              "provider": {
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9.-]*$"
               },
@@ -63,7 +63,7 @@
               }
             },
             "required": [
-              "endpoint",
+              "provider",
               "baseUrl",
               "format"
             ],
@@ -136,7 +136,7 @@
             "required": [
               "label"
             ],
-            "description": "Further members of the endpoint, saved with it and never changed by a later file."
+            "description": "Further members of the provider, saved with it and never changed by a later file."
           },
           "withoutInputs": {
             "type": "array",
