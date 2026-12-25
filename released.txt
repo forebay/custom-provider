@@ -1,0 +1,8 @@
+# What the last release holds of this repo: each program with its number, the commit it was built from, and where the
+# number stands. CI refuses a program that changed since and kept its number. The release writes the numbers and commits.
+program custom-connector 0.7.0 59299bcf4c34b6777da76ac116d999a36adeebb1 plugin.json "version":
+
+# No program is built from these.
+without * .github
+without * CONTENT.md
+without * test
