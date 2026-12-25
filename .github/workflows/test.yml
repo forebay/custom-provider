@@ -31,8 +31,13 @@ jobs:
       cmake_build: '--build build --config Release'
       cmake_test: 'ctest --test-dir build --output-on-failure -C Release -j $(getconf _NPROCESSORS_ONLN)'
 
+  numbers:
+    uses: intisy/workflows/.github/workflows/released-numbers.yml@adcfce49ecca43a8039a7d87fb26f846e1704752
+    with:
+      commit: adcfce49ecca43a8039a7d87fb26f846e1704752
+
   promote:
-    needs: [test, sanitized, release]
+    needs: [test, sanitized, release, numbers]
     uses: intisy/workflows/.github/workflows/promote.yml@main
     permissions:
       contents: write
