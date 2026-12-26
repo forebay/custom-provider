@@ -18,6 +18,9 @@ static const item_words REPAIR_IT = {"problem", NULL,
 static const item_words DAMAGED = {"problem", "the list of its accounts is damaged, so no request is sent to it",
                                    "try again, which keeps every key and forgets the accounts' names, order and limits"};
 static const item_words UNREADABLE = {"problem", "the list of its accounts could not be read now", "look again in a moment"};
+/** `said` is why, behind it, and the refusal's own fix stands before this one. */
+static const item_words UNREAD = {"problem", "its keys could not be read: ", "look again once your saved keys can be read"};
+static const char KEPT_UNREAD[] = "a key no provider uses may be saved, which could not be read: ";
 static const item_words KEY_UNUSED = {"unused", "a saved key no provider uses",
                                       "add the provider again, or remove the key"};
 
@@ -68,24 +71,38 @@ static int add_models(const provider *item, cJSON *shown) {
     return models != NULL;
 }
 
+/** Says why the provider's keys cannot be read, and nothing of them; a paused one stays paused. */
+static spisor_status say_unread(cJSON *shown, int is_paused, const spisor_refusal *refusal) {
+    const char *why = refusal->detail == NULL ? "nobody said why" : refusal->detail;
+    char *said = text_joined(is_paused ? "paused; " : "", UNREAD.said, why, NULL);
+    const item_words words = {is_paused ? ITEM_PAUSED.state : UNREAD.state, said,
+                              refusal->fix == NULL ? UNREAD.fix : refusal->fix};
+    spisor_status status = said == NULL ? SPISOR_OUT_OF_MEMORY : item_say(shown, words);
+    spisor_memory_release(said);
+    return status;
+}
+
 /** What is said of the provider's accounts, or that it is paused, and then of each where it has several. */
-static spisor_status say_keyed(const connector_hooks *hooks, const provider *item, int is_paused, cJSON *shown,
-                               spisor_refusal *refusal) {
+static spisor_status say_keyed(const account_view *view, const keyed_accounts *accounts, cJSON *shown) {
+    spisor_status status = view->is_paused || accounts->list.count == 1
+                               ? account_item_say(view, &accounts->list.items[0], accounts->has_key[0],
+                                                  provider_warning(view->item), shown)
+                               : several_accounts_say(accounts, view->item, view->now, shown);
+    return status == SPISOR_OK ? account_items_add(view, accounts, shown) : status;
+}
+
+static spisor_status say_accounts(const connector_hooks *hooks, const provider *item, int is_paused, cJSON *shown) {
     keyed_accounts accounts;
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
     const account_view view = {item, hooks->now(), is_paused};
-    spisor_status status = keyed_accounts_of(hooks, item, &accounts, refusal);
-    if (status != SPISOR_OK) {
-        return status;
-    }
-    if (is_paused || accounts.list.count == 1) {
-        status = account_item_say(&view, &accounts.list.items[0], accounts.has_key[0], provider_warning(item), shown);
-    } else {
-        status = several_accounts_say(&accounts, item, view.now, shown);
-    }
+    spisor_status status = keyed_accounts_of(hooks, item, &accounts, &refusal);
     if (status == SPISOR_OK) {
-        status = account_items_add(&view, &accounts, shown);
+        status = say_keyed(&view, &accounts, shown);
+        keyed_accounts_free(&accounts);
+    } else if (status == SPISOR_REFUSED) {
+        status = say_unread(shown, is_paused, &refusal);
     }
-    keyed_accounts_free(&accounts);
+    spisor_refusal_release(&refusal);
     return status;
 }
 
@@ -109,7 +126,7 @@ static spisor_status say_of_provider(const connector_hooks *hooks, const provide
     if (condition != STORE_WHOLE) {
         return item_say(shown, paused ? ITEM_PAUSED : condition == STORE_DAMAGED ? DAMAGED : UNREADABLE);
     }
-    return say_keyed(hooks, item, paused, shown, refusal);
+    return say_accounts(hooks, item, paused, shown);
 }
 
 /**
@@ -202,20 +219,39 @@ static spisor_status add_served(const provider_list *providers, cJSON *answer) {
     return status;
 }
 
-/** Adds `problems`, what is wrong with the numbers a default stands in for, when there is any. */
-static spisor_status add_problems(const connector_settings *settings, cJSON *answer) {
-    cJSON *problems = settings->problem_count == 0 ? NULL : cJSON_AddArrayToObject(answer, "problems");
-    if (settings->problem_count > 0 && problems == NULL) {
+/** Adds the text to the answer's `problems`, which are there only when there is any. */
+static spisor_status add_problem(cJSON *answer, const char *text) {
+    cJSON *problems = cJSON_GetObjectItemCaseSensitive(answer, "problems");
+    problems = problems == NULL ? cJSON_AddArrayToObject(answer, "problems") : problems;
+    cJSON *problem = problems == NULL ? NULL : cJSON_CreateString(text);
+    if (!cJSON_AddItemToArray(problems, problem)) {
+        cJSON_Delete(problem);
         return SPISOR_OUT_OF_MEMORY;
     }
-    for (size_t index = 0; index < settings->problem_count; index++) {
-        cJSON *problem = cJSON_CreateString(settings->problems[index]);
-        if (!cJSON_AddItemToArray(problems, problem)) {
-            cJSON_Delete(problem);
-            return SPISOR_OUT_OF_MEMORY;
-        }
-    }
     return SPISOR_OK;
+}
+
+/** What is wrong with the numbers a default stands in for. */
+static spisor_status add_number_problems(const connector_settings *settings, cJSON *answer) {
+    spisor_status status = SPISOR_OK;
+    for (size_t index = 0; status == SPISOR_OK && index < settings->problem_count; index++) {
+        status = add_problem(answer, settings->problems[index]);
+    }
+    return status;
+}
+
+/** Adds the keys no provider uses, or that they could not all be read, which hides nothing else. */
+static spisor_status add_kept_keys(const connector_hooks *hooks, const provider_list *providers, cJSON *items,
+                                   cJSON *answer) {
+    spisor_refusal refusal = SPISOR_INIT(spisor_refusal);
+    spisor_status status = noted_keys_list(hooks, providers, add_unused_key, items, &refusal);
+    if (status == SPISOR_REFUSED) {
+        char *problem = text_joined(KEPT_UNREAD, refusal.detail == NULL ? "nobody said why" : refusal.detail, NULL);
+        status = problem == NULL ? SPISOR_OUT_OF_MEMORY : add_problem(answer, problem);
+        spisor_memory_release(problem);
+    }
+    spisor_refusal_release(&refusal);
+    return status;
 }
 
 static spisor_status add_items(const connector_hooks *hooks, const provider_list *providers, cJSON *answer,
@@ -225,7 +261,7 @@ static spisor_status add_items(const connector_hooks *hooks, const provider_list
     for (size_t index = 0; status == SPISOR_OK && index < providers->count; index++) {
         status = add_provider(hooks, &providers->items[index], items, refusal);
     }
-    return status == SPISOR_OK ? noted_keys_list(hooks, providers, add_unused_key, items, refusal) : status;
+    return status == SPISOR_OK ? add_kept_keys(hooks, providers, items, answer) : status;
 }
 
 spisor_status provider_items_list(const connector_hooks *hooks, cJSON *answer, spisor_refusal *refusal) {
@@ -241,7 +277,7 @@ spisor_status provider_items_list(const connector_hooks *hooks, cJSON *answer, s
         status = add_served(&settings.providers, answer);
     }
     if (status == SPISOR_OK) {
-        status = add_problems(&settings, answer);
+        status = add_number_problems(&settings, answer);
     }
     connector_settings_release(&settings);
     return status;

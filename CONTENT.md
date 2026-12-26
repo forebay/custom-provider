@@ -219,6 +219,9 @@ sent, and each of the `models` names it as its `item` and has the `context` the 
 saved, `missing` where there is none, and `none` where the user left it out on adding; a provider that is skipped or whose store
 cannot be read has no `credential`. `problems` tells which number a default stands in for.
 
+**A provider whose keys cannot be read hides no other.** It is listed as a `problem` that says why, or `paused` with the reason behind
+it, and without `credential` and `accounts`. A key no provider uses that cannot be read is no item but one of the `problems`.
+
 ### Several accounts at one provider
 
 A provider has an account for each key it was given, numbered from 1, a number not given again while a later account is left. **A

@@ -161,7 +161,8 @@ static void ask_for_the_models(connector_world *world) {
 #define OPEN_ALONE_LISTED                                                                                          \
     "{\"id\": \"open\", \"label\": \"open\", " KEY_SAVED ", \"baseUrl\": \"https://open.example\", "              \
     "\"format\": \"openai\", \"models\": [\"small\"]}"
-#define OPEN_ALONE_MODELS "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]}"
+#define OPEN_ALONE_MODEL_LIST "\"models\": [{\"id\": \"open/small\", \"name\": \"open / small\", \"item\": \"open\"}]"
+#define OPEN_ALONE_MODELS OPEN_ALONE_MODEL_LIST "}"
 #define LISTED "{\"provider\": \"custom-connector\", \"items\": ["
 
 static void set_a_key(plugin_keys *keys, const char *provider) {
@@ -537,7 +538,6 @@ static void refuses_a_key_it_cannot_use_without_naming_it(void) {
     expect_failed(called(&keys, "remove", NULL, NULL, &answer), &answer, "needs a provider's id");
     world.refuse_secrets = "the secrets file is locked";
     expect_failed(called(&keys, "set", "open", "typed-key", &answer), &answer, "the secrets file is locked");
-    expect_failed(called(&keys, "list", NULL, NULL, &answer), &answer, "the secrets file is locked");
     world.refuse_secrets = NULL;
     CHECK(strcmp(world_secret_named(&world, "provider.open.key.1")->value, "https://open.example " WORLD_KEY) == 0);
     world_close(&world);
@@ -678,6 +678,67 @@ static void a_refused_key_is_listed_as_refused_until_a_request_goes_through(void
     world_close(&world);
 }
 
+#define LOCKED "the secrets file is locked"
+#define KEYS_UNREAD "its keys could not be read: " LOCKED
+
+/** Expects `open` to stand as `state` for the reason its keys cannot be read, saying nothing of them. */
+static void expect_unread(plugin_keys *keys, const char *state, const char *said) {
+    cJSON *item = listed_item(keys, "open");
+    expect_state(keys, state, said);
+    CHECK(cJSON_HasObjectItem(item, "fix"));
+    CHECK(!cJSON_HasObjectItem(item, "credential"));
+    CHECK(!cJSON_HasObjectItem(item, "accounts"));
+    cJSON_Delete(item);
+}
+
+static void expect_key_there(plugin_keys *keys, const char *id) {
+    cJSON *item = listed_item(keys, id);
+    CHECK(strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "state")), "ready") == 0);
+    CHECK(strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "credential")), "key") == 0);
+    cJSON_Delete(item);
+}
+
+/** Once with the whole store locked and once with one secret of it, beside which the others are listed as ever. */
+static void a_provider_whose_keys_cannot_be_read_is_listed_with_the_reason(void) {
+    static const char *const REFUSED[] = {NULL, "provider.open.key.1"};
+    for (size_t index = 0; index < sizeof REFUSED / sizeof *REFUSED; index++) {
+        connector_world world;
+        plugin_keys keys;
+        weivel_c_operation_answer answer;
+        world_open(&world);
+        plugin_keys_describe(&keys, world.connector);
+        set_a_key(&keys, "ant");
+        world.refuse_secrets = LOCKED;
+        world.refused_secret = REFUSED[index];
+        expect_unread(&keys, "problem", KEYS_UNREAD);
+        expect_answered(called(&keys, "pause", "open", NULL, &answer), &answer, "{\"provider\": \"open\"}");
+        expect_unread(&keys, "paused", "paused; " KEYS_UNREAD);
+        if (REFUSED[index] != NULL) {
+            expect_key_there(&keys, "ant");
+        }
+        world.refuse_secrets = NULL;
+        expect_state(&keys, "paused", "paused");
+        world_close(&world);
+    }
+}
+
+static void a_kept_key_that_cannot_be_read_hides_no_provider(void) {
+    connector_world world;
+    plugin_keys keys;
+    weivel_c_operation_answer answer;
+    world_open(&world);
+    plugin_keys_describe(&keys, world.connector);
+    set_a_key(&keys, "ant");
+    set_a_key(&keys, "gem");
+    world_set(&world, "{\"providers\": [" OPEN_ALONE "]}");
+    world.refuse_secrets = LOCKED;
+    world.refused_secret = "provider.ant.key.1";
+    expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
+                    LISTED OPEN_ALONE_LISTED ", " UNUSED_KEY("gem") "], " OPEN_ALONE_MODEL_LIST
+                    ", \"problems\": [\"a key no provider uses may be saved, which could not be read: " LOCKED "\"]}");
+    world_close(&world);
+}
+
 static void a_paused_provider_sends_nothing_until_it_is_resumed(void) {
     connector_world world;
     plugin_keys keys;
@@ -758,6 +819,8 @@ int main(void) {
     lists_the_numbers_a_default_stands_in_for();
     a_limited_provider_is_listed_with_when_it_frees();
     a_refused_key_is_listed_as_refused_until_a_request_goes_through();
+    a_provider_whose_keys_cannot_be_read_is_listed_with_the_reason();
+    a_kept_key_that_cannot_be_read_hides_no_provider();
     a_paused_provider_sends_nothing_until_it_is_resumed();
     a_resumed_provider_keeps_the_limit_it_was_paused_with();
     a_removed_provider_leaves_its_key_and_no_pause();
