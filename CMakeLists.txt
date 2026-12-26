@@ -38,6 +38,7 @@ file(CONFIGURE OUTPUT ${custom_connector_generated}/services_text.c
 add_library(custom_connector_objects OBJECT
     ${custom_connector_generated}/services_text.c
     src/account_actions.c
+    src/account_items.c
     src/account_notes.c
     src/account_record.c
     src/account_store.c

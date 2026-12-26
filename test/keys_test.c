@@ -13,11 +13,12 @@ static int is_true(const void *data) {
     return 1;
 }
 
-#define KEY_SAVED "\"state\": \"ready\", \"said\": \"key saved\""
-#define NO_KEY "\"state\": \"problem\", \"said\": \"no key saved for this address\", \"fix\": \"set its key\""
+#define KEY_THERE_SAID "\"credential\": \"key\""
+#define KEY_SAVED "\"state\": \"ready\", \"said\": \"key saved\", " KEY_THERE_SAID
+#define NO_KEY "\"state\": \"problem\", \"said\": \"no key saved for this address\", \"fix\": \"set its key\", \"credential\": \"missing\""
 #define UNUSED_KEY(id)                                                                                               \
     "{\"id\": \"" id "\", \"label\": \"" id "\", \"state\": \"unused\", \"said\": \"a saved key no provider uses\", " \
-    "\"fix\": \"add the provider again, or remove the key\"}"
+    "\"fix\": \"add the provider again, or remove the key\", " KEY_THERE_SAID "}"
 
 /** Calls the method `name` with the texts `provider` and `key`, either NULL to leave it out. */
 static weivel_c_status called_with(plugin_keys *keys, const char *name, const char *provider, const char *base_url,
@@ -570,7 +571,7 @@ static void lists_each_provider_its_key_and_why_one_is_skipped(void) {
                     "{\"label\": \"a provider without an id\", \"state\": \"problem\", \"said\": \"provider id is "
                     "required\", " REPAIR "}], "
                     "\"models\": [{\"id\": \"open/small\", \"name\": \"Open / small\", \"item\": \"open\"}, "
-                    "{\"id\": \"new/a\", \"name\": \"new / a\", \"item\": \"new\"}, {\"id\": \"new/b\", \"name\": \"new / b\", \"item\": \"new\"}]}");
+                    "{\"id\": \"new/a\", \"name\": \"new / a\", \"item\": \"new\", \"context\": 32768}, {\"id\": \"new/b\", \"name\": \"new / b\", \"item\": \"new\", \"context\": 8192}]}");
     world_close(&world);
 }
 
@@ -589,7 +590,7 @@ static void warns_of_an_provider_the_network_can_read_where_it_is_given_a_key_an
                     "{\"provider\": \"ant\", \"hasKey\": true}");
     expect_answered(called(&keys, "list", NULL, NULL, &answer), &answer,
                     LISTED "{\"id\": \"open\", \"label\": \"open\", \"state\": \"ready\", \"said\": \"key saved. " FAKE_CLEAR_NOTE
-                    "\", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
+                    "\", " KEY_THERE_SAID ", \"baseUrl\": \"http://192.168.0.2:8080/v1\", "
                     "\"format\": \"openai\", \"models\": [\"small\", \"large\"], " IN_CLEAR_WARNING "}, "
                     "{\"id\": \"ant\", \"label\": \"ant\", " KEY_SAVED ", \"baseUrl\": \"https://ant.example/v1\", "
                     "\"format\": \"anthropic\", \"models\": [\"opus\"]}], "

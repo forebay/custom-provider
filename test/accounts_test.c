@@ -892,6 +892,44 @@ static void the_provider_says_how_each_account_stands_and_which_is_next(void) {
     world_close(&world);
 }
 
+#define ACCOUNT_LISTED(id, label) "{\"id\":\"" id "\",\"label\":\"" label "\","
+#define WITH_A_KEY "\"credential\":\"key\"}"
+
+/** Beside what the provider says of them all, for a list that has a row for each. */
+static void each_account_is_listed_beside_its_provider(void) {
+    connector_world world;
+    const given paused = {"open", NULL, NULL, NULL};
+    const given listed = {NULL, NULL, NULL, NULL};
+    double began = world_clock;
+    char limited[256];
+    open_with_three(&world);
+    fail_on(&world, "1", 429, "{}", "7500");
+    fail_on(&world, "2", 401, "{}", NULL);
+    snprintf(limited, sizeof limited,
+             "\"credential\":\"key\",\"accounts\":[" ACCOUNT_LISTED("1", "Account 1") "\"state\":\"limited\",\"until\":%.0f," WITH_A_KEY,
+             world_clock + 7500000);
+    expect_row(&world, limited);
+    expect_row(&world, ACCOUNT_LISTED("2", "Account 2 (work)") "\"state\":\"problem\",\"said\":\"the key was refused with 401\","
+                       "\"fix\":\"set a new key\"," WITH_A_KEY);
+    expect_row(&world, ACCOUNT_LISTED("3", "Account 3 (spare)") "\"state\":\"ready\",\"said\":\"key saved\"," WITH_A_KEY "]");
+    char *answered = done(&world, "list", listed);
+    CHECK(strstr(answered, KEY_ONE) == NULL && strstr(answered, KEY_TWO) == NULL && strstr(answered, KEY_THREE) == NULL);
+    cJSON_free(answered);
+    expect_done(&world, "pause", paused, "\"provider\":\"open\"");
+    expect_row(&world, "\"state\":\"paused\",\"said\":\"paused\",\"credential\":\"key\",\"accounts\":["
+                       ACCOUNT_LISTED("1", "Account 1") "\"state\":\"paused\",\"said\":\"paused\"," WITH_A_KEY);
+    expect_done(&world, "resume", paused, "\"provider\":\"open\"");
+    world_set(&world, "{\"providers\": [{\"id\": \"open\", \"baseUrl\": \"https://moved.example/v1\", \"format\": \"openai\", "
+                      "\"models\": [\"small\"]}]}");
+    expect_row(&world, "\"credential\":\"missing\",\"accounts\":[" ACCOUNT_LISTED("1", "Account 1")
+                       "\"state\":\"problem\",\"said\":\"no key saved for this address\",\"fix\":\"set its key\","
+                       "\"credential\":\"missing\"}");
+    world_set(&world, "{\"providers\": []}");
+    expect_done(&world, "list", listed, "\"fix\":\"add the provider again, or remove the key\",\"credential\":\"key\"}]");
+    world_clock = began;
+    world_close(&world);
+}
+
 static void a_provider_whose_accounts_all_need_the_user_says_so(void) {
     connector_world world;
     world_open(&world);
@@ -960,6 +998,7 @@ int main(void) {
     a_limit_of_an_account_removed_meanwhile_brings_it_not_back();
     the_keys_of_a_removed_provider_are_removed_together();
     the_provider_says_how_each_account_stands_and_which_is_next();
+    each_account_is_listed_beside_its_provider();
     a_provider_whose_accounts_all_need_the_user_says_so();
     one_account_limited_for_one_of_its_models_says_so();
     one_account_without_credit_says_so();

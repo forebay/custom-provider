@@ -501,7 +501,7 @@ static void a_connector_without_a_key_is_not_said_to_have_one(void) {
     open_with(&world, LOCAL(", \"models\": [\"a\"]"));
     const input local = {"l", "https://local.example/v1", NULL, NULL, 1};
     expect(&world, "set", local, "{\"provider\":\"l\",\"hasKey\":true}");
-    expect_listed(&world, "\"said\":\"no key\"");
+    expect_listed(&world, "\"said\":\"no key\",\"credential\":\"none\"");
     world_set(&world, PROVIDER("f", "https://nas.example/v1", "openai", ", \"models\": [\"a\"]"));
     const input own = {"f", "https://nas.example/v1", NULL, NULL, 1};
     expect(&world, "set", own, "{\"provider\":\"f\",\"hasKey\":true}");
