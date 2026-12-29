@@ -4,7 +4,7 @@
  * and its key goes nowhere but to the service.
  */
 
-#include "check.h"
+#include "connector_check.h"
 
 #include "effort.h"
 #include "provider_list.h"

@@ -4,7 +4,7 @@
  * compared with `result`.
  */
 
-#include "check.h"
+#include "connector_check.h"
 
 #include "catalog.h"
 #include "effort.h"

@@ -8,7 +8,7 @@
  * over them; the clock is the test's to set.
  */
 
-#include "check.h"
+#include "connector_check.h"
 
 #include "fake_http.h"
 #include "connector.h"
