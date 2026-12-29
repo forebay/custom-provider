@@ -75,7 +75,7 @@ typedef struct named_service {
 weivel_c_status weivel_c_context_get_service(weivel_c_context *context, const char *id, void **service,
                                              weivel_c_refusal *refusal) {
     const named_service services[] = {
-        {"spisor.http", &host.world.http.definition},         {"forebay.accounts", forebay_accounts_definition_of()},
+        {RUNTIME_HTTP_SERVICE, &host.world.http.definition},         {"forebay.accounts", forebay_accounts_definition_of()},
         {"openai", forebay_openai_definition_of()},    {"gemini", forebay_gemini_definition_of()},
         {"responses", forebay_responses_definition_of()},
         {"anthropic", forebay_anthropic_definition_of()}, {"weivel.config", &host.config},
@@ -400,7 +400,7 @@ int main(void) {
     serves_through_what_it_provides();
     its_lines_go_to_the_log_the_host_keeps();
     its_lines_are_one_line_and_none_follows_the_deactivation();
-    fails_to_activate_without_a_service("spisor.http", "no service spisor.http");
+    fails_to_activate_without_a_service(RUNTIME_HTTP_SERVICE, "no service " RUNTIME_HTTP_SERVICE);
     fails_to_activate_without_a_service("weivel.secrets", "no service weivel.secrets");
     fails_to_activate_without_a_service("weivel.config", "no config");
     fails_to_activate_without_a_service("weivel.paths", "no folder");

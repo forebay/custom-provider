@@ -270,9 +270,9 @@ static inline void world_open(connector_world *world) {
 
 static inline void world_expect_nothing_held(const connector_world *world, const char *label) {
     const fake_http *http = &world->http;
-    if (http->live_responses != 0 || http->live_chunks != 0 || http->live_cancels != 0) {
-        check_fail(label, "left %d responses, %d chunks and %d cancels held", http->live_responses, http->live_chunks,
-                   http->live_cancels);
+    if (http->live_responses != 0 || http->live_bodies != 0 || http->live_chunks != 0 || http->live_cancels != 0) {
+        check_fail(label, "left %d responses, %d bodies, %d chunks and %d cancels held", http->live_responses, http->live_bodies,
+                   http->live_chunks, http->live_cancels);
     }
 }
 

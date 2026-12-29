@@ -109,7 +109,7 @@ spisor_status upstream_call_read(upstream_call *call, runtime_http_chunk *chunk,
         return SPISOR_OK;
     }
     spisor_refusal given = SPISOR_INIT(spisor_refusal);
-    spisor_status status = call->http->read(call->http->context, &call->response, chunk, &given);
+    spisor_status status = call->http->read(call->http->context, call->response.body, chunk, &given);
     return relayed(call->http, status, &given, refusal);
 }
 
@@ -177,9 +177,15 @@ upstream_reading upstream_call_read_whole(upstream_call *call, size_t limit, ups
     return (upstream_reading)ended;
 }
 
-void upstream_call_forget_answer(upstream_call *call) {
+static void release_answer(upstream_call *call) {
+    runtime_http_body *body = call->response.body;
     release_peeked(call);
     call->http->release_response(call->http->context, &call->response);
+    call->http->release_body(call->http->context, body);
+}
+
+void upstream_call_forget_answer(upstream_call *call) {
+    release_answer(call);
     memset(&call->response, 0, sizeof call->response);
 }
 
@@ -190,8 +196,7 @@ int upstream_call_cancelled(const upstream_call *call) {
 void upstream_call_close(upstream_call *call) {
     if (call->calls != NULL) {
         token_table_remove(call->calls, call->entry);
-        release_peeked(call);
-        call->http->release_response(call->http->context, &call->response);
+        release_answer(call);
         if (call->cancel != NULL) {
             call->http->release_cancel(call->http->context, call->cancel);
         }

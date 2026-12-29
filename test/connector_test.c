@@ -225,7 +225,7 @@ static void answers_a_whole_reply(const whole_reply *reply) {
     world_script(&world, 200, chunks, 1);
     CHECK(world_handle(&world, reply->model, 0, 1, &answer) == SPISOR_OK);
     expect_text_response(&answer, reply->served_model);
-    CHECK(world.http.live_responses == 0 && world.http.idle_milliseconds == 600000);
+    CHECK(world.http.live_responses == 0 && world.http.live_bodies == 0 && world.http.idle_milliseconds == 600000);
     CHECK(strcmp(world.http.route_key, reply->route_key) == 0);
     world_release(&world, &answer);
     expect_sent(&world, reply->url, reply->secret);
