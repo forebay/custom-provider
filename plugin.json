@@ -1,12 +1,12 @@
 {
   "importName": "custom-connector",
   "id": "custom-connector",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "language": "c",
   "contracts": {
     "weivel.c": 1,
     "custom-connector:keys": 1,
-    "spisor.http": 1,
+    "spisor.http.2": 1,
     "forebay.accounts": 1,
     "openai": 1,
     "responses": 1,
@@ -27,7 +27,7 @@
   "services": {
     "provides": ["custom-connector:keys"],
     "consumes": [
-      {"id": "spisor.http", "optional": false},
+      {"id": "spisor.http.2", "optional": false},
       {"id": "forebay.accounts", "optional": false},
       {"id": "openai", "optional": false},
       {"id": "responses", "optional": false},

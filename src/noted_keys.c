@@ -46,12 +46,15 @@ spisor_status noted_keys_list(const connector_hooks *hooks, const provider_list 
                               noted_key_listed listed, void *data, spisor_refusal *refusal) {
     forebay_accounts_list_answer notes = SPISOR_INIT(forebay_accounts_list_answer);
     spisor_status status = read_notes(hooks, &notes);
+    int is_refused = 0;
     for (size_t index = 0; status == SPISOR_OK && index < notes.count; index++) {
         const spisor_value *id = spisor_value_member(&notes.accounts[index], "id", 2);
         if (id != NULL && id->kind == SPISOR_VALUE_TEXT && text_is_name(id->text) && !names_a_provider(providers, id->text)) {
             status = list_key(hooks, id->text, listed, data, refusal);
+            is_refused |= status == SPISOR_REFUSED;
+            status = status == SPISOR_REFUSED ? SPISOR_OK : status;
         }
     }
     hooks->accounts.service->release_list_answer(hooks->accounts.service->context, &notes);
-    return status;
+    return status == SPISOR_OK && is_refused ? SPISOR_REFUSED : status;
 }

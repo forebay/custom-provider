@@ -35,6 +35,11 @@ struct runtime_http_cancel {
     int cancelled;
 };
 
+/** The body of whatever the fake answered last, which its script holds. */
+struct runtime_http_body {
+    char unused;
+};
+
 /** What the next open is answered with. */
 typedef struct fake_script {
     int64_t status;
@@ -72,6 +77,8 @@ typedef struct fake_http {
     int opened;
     int waiting;
     int live_responses;
+    int live_bodies;
+    runtime_http_body response_body;
     int live_chunks;
     int live_cancels;
     char url[FAKE_TEXT_BYTES];
@@ -173,9 +180,11 @@ static inline spisor_status fake_open(void *context, const runtime_http_request 
     http->serving = request->cancel;
     http->next_chunk = 0;
     http->live_responses++;
+    http->live_bodies++;
     response->status = http->script.status;
     response->headers = http->headers;
     response->header_count = request->response_header_name_count;
+    response->body = &http->response_body;
     response->storage = http;
     return SPISOR_OK;
 }
@@ -192,10 +201,12 @@ static inline spisor_status fake_chunk(fake_http *http, const char *text, runtim
     return SPISOR_OK;
 }
 
-static inline spisor_status fake_read(void *context, const runtime_http_response *response,
-                                      runtime_http_chunk *chunk, spisor_refusal *refusal) {
+static inline spisor_status fake_read(void *context, runtime_http_body *body, runtime_http_chunk *chunk,
+                                      spisor_refusal *refusal) {
     fake_http *http = context;
-    (void)response;
+    if (body != &http->response_body) {
+        return SPISOR_MALFORMED;
+    }
     if (http->next_chunk == http->script.chunk_count && http->script.hold_read) {
         fake_wait_for_cancel(http, http->serving);
     }
@@ -252,7 +263,13 @@ static inline void fake_release_response(void *context, runtime_http_response *r
         response->storage = NULL;
         response->headers = NULL;
         response->header_count = 0;
+        response->body = NULL;
     }
+}
+
+static inline void fake_release_body(void *context, runtime_http_body *body) {
+    fake_http *http = context;
+    http->live_bodies -= body != NULL;
 }
 
 static inline void fake_release_chunk(void *context, runtime_http_chunk *chunk) {
@@ -300,6 +317,7 @@ static inline void fake_http_open(fake_http *http) {
     http->definition.open_cancel = fake_open_cancel;
     http->definition.cancel = fake_cancel;
     http->definition.release_response = fake_release_response;
+    http->definition.release_body = fake_release_body;
     http->definition.release_chunk = fake_release_chunk;
     http->definition.release_cancel = fake_release_cancel;
     http->definition.release_refusal = fake_release_refusal;

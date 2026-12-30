@@ -140,7 +140,7 @@ static void a_stream_released_before_its_end_leaves_nothing_held(void) {
     forebay_connector_next_answer next = SPISOR_INIT(forebay_connector_next_answer);
     CHECK(connector_next(world.definition, stream, &next) == SPISOR_OK);
     CHECK(next.kind == FOREBAY_CONNECTOR_NEXT_EVENT && next.event->kind == FOREBAY_IR_EVENT_MESSAGE_START);
-    CHECK(world.http.live_responses == 1);
+    CHECK(world.http.live_responses == 1 && world.http.live_bodies == 1);
     end_stream(&world, stream);
     end_stream(&world, NULL);
     world_close(&world);

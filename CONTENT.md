@@ -215,7 +215,12 @@ is `ready` for a saved key, which says "key saved" since only a request tells wh
 `paused`; `problem`, for a provider that is skipped, whose store is damaged, has no key for its address, or whose key was refused and no request
 since then went another way; and `unused` for a key no provider has. `fix` says what to do. A provider that is not
 skipped has its `baseUrl`, `format` and `models` too, and a `warning` when others in the network can read what it is
-sent, and each of the `models` names it as its `item`. `problems` tells which number a default stands in for.
+sent, and each of the `models` names it as its `item` and has the `context` the setting gives it. `credential` is `key` where one is
+saved, `missing` where there is none, and `none` where the user left it out on adding; a provider that is skipped or whose store
+cannot be read has no `credential`. `problems` tells which number a default stands in for.
+
+**A provider whose keys cannot be read hides no other.** It is listed as a `problem` that says why, or `paused` with the reason behind
+it, and without `credential` and `accounts`. A key no provider uses that cannot be read is no item but one of the `problems`.
 
 ### Several accounts at one provider
 
@@ -233,7 +238,8 @@ that in which they were added, changed by `first-account`.
 - The name is for the list alone. Logs and the names of secrets hold the number, since a name may be the user's address.
 - The same key twice is refused, as both entries would share one limit. Two keys of one vendor account cannot be told apart and
   only cost one more request.
-- `providers` says how each stands, for which models one is limited or was refused, which is asked next and which was asked last.
+- `providers` has each in the item's `accounts`, in the user's order, its number as `id` and with its own `state`, `until`, `fix` and
+  `credential`; a provider with one account has no such list. It says in words too how each stands, for which models one is limited or was refused, which is asked next and which was asked last.
   The item is `ready` while one can answer for a listed model.
 
 A key is kept in the host's secrets as `provider.<id>.key.<account>` and never in a setting or a log. **It belongs to the origin
@@ -417,7 +423,7 @@ calls inside it have. What it had handed back stays valid until its holder relea
   their cooldowns, names and order in `<plugin folder>/accounts/provider.<id>.json` through forebay-library's `accounts`, and
   the lock a cancel ends the wait for. `src/provider_pause.c`: the paused providers, in `paused.json` beside them.
 - `src/model_rests.c`, `src/account_words.c`: for which models an account rests, and what a list says of it.
-- `src/keyed_accounts.c`, `src/listed_accounts.c`, `src/account_actions.c`, `src/several_accounts.c`: which accounts have a key,
+- `src/keyed_accounts.c`, `src/account_items.c`, `src/listed_accounts.c`, `src/account_actions.c`, `src/several_accounts.c`: which accounts have a key,
   the contract's `accounts`, what the user does to an account, and what a provider's item says of several.
 - `src/output_limit.c`, `src/said_once.c`: the maximum and the thinking budget a request goes out with, Anthropic's
   least one among them, and which models the log named for it.

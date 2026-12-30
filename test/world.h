@@ -8,7 +8,7 @@
  * over them; the clock is the test's to set.
  */
 
-#include "check.h"
+#include "connector_check.h"
 
 #include "fake_http.h"
 #include "connector.h"
@@ -59,6 +59,8 @@ typedef struct connector_world {
     char log[WORLD_LOG_BYTES];
     world_secret secrets[WORLD_SECRETS];
     const char *refuse_secrets;
+    /** The one secret refuse_secrets is about, NULL for all. */
+    const char *refused_secret;
     /** Called on every use of the secrets, after what was asked was done, NULL for nothing. */
     void (*during_secrets)(void *data);
     void *during_secrets_data;
@@ -88,6 +90,10 @@ static inline world_secret *world_secret_named(connector_world *world, const cha
     return NULL;
 }
 
+static inline int world_refuses(const connector_world *world, const char *name) {
+    return world->refuse_secrets != NULL && (world->refused_secret == NULL || strcmp(world->refused_secret, name) == 0);
+}
+
 static inline weivel_status world_refuse_secrets(const connector_world *world,
                                                  weivel_standard_service_refusal *refusal) {
     spisor_refusal filled = SPISOR_INIT(spisor_refusal);
@@ -103,7 +109,7 @@ static inline weivel_status world_remove_secret(void *context, const char *name,
                                                 weivel_standard_service_refusal *refusal) {
     connector_world *world = context;
     world_secret *secret = world_secret_named(world, name);
-    if (world->refuse_secrets != NULL) {
+    if (world_refuses(world, name)) {
         return world_refuse_secrets(world, refusal);
     }
     if (secret != NULL) {
@@ -117,7 +123,7 @@ static inline weivel_status world_get_secret(void *context, const char *name, we
                                              weivel_standard_service_refusal *refusal) {
     connector_world *world = context;
     const world_secret *secret = world_secret_named(world, name);
-    if (world->refuse_secrets != NULL) {
+    if (world_refuses(world, name)) {
         return world_refuse_secrets(world, refusal);
     }
     if (secret == NULL) {
@@ -138,7 +144,7 @@ static inline weivel_status world_set_secret(void *context, const char *name, co
                                              weivel_standard_service_refusal *refusal) {
     connector_world *world = context;
     world_secret *secret = world_secret_named(world, name);
-    if (world->refuse_secrets != NULL) {
+    if (world_refuses(world, name)) {
         return world_refuse_secrets(world, refusal);
     }
     secret = secret != NULL ? secret : world_secret_named(world, "");
@@ -270,9 +276,9 @@ static inline void world_open(connector_world *world) {
 
 static inline void world_expect_nothing_held(const connector_world *world, const char *label) {
     const fake_http *http = &world->http;
-    if (http->live_responses != 0 || http->live_chunks != 0 || http->live_cancels != 0) {
-        check_fail(label, "left %d responses, %d chunks and %d cancels held", http->live_responses, http->live_chunks,
-                   http->live_cancels);
+    if (http->live_responses != 0 || http->live_bodies != 0 || http->live_chunks != 0 || http->live_cancels != 0) {
+        check_fail(label, "left %d responses, %d bodies, %d chunks and %d cancels held", http->live_responses, http->live_bodies,
+                   http->live_chunks, http->live_cancels);
     }
 }
 
