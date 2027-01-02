@@ -1,0 +1,32 @@
+{
+  "jobs": {
+    "promote": {
+      "on": {
+        "push": [
+          "development"
+        ]
+      },
+      "needs": [
+        "debug",
+        "sanitized",
+        "release",
+        "numbers"
+      ],
+      "does": "promote"
+    },
+    "readme": {
+      "on": {
+        "push": [
+          "development"
+        ]
+      },
+      "needs": [
+        "promote"
+      ],
+      "use": "readme",
+      "with": {
+        "repository": "forebay/custom-provider"
+      }
+    }
+  }
+}
