@@ -4,7 +4,6 @@ program custom-connector 0.7.1 c865149976899c79d43473a9845cd98b203812bb plugin.j
 
 # No program is built from these.
 without * .github
-without * ci.json
-without * ci.resolved.json
+without * .naula
 without * CONTENT.md
 without * test
